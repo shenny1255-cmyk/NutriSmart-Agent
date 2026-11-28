@@ -61,3 +61,11 @@ def test_missing_tracking_omits_tracking_line():
     ctx = {**FULL_CTX, "tracking": None}
     prompt = render_system_prompt(ctx)
     assert "Theo dõi" not in prompt
+
+
+def test_system_prompt_co_quy_tac_tu_choi_ngoai_pham_vi():
+    prompt = render_system_prompt(FULL_CTX)
+    assert "PHẠM VI" in prompt
+    assert "dinh dưỡng" in prompt
+    assert "lập trình" in prompt
+    assert "KHÔNG trả lời nội dung ngoài phạm vi" in prompt

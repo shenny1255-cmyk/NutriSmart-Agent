@@ -133,3 +133,24 @@ def test_stream_gui_canh_bao_di_ung_trong_su_kien_done(monkeypatch, user_test):
     codes = [w["code"] for w in done["warnings"]]
     assert "ALLERGEN" in codes
     assert "NO_GROUNDING" in codes
+
+
+def test_stream_ollama_connect_error_khong_lo_errno_111(monkeypatch, user_test):
+    import json
+    import httpx
+    from app.config import settings
+
+    def fake_stream(*args, **kwargs):
+        raise httpx.ConnectError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "ollama")
+    monkeypatch.setattr("app.services.ollama_client.httpx.stream", fake_stream)
+    headers = {"Authorization": f"Bearer {_register(user_test)}"}
+
+    r = client.post("/api/v1/chat/stream", json={"message": "Tối nay nên ăn gì?"}, headers=headers)
+    assert r.status_code == 200
+    events = [json.loads(line[len("data: "):]) for line in r.text.splitlines() if line.startswith("data: ")]
+    err_event = next(e for e in events if "error" in e)
+    assert "Errno 111" not in err_event["error"]
+    assert "Connection refused" not in err_event["error"]
+    assert "tạm quá tải" in err_event["error"]

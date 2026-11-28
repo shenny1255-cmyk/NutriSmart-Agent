@@ -32,6 +32,15 @@ def warmup(*, model: str | None = None, timeout: float = 90.0) -> None:
         log.warning("Không warm-up được Ollama model: %s", e)
 
 
+def _friendly_ollama_error(e: Exception, base_url: str, *, stream: bool = False) -> OllamaError:
+    """Chuyển lỗi kết nối/HTTP kỹ thuật sang thông báo tiếng Việt an toàn, không lộ Errno."""
+    kind = "Ollama Stream" if stream else "Ollama"
+    log.warning("Không gọi được %s (%s): %s", kind, base_url, e)
+    if isinstance(e, (httpx.ConnectError, ConnectionRefusedError)):
+        return OllamaError("Máy chủ AI nội bộ hiện không khả dụng.")
+    return OllamaError("Trợ lý AI nội bộ gặp sự cố kết nối, vui lòng thử lại sau.")
+
+
 def chat(
     messages: list[dict],
     *,
@@ -68,8 +77,8 @@ def chat(
     try:
         resp = httpx.post(f"{base_url}/api/chat", json=payload, timeout=timeout)
         resp.raise_for_status()
-    except httpx.HTTPError as e:
-        raise OllamaError(f"Không gọi được Ollama: {e}") from e
+    except (httpx.HTTPError, ConnectionRefusedError) as e:
+        raise _friendly_ollama_error(e, base_url, stream=False) from e
 
     content = (resp.json().get("message") or {}).get("content", "").strip()
     if not content:
@@ -114,8 +123,8 @@ def chat_stream(
                         yield chunk
                 except Exception:
                     continue
-    except httpx.HTTPError as e:
-        raise OllamaError(f"Không gọi được Ollama Stream: {e}") from e
+    except (httpx.HTTPError, ConnectionRefusedError) as e:
+        raise _friendly_ollama_error(e, base_url, stream=True) from e
 
 
 def get_embedding(

@@ -46,3 +46,21 @@ def test_chat_gui_json_schema_cho_ollama(monkeypatch):
     assert result == '{"days": []}'
     assert captured["payload"]["format"] == schema
     assert captured["payload"]["options"]["temperature"] == 0
+
+
+def test_stream_connect_error_tra_ve_thong_bao_than_thien_khong_lo_errno(monkeypatch):
+    import httpx
+    from app.services.ollama_client import chat_stream
+
+    def fake_stream(*args, **kwargs):
+        raise httpx.ConnectError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr("app.services.ollama_client.httpx.stream", fake_stream)
+
+    with pytest.raises(OllamaError) as exc_info:
+        list(chat_stream([{"role": "user", "content": "xin chào"}], base_url="http://localhost:11434"))
+
+    msg = str(exc_info.value)
+    assert "Errno 111" not in msg
+    assert "Connection refused" not in msg
+    assert "không khả dụng" in msg
