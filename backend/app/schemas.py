@@ -862,6 +862,7 @@ class ChatIn(BaseModel):
 
 class CitationOut(BaseModel):
     """Nguồn trích dẫn - đúng hình dạng Chat.jsx đang đọc."""
+    document_id: UUID | None = None
     title: str
     url: str | None = None
     snippet: str | None = None
@@ -990,6 +991,7 @@ class ArticleOut(BaseModel):
     excerpt: str
     source_name: str | None = None
     source_url: str | None = None
+    display_source: str | None = None  # source_name, hoặc tên miền của source_url cho bài cũ
     category: ArticleCategoryBrief | None = None
     approved_at: datetime | None = None
 
@@ -997,6 +999,14 @@ class ArticleOut(BaseModel):
 class ArticleDetailOut(ArticleOut):
     """Một bài viết đầy đủ để người dùng đọc ngay trong ứng dụng."""
     content: str
+    created_at: datetime | None = None
+
+
+class DocumentCreateIn(BaseModel):
+    title: str = Field(min_length=2, max_length=300)
+    source_name: str = Field(min_length=2, max_length=150)
+    content: str = Field(min_length=100)
+    category_id: int | None = None
 
 
 class ArticleListOut(BaseModel):

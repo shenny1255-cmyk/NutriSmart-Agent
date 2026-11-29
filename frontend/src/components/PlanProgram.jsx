@@ -127,6 +127,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [checkedByDate, setCheckedByDate] = useState({});
   const [diaryByDate, setDiaryByDate] = useState({});
   const [statusByDate, setStatusByDate] = useState({});
+  const [burnedByDate, setBurnedByDate] = useState({});
   const [progressBusy, setProgressBusy] = useState(false);
   const [missingItems, setMissingItems] = useState(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
@@ -140,9 +141,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     height_cm: '', weight_kg: '', duration_months: 3,
   });
   const generationRun = useRef(0);
+  // Bản checked_items mới nhất từ server - để biết ngày nào người dùng đang sửa dở chưa lưu
+  const serverCheckedRef = useRef({});
+  const [refreshTick, setRefreshTick] = useState(0);
   const { toast, show: showToast } = useToast();
 
-  function hydratePlan(nextPlan) {
+  function hydratePlan(nextPlan, { preserveLocal = false } = {}) {
     setPlan(nextPlan);
     const checked = {};
     const statuses = {};
@@ -152,7 +156,22 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       statuses[row.progress_date] = row.status;
       diary[row.progress_date] = row.diary_items || [];
     }
-    setCheckedByDate(checked);
+    const previousServer = serverCheckedRef.current;
+    serverCheckedRef.current = checked;
+    if (preserveLocal) {
+      // Làm mới nền: giữ các ngày người dùng đang tick dở (khác bản server cũ), còn lại lấy bản mới
+      setCheckedByDate((current) => {
+        const merged = { ...checked };
+        for (const [date, items] of Object.entries(current)) {
+          const before = previousServer[date] || [];
+          const dirty = items.length !== before.length || items.some((k) => !before.includes(k));
+          if (dirty) merged[date] = items;
+        }
+        return merged;
+      });
+    } else {
+      setCheckedByDate(checked);
+    }
     setDiaryByDate(diary);
     setStatusByDate(statuses);
     const dates = datesInPeriod(nextPlan.current_checkin);
@@ -164,10 +183,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     });
   }
 
-  async function fetchPlan() {
+  async function fetchPlan(options) {
     try {
       const nextPlan = await api.activePlan();
-      hydratePlan(nextPlan);
+      hydratePlan(nextPlan, options);
       setError(null);
     } catch (requestError) {
       setPlan(null);
@@ -227,8 +246,38 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   }, []);
 
   useEffect(() => {
+    if (!activeDate) return undefined;
+    let active = true;
+    api.activities(activeDate)
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        const totalBurned = rows
+          .filter((a) => a.source_type !== 'PLAN')
+          .reduce((sum, a) => sum + (Number(a.calories_burned) || 0), 0);
+        setBurnedByDate((prev) => ({ ...prev, [activeDate]: totalBurned }));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeDate, plan, refreshTick]);
+
+  // Quay lại tab (vd vừa ghi Nhật ký ở tab khác) → làm mới tick + kcal đã đốt
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return;
+      setRefreshTick((t) => t + 1);
+      fetchPlan({ preserveLocal: true });
+    }
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  useEffect(() => {
     if (plan?.current_checkin?.feedback_status !== 'PENDING') return undefined;
-    const timer = window.setInterval(fetchPlan, 15000);
+    const timer = window.setInterval(() => fetchPlan({ preserveLocal: true }), 15000);
     return () => window.clearInterval(timer);
   }, [plan?.current_checkin?.feedback_status]);
 
@@ -288,7 +337,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     ? ((parseDate(activeDate) - parseDate(programStart)) / 86400000) % 7
     : 0;
   const day = plan?.content?.days?.[(templateIndex + 7) % 7];
-  const exercise = exerciseData(day?.exercise);
+  const parsedExercise = exerciseData(day?.exercise);
+  // Ưu tiên ngưỡng kcal backend (MET bài tập × cân nặng thật) - cùng con số logic tự tick dùng
+  const backendTarget = Number(plan?.exercise_targets?.[(templateIndex + 7) % 7]) || 0;
+  const exercise = backendTarget > 0
+    ? { ...parsedExercise, calories: Math.round(backendTarget) }
+    : parsedExercise;
   const totalItems = (day?.meals?.length || 0) + (day?.exercise ? 1 : 0);
 
   const completedStreak = useMemo(() => {
@@ -315,6 +369,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   }
 
   function applyProgress(result) {
+    serverCheckedRef.current = { ...serverCheckedRef.current, [result.progress_date]: result.checked_items || [] };
+    setRefreshTick((t) => t + 1);
     setCheckedByDate((current) => ({ ...current, [result.progress_date]: result.checked_items }));
     setDiaryByDate((current) => ({ ...current, [result.progress_date]: result.diary_items || [] }));
     setStatusByDate((current) => ({ ...current, [result.progress_date]: result.status }));
@@ -661,21 +717,33 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         trailing={`${meal.kcal} kcal`}
                       />
                     ))}
-                    {day.exercise && (
-                      <ProgressItem
-                        icon={Footprints}
-                        checked={checkedItems.includes('exercise')}
-                        disabled={progressLocked}
-                        onToggle={() => toggleItem('exercise')}
-                        title={exercise.name}
-                        tag="Vận động"
-                        trailing={[
-                          exercise.duration ? `${exercise.duration} phút` : null,
-                          exercise.calories ? `${exercise.calories} kcal` : null,
-                        ].filter(Boolean).join(' · ')}
-                        exercise
-                      />
-                    )}
+                    {day.exercise && (() => {
+                      const burnedToday = burnedByDate[activeDate] || 0;
+                      const syncedFromDiary = checkedItems.includes('exercise')
+                        && (diaryItems.includes('exercise') || (exercise.calories > 0 && burnedToday >= exercise.calories));
+                      const progressHint = exercise.calories > 0
+                        ? `Đã đốt ${Math.round(burnedToday)} / ${Math.round(exercise.calories)} kcal mục tiêu hôm nay`
+                        : burnedToday > 0
+                        ? `Đã đốt ${Math.round(burnedToday)} kcal hôm nay`
+                        : null;
+                      return (
+                        <ProgressItem
+                          icon={Footprints}
+                          checked={checkedItems.includes('exercise')}
+                          fromDiary={syncedFromDiary}
+                          subtitle={progressHint}
+                          disabled={progressLocked}
+                          onToggle={() => toggleItem('exercise')}
+                          title={exercise.name}
+                          tag="Vận động"
+                          trailing={[
+                            exercise.duration ? `${exercise.duration} phút` : null,
+                            exercise.calories ? `${exercise.calories} kcal` : null,
+                          ].filter(Boolean).join(' · ')}
+                          exercise
+                        />
+                      );
+                    })()}
                   </ol>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule-2 bg-paper-2 px-4 py-3 text-sm text-ink-2">
@@ -1033,7 +1101,7 @@ function SummaryMetric({ label, value }) {
   );
 }
 
-function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary }) {
+function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle }) {
   return (
     <li className="relative py-1">
       <span className="absolute -left-[1.72rem] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-paper-2 bg-rule" />
@@ -1056,6 +1124,11 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold uppercase tracking-wide text-ink-2">{tag}</span>
           <span className={`block text-sm ${checked ? 'font-medium text-muted line-through' : 'font-semibold text-ink'}`}>{title}</span>
+          {subtitle && (
+            <span className="mt-0.5 block text-xs font-medium text-ink-2 [font-variant-numeric:tabular-nums]">
+              {subtitle}
+            </span>
+          )}
           {fromDiary && (
             <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-strong">
               <CheckCircle2 size={12} aria-hidden="true" /> Đã đồng bộ từ Nhật ký

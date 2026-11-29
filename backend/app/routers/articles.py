@@ -2,6 +2,7 @@
 
 import re
 from typing import Optional
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user
 from app.models import User, Document, DocCategory
-from app.schemas import ArticleOut, ArticleCategoryOut, ArticleDetailOut, ArticleListOut
+from app.schemas import ArticleOut, ArticleDetailOut, ArticleCategoryOut, ArticleListOut
 
 router = APIRouter(prefix="/articles", tags=["articles"])
 
@@ -31,6 +32,19 @@ def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
     if last_space > 0:
         truncated = truncated[:last_space]
     return truncated + "…"
+
+
+def display_source(source_name: str | None, source_url: str | None) -> str | None:
+    """Tên nguồn để hiển thị: ưu tiên source_name; bài cũ chỉ có URL thì lấy tên miền."""
+    ten = (source_name or "").strip()
+    if ten:
+        return ten
+    if not source_url:
+        return None
+    host = (urlparse(source_url.strip()).hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    return host or None
 
 
 @router.get("", response_model=ArticleListOut)
@@ -87,6 +101,7 @@ def list_articles(
             excerpt=make_excerpt(d.raw_text),
             source_name=d.source_name,
             source_url=d.source_url,
+            display_source=display_source(d.source_name, d.source_url),
             category=cats.get(d.category_id),
             approved_at=d.approved_at,
         )
@@ -123,12 +138,12 @@ def article_categories(
 
 # Đặt SAU "/categories": FastAPI so khớp route theo thứ tự, đặt trước thì "categories" bị hiểu là id
 @router.get("/{article_id}", response_model=ArticleDetailOut)
-def article_detail(
+def get_article_detail(
     article_id: UUID,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    """Nội dung đầy đủ của một bài đã duyệt, kể cả tài liệu upload không có link gốc."""
+    """Chi tiết bài viết đã được phê duyệt để đọc trực tiếp trong ứng dụng."""
     doc = (
         db.query(Document)
         .filter(
@@ -138,22 +153,27 @@ def article_detail(
         )
         .first()
     )
-    if doc is None:
-        raise HTTPException(404, "Không tìm thấy bài viết hoặc bài chưa được duyệt")
+    if not doc:
+        raise HTTPException(404, "Không tìm thấy bài viết")
 
     category = None
     if doc.category_id is not None:
-        c = db.query(DocCategory).filter(DocCategory.id == doc.category_id).first()  # type: ignore
-        if c is not None:
-            category = {"id": c.id, "name": c.name, "slug": c.slug}
+        cat = db.query(DocCategory).filter(DocCategory.id == doc.category_id).first()  # type: ignore
+        if cat:
+            category = {"id": cat.id, "name": cat.name, "slug": cat.slug}
 
     return ArticleDetailOut(
         id=doc.id,  # type: ignore
         title=doc.title,  # type: ignore
         excerpt=make_excerpt(doc.raw_text),  # type: ignore
-        content=(doc.raw_text or "").strip(),  # type: ignore
+        content=doc.raw_text or "",  # type: ignore
         source_name=doc.source_name,  # type: ignore
         source_url=doc.source_url,  # type: ignore
+        display_source=display_source(doc.source_name, doc.source_url),  # type: ignore
         category=category,  # type: ignore
         approved_at=doc.approved_at,  # type: ignore
+        created_at=doc.created_at,  # type: ignore
     )
+
+
+article_detail = get_article_detail

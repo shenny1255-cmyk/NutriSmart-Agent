@@ -61,7 +61,10 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
     if not message_ids:
         return {}
     rows = db.execute(text("""
-        SELECT mc.message_id, d.title, d.source_url, c.content
+        SELECT mc.message_id,
+               -- Bài đã gỡ/xóa sau khi trích dẫn thì không trả id để UI khỏi mở trang 404
+               CASE WHEN d.status = 'APPROVED' AND d.deleted_at IS NULL THEN d.id END AS document_id,
+               d.title, d.source_url, c.content
         FROM message_citations mc
         JOIN doc_chunks c ON c.id = mc.chunk_id
         JOIN documents  d ON d.id = c.document_id
@@ -75,7 +78,7 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
         if len(snippet) > retrieval.SNIPPET_CHARS:
             snippet = snippet[:retrieval.SNIPPET_CHARS].rstrip() + "…"
         out.setdefault(r["message_id"], []).append(
-            CitationOut(title=r["title"], url=r["source_url"], snippet=snippet)
+            CitationOut(document_id=r["document_id"], title=r["title"], url=r["source_url"], snippet=snippet)
         )
     return out
 

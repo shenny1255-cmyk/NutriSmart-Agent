@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, ExternalLink, Search, X, Tag } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, BookOpenText, Building2, CalendarDays, Search, X, Tag } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
+import MarkdownText from '../components/MarkdownText.jsx';
 
 const PAGE_SIZE = 12;
 const EMPTY_FILTERS = { q: '', category_id: '' };
@@ -58,41 +59,136 @@ function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
         )}
       </div>
 
-      <h3 className="font-display text-base font-bold leading-snug text-ink">{article.title}</h3>
+      <h3 className="font-display text-base font-bold leading-snug text-ink">
+        <Link to={`/articles/${article.id}`} className="hover:text-accent-strong transition-colors">
+          {article.title}
+        </Link>
+      </h3>
       {article.excerpt && <p className="text-sm leading-relaxed text-ink-2">{article.excerpt}</p>}
-      <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-        <span className="font-medium text-ink-2">{article.source_name || 'Không rõ nguồn'}</span>
-        {approved && <><span>·</span><span>Duyệt ngày {approved}</span></>}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span className="inline-flex items-center gap-1 rounded-full bg-paper-2 px-2.5 py-0.5 font-medium text-ink-2 shadow-hairline">
+          <Building2 size={12} className="text-accent-strong" />
+          Nguồn: {article.display_source || article.source_name || 'Chưa rõ nguồn'}
+        </span>
+        {approved && (
+          <span className="inline-flex items-center gap-1">
+            <CalendarDays size={12} />
+            Duyệt ngày {approved}
+          </span>
+        )}
       </div>
-      <div className="mt-auto flex flex-wrap gap-2 pt-1">
+      <div className="mt-auto pt-1">
         <Link
           to={`/articles/${article.id}`}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-sm bg-accent-strong px-3 py-1.5 text-xs font-semibold text-accent-ink shadow-whisper transition-[transform,box-shadow] duration-short ease-out hover:-translate-y-px hover:shadow-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-sm bg-paper-2 px-3 py-1.5 text-xs font-semibold text-accent-strong shadow-hairline transition-[background-color] duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
-          <BookOpen size={14} />
-          Đọc bài
+          <BookOpenText size={14} />
+          Đọc bài viết
         </Link>
-        {article.source_url && (
-          <a
-            href={article.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-sm bg-paper-2 px-3 py-1.5 text-xs font-semibold text-accent-strong shadow-hairline transition-[background-color] duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-          >
-            <ExternalLink size={14} />
-            Bài gốc
-          </a>
-        )}
       </div>
     </Card>
   );
 }
 
+function ArticleReader({ articleId }) {
+  const [article, setArticle] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    api.articleDetail(articleId)
+      .then((data) => {
+        if (active) setArticle(data);
+      })
+      .catch((e) => {
+        if (active) setError(e.status === 404 ? 'Bài viết không tồn tại hoặc chưa được phê duyệt.' : (e.message || 'Không tải được nội dung bài viết.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [articleId]);
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div>
+        <Link
+          to="/articles"
+          className="inline-flex min-h-10 items-center gap-2 rounded-md bg-paper-2 px-3.5 py-2 text-sm font-semibold text-ink-2 shadow-hairline transition-colors hover:bg-accent-soft hover:text-accent-strong"
+        >
+          <ArrowLeft size={16} />
+          Quay lại Kho bài viết
+        </Link>
+      </div>
+
+      {loading ? (
+        <Card className="animate-pulse space-y-4 p-6 sm:p-8">
+          <div className="h-5 w-32 rounded bg-paper-3" />
+          <div className="h-8 w-4/5 rounded bg-paper-3" />
+          <div className="space-y-2 pt-4">
+            <div className="h-4 w-full rounded bg-paper-3" />
+            <div className="h-4 w-full rounded bg-paper-3" />
+            <div className="h-4 w-5/6 rounded bg-paper-3" />
+          </div>
+        </Card>
+      ) : error ? (
+        <Card className="space-y-4 p-8 text-center">
+          <Alert tone="danger">{error}</Alert>
+          <Link to="/articles" className="inline-flex min-h-10 items-center gap-2 rounded-md bg-accent-strong px-4 py-2 text-sm font-semibold text-white">
+            Xem danh sách bài viết
+          </Link>
+        </Card>
+      ) : article ? (
+        <Card className="space-y-5 p-6 sm:p-8">
+          <header className="space-y-3 border-b border-rule-2 pb-5">
+            <div className="flex flex-wrap items-center gap-2">
+              {article.category && (
+                <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong">
+                  {article.category.name}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-paper-2 px-3 py-1 text-xs font-semibold text-ink-2 shadow-hairline">
+                <Building2 size={13} className="text-accent-strong" />
+                Nguồn: {article.display_source || article.source_name || 'Chưa rõ nguồn'}
+              </span>
+              {article.approved_at && (
+                <span className="inline-flex items-center gap-1 text-xs text-muted">
+                  <CalendarDays size={13} />
+                  Duyệt ngày {formatApprovedDate(article.approved_at)}
+                </span>
+              )}
+            </div>
+            <h1 className="font-display text-2xl font-bold leading-snug text-ink sm:text-3xl">
+              {article.title}
+            </h1>
+          </header>
+
+          <div className="prose-sm sm:prose-base max-w-none leading-relaxed text-ink">
+            <MarkdownText text={article.content || ''} />
+          </div>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
 export default function Articles() {
+  const { id: articleId } = useParams();
+  if (articleId) {
+    return <ArticleReader articleId={articleId} />;
+  }
+  return <ArticleLibrary />;
+}
+
+function ArticleLibrary() {
   const [searchParams, setSearchParams] = useSearchParams();
   const catParam = searchParams.get('category_id') || '';
-  const [qInput, setQInput] = useState('');
-  const [filters, setFilters] = useState({ q: '', category_id: catParam });
+  const qParam = searchParams.get('q') || '';
+  const [qInput, setQInput] = useState(qParam);
+  const [filters, setFilters] = useState({ q: qParam, category_id: catParam });
   const [page, setPage] = useState(1);
   const [result, setResult] = useState({ items: [], total: 0, page: 1, page_size: PAGE_SIZE });
   const [categories, setCategories] = useState([]);
@@ -123,7 +219,9 @@ export default function Articles() {
 
   useEffect(() => {
     const currentCat = searchParams.get('category_id') || '';
-    const nextFilters = { q: qInput.trim(), category_id: currentCat };
+    const currentQ = searchParams.get('q') || '';
+    if (currentQ) setQInput(currentQ);
+    const nextFilters = { q: (currentQ || qInput).trim(), category_id: currentCat };
     setFilters(nextFilters);
     load(1, nextFilters);
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -185,7 +283,7 @@ export default function Articles() {
       <header>
         <h1 className="font-display text-2xl font-bold text-ink">Kho bài viết dinh dưỡng</h1>
         <p className="mt-1 text-sm text-ink-2">
-          Kiến thức dinh dưỡng đã được chuyên gia kiểm duyệt và phê duyệt. Bấm “Đọc bài” để đọc toàn văn ngay trong ứng dụng.
+          Kiến thức dinh dưỡng đã được chuyên gia kiểm duyệt và phê duyệt. Bấm vào bài viết để đọc toàn văn trực tiếp.
         </p>
       </header>
 

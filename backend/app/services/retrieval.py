@@ -11,6 +11,7 @@ tri thức rỗng thì trả về danh sách rỗng, chat vẫn trả lời dự
 import logging
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -46,6 +47,7 @@ class Hit:
     score: float
     doc_title: str
     source_url: str | None
+    document_id: Any = None  # UUID tài liệu gốc - để UI mở bài đọc trong ứng dụng
 
 
 _SEARCH_SQL = text("""
@@ -53,6 +55,7 @@ _SEARCH_SQL = text("""
            c.content,
            d.title       AS doc_title,
            d.source_url  AS source_url,
+           d.id          AS document_id,
            (:w_vec * (1 - (c.embedding <=> CAST(:qvec AS vector)))
             + :w_trg * similarity(c.content, :q)) AS score
     FROM doc_chunks c
@@ -131,6 +134,7 @@ def search_chunks(db: Session, query: str, k: int = 5) -> list[Hit]:
             score=float(r["score"]),
             doc_title=r["doc_title"],
             source_url=r["source_url"],
+            document_id=r.get("document_id"),
         )
         for r in rows
         if r["score"] is not None and float(r["score"]) >= MIN_SCORE
@@ -156,8 +160,13 @@ def render_context_block(hits: list[Hit]) -> str:
 
 
 def to_citation(hit: Hit) -> dict:
-    """Chuyển Hit sang dạng UI đang đọc: {title, url, snippet}."""
+    """Chuyển Hit sang dạng UI đang đọc: {title, url, snippet, document_id}."""
     snippet = hit.content.strip()
     if len(snippet) > SNIPPET_CHARS:
         snippet = snippet[:SNIPPET_CHARS].rstrip() + "…"
-    return {"title": hit.doc_title, "url": hit.source_url, "snippet": snippet}
+    return {
+        "title": hit.doc_title,
+        "url": hit.source_url,
+        "snippet": snippet,
+        "document_id": str(hit.document_id) if hit.document_id else None,
+    }

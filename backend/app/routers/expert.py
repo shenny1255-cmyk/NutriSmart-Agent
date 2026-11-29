@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.deps import get_db, require_role
 from app.models import User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample
 from app.schemas import (
-    DocumentOut, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
+    DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
     DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn,
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
 )
@@ -17,9 +17,9 @@ from app.services.doc_upload import (
     doc_text_tu_file, LoaiFileKhongHoTro, DUOI_FILE_HO_TRO, KICH_THUOC_TOI_DA,
 )
 from app.services.indexer import run_indexing_pipeline, split_text
-from app.services.scraper import crawl_urls, crawl_preset_sources
 
 DO_DAI_NOI_DUNG_TOI_THIEU = 100
+CRAWL_DISABLED_MSG = "Chức năng cào web tự động đã được tắt. Hệ thống chỉ tiếp nhận bài viết tự soạn hoặc tải lên có nguồn gốc rõ ràng."
 
 router = APIRouter(prefix="/expert", tags=["expert"])
 
@@ -184,8 +184,8 @@ def crawl_documents(
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Cào bài viết y khoa từ danh sách URL và lưu vào DB ở trạng thái PENDING."""
-    return crawl_urls(payload.urls, db, uploaded_by_id=actor.id, category_id=payload.category_id)
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
 
 
 @router.post("/documents/crawl-preset", response_model=CrawlOut)
@@ -194,10 +194,8 @@ def crawl_preset_documents(
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Cào tự động N bài viết y khoa từ nguồn uy tín chọn sẵn (Bộ Y tế 'moh', WHO 'who', hoặc 'all')."""
-    return crawl_preset_sources(
-        source_key=payload.source, limit=payload.limit, db=db, uploaded_by_id=actor.id, category_id=payload.category_id
-    )
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
 
 
 @router.get("/crawl-sources", response_model=list[CrawlSourceOut])
@@ -205,12 +203,8 @@ def list_crawl_sources(
     db: Session = Depends(get_db),
     _: User = expert_or_admin,
 ):
-    """Lấy danh sách các nguồn cào tự động động."""
-    try:
-        sources = db.query(CrawlSource).filter(CrawlSource.is_active == True).order_by(CrawlSource.created_at).all()  # type: ignore
-        return sources
-    except Exception:
-        return []
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
 
 
 @router.post("/crawl-sources", response_model=CrawlSourceOut, status_code=201)
@@ -219,22 +213,8 @@ def create_crawl_source(
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Thêm nguồn cào dữ liệu y khoa mới."""
-    existing = db.query(CrawlSource).filter(CrawlSource.source_key == payload.source_key).first()  # type: ignore
-    if existing:
-        raise HTTPException(400, f"Mã nguồn '{payload.source_key}' đã tồn tại.")
-
-    source = CrawlSource(
-        name=payload.name,
-        source_key=payload.source_key,
-        domain=payload.domain,
-        base_urls=payload.base_urls,
-    )
-    db.add(source)
-    db.commit()
-    db.refresh(source)
-    write_audit(db, actor.id, "CREATE", "crawl_sources", str(source.id), after={"name": source.name})
-    return source
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
 
 
 @router.delete("/crawl-sources/{source_id}")
@@ -243,15 +223,8 @@ def delete_crawl_source(
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Xóa / ẩn nguồn cào."""
-    source = db.query(CrawlSource).filter(CrawlSource.id == source_id).first()  # type: ignore
-    if not source:
-        raise HTTPException(404, "Không tìm thấy nguồn cào")
-
-    source.is_active = False
-    db.commit()
-    write_audit(db, actor.id, "DELETE", "crawl_sources", str(source_id))
-    return {"message": "Đã ẩn nguồn cào thành công."}
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
 
 
 def luu_tai_lieu_upload(
@@ -259,6 +232,14 @@ def luu_tai_lieu_upload(
     category_id: int | None = None, source_name: str | None = None,
 ) -> Document:
     """Tạo tài liệu PENDING từ nội dung tải lên. Vẫn phải qua duyệt mới vào RAG."""
+    tieu_de = (title or "").strip()
+    if len(tieu_de) < 2:
+        raise HTTPException(400, "Tiêu đề bài viết phải có ít nhất 2 ký tự.")
+
+    nguon = (source_name or "").strip()
+    if len(nguon) < 2:
+        raise HTTPException(400, "Vui lòng nhập tên nguồn phát hành (vd: Viện Dinh Dưỡng Quốc Gia, Bộ Y Tế).")
+
     noi_dung = (raw_text or "").strip()
     if len(noi_dung) < DO_DAI_NOI_DUNG_TOI_THIEU:
         raise HTTPException(
@@ -269,9 +250,9 @@ def luu_tai_lieu_upload(
         )
 
     doc = Document(
-        title=(title or "").strip() or "Tài liệu không tiêu đề",
+        title=tieu_de,
         category_id=category_id,
-        source_name=source_name or "Tải lên thủ công",
+        source_name=nguon[:150],
         raw_text=noi_dung,
         status="PENDING",
         uploaded_by=actor.id,
@@ -285,18 +266,34 @@ def luu_tai_lieu_upload(
     return doc
 
 
+@router.post("/documents", response_model=DocumentOut, status_code=201)
+def create_manual_document(
+    payload: DocumentCreateIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Tạo bài viết thủ công (JSON) với tiêu đề, nguồn gốc và nội dung."""
+    return luu_tai_lieu_upload(
+        db, actor,
+        title=payload.title,
+        raw_text=payload.content,
+        category_id=payload.category_id,
+        source_name=payload.source_name,
+    )
+
+
 @router.post("/documents/upload", response_model=DocumentOut, status_code=201)
 async def upload_document(
     title: str = Form(...),
+    source_name: str = Form(...),
     category_id: int | None = Form(None),
     raw_text: str | None = Form(None),
     file: UploadFile | None = File(None),
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Tải tài liệu lên: chọn file (.txt/.md/.pdf) hoặc dán thẳng nội dung."""
+    """Tải tài liệu lên: chọn file (.txt/.md/.pdf) hoặc tự soạn nội dung, bắt buộc có nguồn."""
     noi_dung = (raw_text or "").strip()
-    nguon = "Tải lên thủ công"
 
     if file and file.filename:
         du_lieu = await file.read()
@@ -308,11 +305,10 @@ async def upload_document(
             noi_dung = doc_text_tu_file(file.filename, du_lieu)
         except LoaiFileKhongHoTro as e:
             raise HTTPException(400, str(e))
-        nguon = f"File: {file.filename}"
 
     return luu_tai_lieu_upload(
         db, actor, title=title, raw_text=noi_dung,
-        category_id=category_id, source_name=nguon,
+        category_id=category_id, source_name=source_name,
     )
 
 

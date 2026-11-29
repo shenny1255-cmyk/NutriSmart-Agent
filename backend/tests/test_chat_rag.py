@@ -114,3 +114,26 @@ def test_no_hits_means_no_citations(monkeypatch, auth_headers):
                     headers=auth_headers)
     assert r.status_code == 200
     assert r.json()["citations"] == []
+
+
+def test_trich_dan_tra_ve_ngay_co_document_id(monkeypatch, auth_headers, real_chunk):
+    """Trích dẫn trả về ngay (không cần tải lại lịch sử) phải có document_id để mở bài trong app."""
+    import json
+    db = SessionLocal()
+    doc_id = db.execute(text("SELECT document_id FROM doc_chunks WHERE id = :c"), {"c": real_chunk}).scalar()
+    db.close()
+    hit = Hit(chunk_id=real_chunk, content="Rau xanh giàu chất xơ tốt cho tiêu hoá.",
+              score=0.87, doc_title="Tài liệu kiểm thử RAG", source_url=None, document_id=doc_id)
+    monkeypatch.setattr(chat_router.retrieval, "search_chunks", lambda db, q, k=5: [hit])
+    monkeypatch.setattr(ollama_client, "chat", lambda messages, **kw: "Có nguồn.")
+    monkeypatch.setattr(ollama_client, "chat_stream", lambda messages, **kw: iter(["Có ", "nguồn."]))
+
+    r = client.post("/api/v1/chat/messages", json={"message": "Rau xanh?"}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["citations"][0]["document_id"] == str(doc_id)
+
+    r = client.post("/api/v1/chat/stream", json={"message": "Rau xanh?"}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    events = [json.loads(line[len("data: "):]) for line in r.text.splitlines() if line.startswith("data: ")]
+    done = next(e for e in events if e.get("done"))
+    assert done["citations"][0]["document_id"] == str(doc_id)

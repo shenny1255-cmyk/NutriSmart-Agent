@@ -399,6 +399,13 @@ def api_xoa_bua_an(
 
 # ---------- Nhật ký vận động thủ công ----------
 
+def _gan_gio_vn(value: datetime | None) -> datetime | None:
+    """Gắn múi giờ Việt Nam cho datetime không kèm múi giờ; giữ nguyên nếu đã có."""
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=LOCAL_TIMEZONE)
+
+
 def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> ActivityLogOut:
     """Ghi một buổi tập. Không nhập calo thì tự tính theo MET × cân nặng × số phút."""
     bai_tap = db.query(Exercise).filter(Exercise.id == payload.exercise_id).first()  # type: ignore
@@ -425,8 +432,12 @@ def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> Activit
             f"Kcal nhập vào quá cao so với bài tập và thời gian. Hệ thống ước tính{du_kien}.",
         )
 
-    started_at = payload.started_at or datetime.now().astimezone()
-    ended_at = payload.ended_at
+    # Giờ không kèm múi giờ được hiểu là giờ Việt Nam (tránh Postgres coi là UTC → lệch sang hôm sau)
+    started_at = _gan_gio_vn(payload.started_at) or datetime.now(LOCAL_TIMEZONE)
+    ended_at = _gan_gio_vn(payload.ended_at)
+    activity_date = started_at.astimezone(LOCAL_TIMEZONE).date()
+    if activity_date > _today_vn():
+        raise HTTPException(422, "Không thể ghi buổi tập cho ngày trong tương lai.")
 
     log = ActivityLog(
         user_id=user.id,
@@ -442,7 +453,7 @@ def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> Activit
     db.add(log)
     db.flush()
     # Đủ kcal bài tập của lộ trình hôm đó → tự tick mục vận động (giống bữa ăn)
-    synced = plan_progress.sync_manual_exercise(db, user, _ngay_cua_buoi_tap(log))
+    synced = plan_progress.sync_activity_log_with_plan(db, user, activity_date)
     db.commit()
     db.refresh(log)
 
@@ -505,6 +516,12 @@ def xoa_van_dong(db: Session, user: User, log_id: int) -> None:
     )
     if not log:
         raise HTTPException(404, "Không tìm thấy buổi tập trong nhật ký")
+    ts = log.started_at or log.logged_at
+    activity_date = (
+        ts.astimezone(LOCAL_TIMEZONE).date()
+        if ts is not None and ts.tzinfo is not None
+        else (ts.date() if ts is not None else _today_vn())
+    )
     _bo_tick_lien_ket(
         db,
         cast(Any, log.source_progress_id),
@@ -514,9 +531,7 @@ def xoa_van_dong(db: Session, user: User, log_id: int) -> None:
     la_buoi_tap_tu_ghi = log.source_type == "MANUAL"
     db.delete(log)
     db.flush()
-    if la_buoi_tap_tu_ghi:
-        # Các buổi còn lại vẫn đủ kcal thì tick lại; không còn đủ thì mục vận động giữ trạng thái bỏ tick
-        plan_progress.sync_manual_exercise(db, user, ngay)
+    plan_progress.sync_activity_log_with_plan(db, user, activity_date)
     db.commit()
 
 

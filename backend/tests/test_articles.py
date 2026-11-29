@@ -213,8 +213,6 @@ def test_thieu_source_url_category_approved_at(db, admin_tok):
         db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc.id)})
         db.commit()
 
-    db.commit()
-
 
 @pytestmark_db
 def test_expert_review_assign_category(db, admin_tok, sample_docs):
@@ -286,6 +284,128 @@ def test_expert_update_approved_document_category(db, admin_tok, sample_docs):
         assert res2.json()["category_id"] is None
         db.refresh(doc)
         assert doc.category_id is None
+    finally:
+        db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc.id)})
+        db.commit()
+
+
+@pytestmark_db
+def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, sample_docs, monkeypatch):
+    from app.routers import expert as expert_router
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: None)
+
+    _, token = admin_tok
+    cat, _ = sample_docs
+    client = _client()
+    content = "Hướng dẫn dinh dưỡng cân bằng cho người trưởng thành. " * 5
+
+    res_up = client.post(
+        "/api/v1/expert/documents/upload",
+        headers={"Authorization": f"Bearer {token}"},
+        data={
+            "title": "Dinh dưỡng hợp lý 2026",
+            "source_name": "Viện Dinh Dưỡng Quốc Gia",
+            "category_id": str(cat.id),
+            "raw_text": content,
+        },
+    )
+    assert res_up.status_code == 201, res_up.text
+    doc_id = res_up.json()["id"]
+    assert res_up.json()["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+    assert res_up.json()["status"] == "PENDING"
+
+    try:
+        # Bài PENDING chưa được đọc qua API articles
+        res_pending = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_pending.status_code == 404
+
+        # Duyệt bài viết
+        res_rev = client.patch(
+            f"/api/v1/expert/documents/{doc_id}/review",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"status": "APPROVED"},
+        )
+        assert res_rev.status_code == 200
+
+        # Đã duyệt -> đọc toàn văn thành công
+        res_detail = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_detail.status_code == 200, res_detail.text
+        body = res_detail.json()
+        assert body["title"] == "Dinh dưỡng hợp lý 2026"
+        assert body["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+        assert content.strip() in body["content"]
+    finally:
+        db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc_id)})
+        db.commit()
+
+
+@pytestmark_db
+def test_crawl_endpoints_bi_vo_hieu_hoa(db, admin_tok):
+    _, token = admin_tok
+    client = _client()
+    r1 = client.post(
+        "/api/v1/expert/documents/crawl",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"urls": ["https://example.com"]},
+    )
+    assert r1.status_code == 410
+    r2 = client.get("/api/v1/expert/crawl-sources", headers={"Authorization": f"Bearer {token}"})
+    assert r2.status_code == 410
+
+
+@pytestmark_db
+def test_chi_tiet_chan_bai_rejected_pending_va_da_xoa(db, admin_tok, sample_docs):
+    from app.models import Document
+    admin, token = admin_tok
+    cat, docs = sample_docs
+    rejected = Document(title="Bài bị từ chối", raw_text="Rejected " * 30, status="REJECTED",
+                        category_id=cat.id, uploaded_by=admin.id)
+    db.add(rejected); db.commit()
+    try:
+        client = _client()
+        h = {"Authorization": f"Bearer {token}"}
+        pending, deleted = docs[3], docs[4]
+        for d in (rejected, pending, deleted):
+            assert client.get(f"/api/v1/articles/{d.id}", headers=h).status_code == 404
+        assert client.get(f"/api/v1/articles/{docs[0].id}", headers=h).status_code == 200
+        # id sai định dạng / không tồn tại / chưa đăng nhập
+        assert client.get("/api/v1/articles/khong-phai-uuid", headers=h).status_code == 422
+        assert client.get(f"/api/v1/articles/{uuid.uuid4()}", headers=h).status_code == 404
+        assert client.get(f"/api/v1/articles/{docs[0].id}").status_code == 401
+    finally:
+        db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(rejected.id)})
+        db.commit()
+
+
+def test_display_source_fallback():
+    from app.routers.articles import display_source
+    assert display_source("Bộ Y Tế", "https://moh.gov.vn/a") == "Bộ Y Tế"
+    assert display_source(None, "https://www.vinmec.com/vi/tin-tuc/abc") == "vinmec.com"
+    assert display_source("   ", "http://suckhoedoisong.vn/x") == "suckhoedoisong.vn"
+    assert display_source(None, None) is None
+    assert display_source("", "khong-phai-url") is None
+
+
+@pytestmark_db
+def test_bai_cu_chi_co_source_url_doc_duoc_va_co_nguon_hien_thi(db, admin_tok):
+    """Bài APPROVED cũ (trước khi bắt buộc nguồn) chỉ có source_url, raw_text rỗng: không crash."""
+    from app.models import Document
+    admin, token = admin_tok
+    doc = Document(title="Bài cũ chỉ có URL", raw_text=None, status="APPROVED",
+                   source_name=None, source_url="https://www.who.int/vi/news/item/1",
+                   uploaded_by=admin.id, approved_at=None)
+    db.add(doc); db.commit()
+    try:
+        client = _client()
+        h = {"Authorization": f"Bearer {token}"}
+        r = client.get(f"/api/v1/articles/{doc.id}", headers=h)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["source_name"] is None
+        assert body["display_source"] == "who.int"
+        assert body["content"] == "" and body["excerpt"] == ""
+        items = client.get("/api/v1/articles?q=Bài cũ chỉ có URL", headers=h).json()["items"]
+        assert [i["display_source"] for i in items if i["id"] == str(doc.id)] == ["who.int"]
     finally:
         db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc.id)})
         db.commit()

@@ -244,7 +244,7 @@ export default function App() {
           <Route path="/scan" element={<MealScan />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/articles" element={<Articles />} />
-          <Route path="/articles/:id" element={<ArticleDetail />} />
+          <Route path="/articles/:id" element={<Articles />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/expert/review" element={<ExpertReview />} />
           <Route path="/expert/corrections" element={<ExpertCorrections />} />

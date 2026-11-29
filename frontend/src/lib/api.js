@@ -204,9 +204,10 @@ export const api = {
   createCrawlSource: (payload) => request('/expert/crawl-sources', { method: 'POST', body: payload }),
   deleteCrawlSource: (id) => request(`/expert/crawl-sources/${id}`, { method: 'DELETE' }),
   resetDocs: () => request('/expert/documents/reset', { method: 'POST' }),
-  uploadDoc: ({ title, category_id, raw_text, file }) => {
+  uploadDoc: ({ title, source_name, category_id, raw_text, file }) => {
     const fd = new FormData();
     fd.append('title', title);
+    fd.append('source_name', source_name);
     if (category_id) fd.append('category_id', category_id);
     if (raw_text) fd.append('raw_text', raw_text);
     if (file) fd.append('file', file);
@@ -220,6 +221,7 @@ export const api = {
     });
     return request(`/articles?${query.toString()}`);
   },
+  articleDetail: (id) => request(`/articles/${id}`),
   articleCategories: () => request('/articles/categories'),
   article: (id) => request(`/articles/${id}`),
   me: () => request('/auth/me'),
