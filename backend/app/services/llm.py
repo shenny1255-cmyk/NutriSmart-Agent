@@ -178,7 +178,8 @@ def _gemini_stream(messages: list[dict], *, timeout=180.0, max_tokens=None,
             raise LLMError(f"{model} stream rỗng")
         except Exception as e:  # noqa: BLE001
             if produced:          # đã gửi một phần cho người dùng → không đổi model giữa chừng
-                raise LLMError(f"Gemini stream đứt giữa chừng: {e}") from e
+                log.warning("Gemini stream %s đứt giữa chừng: %s", model, e)
+                raise LLMError("Trợ lý AI bị gián đoạn giữa chừng, vui lòng thử lại.") from e
             last = e
             log.warning("Gemini stream %s lỗi: %s", model, e)
     raise LLMError(f"Không gọi được Gemini stream: {last}")
@@ -214,6 +215,24 @@ def _audit_kwargs(user, purpose, safe_messages, report, t0) -> dict:
     }
 
 
+def _is_local_only_on_cloud(user) -> bool:
+    configured = (settings.LLM_PROVIDER or "ollama").strip().lower()
+    profile = getattr(user, "profile", None)
+    return configured != "ollama" and bool(getattr(profile, "ai_local_only", False))
+
+
+def _friendly_local_error(user, *, is_fallback: bool = False) -> LLMError:
+    """Thông báo tiếng Việt thân thiện khi không gọi được Ollama, tránh lộ lỗi kỹ thuật."""
+    if not is_fallback and _is_local_only_on_cloud(user):
+        return LLMError(
+            "Chế độ AI nội bộ hiện chưa khả dụng trên máy chủ đám mây. "
+            "Bạn vui lòng bật 'Sử dụng AI đám mây' trong trang Quyền riêng tư để tiếp tục trò chuyện."
+        )
+    if not is_fallback and (settings.LLM_PROVIDER or "ollama").strip().lower() == "ollama":
+        return LLMError("Máy chủ AI nội bộ hiện không khả dụng, vui lòng thử lại sau ít giây.")
+    return LLMError("Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.")
+
+
 # ---------- API công khai ----------
 
 def chat(messages: list[dict], *, user=None, purpose: str = "chat", ollama_model: str | None = None,
@@ -224,7 +243,11 @@ def chat(messages: list[dict], *, user=None, purpose: str = "chat", ollama_model
     local = dict(model=ollama_model, timeout=timeout, max_tokens=max_tokens, temperature=temperature,
                  json_schema=json_schema, ollama_options=ollama_options)
     if provider == "ollama":
-        return _ollama_chat(messages, **local)
+        try:
+            return _ollama_chat(messages, **local)
+        except LLMError as e:
+            log.warning("Ollama chat lỗi: %s", e)
+            raise _friendly_local_error(user, is_fallback=False) from e
     if provider != "gemini":
         raise LLMError(f"LLM_PROVIDER không được hỗ trợ: {provider}")
 
@@ -238,8 +261,13 @@ def chat(messages: list[dict], *, user=None, purpose: str = "chat", ollama_model
                              model=None, ok=False, error=str(e)[:300])
         if settings.LLM_FALLBACK_LOCAL:
             log.warning("Cloud LLM lỗi (%s) - chuyển sang Ollama nội bộ", e)
-            return _ollama_chat(messages, **local)   # chạy nội bộ: không cần ẩn danh
-        raise e if isinstance(e, LLMError) else LLMError(str(e))
+            try:
+                return _ollama_chat(messages, **local)   # chạy nội bộ: không cần ẩn danh
+            except LLMError as fallback_err:
+                log.warning("Fallback Ollama chat lỗi: %s", fallback_err)
+                raise _friendly_local_error(user, is_fallback=True) from fallback_err
+        log.warning("Cloud LLM lỗi, không có fallback: %s", e)
+        raise LLMError("Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.") from e
     usage = dict(usage or {})
     model = usage.pop("model", None)
     _audit_external_call(**_audit_kwargs(user, purpose, safe, report, t0),
@@ -252,7 +280,11 @@ def chat_stream(messages: list[dict], *, user=None, purpose: str = "chat",
     """Stream từng đoạn câu trả lời. Fallback sang Ollama chỉ khi chưa gửi token nào."""
     provider = resolve_provider(user)
     if provider == "ollama":
-        yield from _ollama_stream(messages, model=ollama_model, timeout=timeout)
+        try:
+            yield from _ollama_stream(messages, model=ollama_model, timeout=timeout)
+        except LLMError as e:
+            log.warning("Ollama stream lỗi: %s", e)
+            raise _friendly_local_error(user, is_fallback=False) from e
         return
     if provider != "gemini":
         raise LLMError(f"LLM_PROVIDER không được hỗ trợ: {provider}")
@@ -270,9 +302,17 @@ def chat_stream(messages: list[dict], *, user=None, purpose: str = "chat",
                              model=None, ok=False, error=str(e)[:300])
         if not produced and settings.LLM_FALLBACK_LOCAL:
             log.warning("Cloud LLM stream lỗi (%s) - chuyển sang Ollama nội bộ", e)
-            yield from _ollama_stream(messages, model=ollama_model, timeout=timeout)
+            try:
+                yield from _ollama_stream(messages, model=ollama_model, timeout=timeout)
+            except LLMError as fallback_err:
+                log.warning("Fallback Ollama stream lỗi: %s", fallback_err)
+                raise _friendly_local_error(user, is_fallback=True) from fallback_err
             return
-        raise e if isinstance(e, LLMError) else LLMError(str(e))
+        if produced:
+            log.warning("Cloud LLM stream đứt giữa chừng: %s", e)
+            raise LLMError("Trợ lý AI bị gián đoạn giữa chừng, vui lòng thử lại.") from e
+        log.warning("Cloud LLM stream lỗi, không có fallback: %s", e)
+        raise LLMError("Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.") from e
     # Stream của Gemini không trả usage_metadata ổn định theo từng chunk → chỉ ghi model thực tế
     _audit_external_call(**_audit_kwargs(user, purpose, safe, report, t0),
                          model=meta.get("model"), ok=True)

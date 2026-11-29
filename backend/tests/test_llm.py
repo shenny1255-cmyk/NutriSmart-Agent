@@ -164,3 +164,75 @@ def test_warmup_nhan_tham_so_nhu_luc_khoi_dong_app(monkeypatch):
     monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
     llm.warmup(model="gemma3:1b", timeout=90.0)
     assert seen == {}          # cloud: không nạp model cục bộ
+
+
+def test_chat_stream_local_only_tren_cloud_loi_ollama_bao_bat_ai_dam_may(monkeypatch):
+    from app.services.ollama_client import OllamaError
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+
+    def boom_stream(messages, **kw):
+        raise OllamaError("Máy chủ AI nội bộ hiện không khả dụng.")
+
+    monkeypatch.setattr(llm, "_ollama_stream", boom_stream)
+
+    with pytest.raises(llm.LLMError) as exc_info:
+        list(llm.chat_stream([{"role": "user", "content": "Gợi ý thực đơn"}], user=_user(local_only=True)))
+
+    msg = str(exc_info.value)
+    assert "Chế độ AI nội bộ hiện chưa khả dụng trên máy chủ đám mây" in msg
+    assert "Sử dụng AI đám mây" in msg
+    assert "Errno 111" not in msg
+
+
+def test_chat_stream_fallback_ollama_loi_bao_qua_tai(monkeypatch):
+    from app.services.ollama_client import OllamaError
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_LOCAL", True)
+    monkeypatch.setattr(llm, "_audit_external_call", lambda **kw: None)
+    monkeypatch.setattr(llm, "_gemini_stream", lambda *a, **kw: (_ for _ in ()).throw(llm.LLMError("quota")))
+    monkeypatch.setattr(llm, "_ollama_stream", lambda *a, **kw: (_ for _ in ()).throw(OllamaError("down")))
+
+    with pytest.raises(llm.LLMError) as exc_info:
+        list(llm.chat_stream([{"role": "user", "content": "Gợi ý thực đơn"}], user=_user(local_only=False)))
+
+    msg = str(exc_info.value)
+    assert "tạm quá tải" in msg
+    assert "Errno 111" not in msg
+
+
+def test_stream_gemini_dut_giua_chung_khong_lo_chi_tiet_loi(monkeypatch):
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_LOCAL", False)
+    monkeypatch.setattr(llm, "_audit_external_call", lambda **kw: None)
+
+    def partial_then_fail(messages, **kw):
+        yield "Xin "
+        raise llm.LLMError("Gemini stream đứt giữa chừng: ReadTimeout: HTTPSConnectionPool(host='generativelanguage.googleapis.com')")
+
+    monkeypatch.setattr(llm, "_gemini_stream", partial_then_fail)
+
+    it = llm.chat_stream([{"role": "user", "content": "Gợi ý thực đơn"}], user=_user(local_only=False))
+    assert next(it) == "Xin "
+    with pytest.raises(llm.LLMError) as exc_info:
+        list(it)
+    msg = str(exc_info.value)
+    assert "ReadTimeout" not in msg
+    assert "googleapis.com" not in msg
+    assert "gián đoạn" in msg
+
+
+def test_thieu_gemini_api_key_khong_lo_ten_bien_cau_hinh(monkeypatch):
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_LOCAL", False)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(llm, "_audit_external_call", lambda **kw: None)
+
+    with pytest.raises(llm.LLMError) as exc_info:
+        llm.chat([{"role": "user", "content": "Gợi ý thực đơn"}], user=_user(local_only=False))
+
+    msg = str(exc_info.value)
+    assert "GEMINI_API_KEY" not in msg
+    assert "tạm quá tải" in msg

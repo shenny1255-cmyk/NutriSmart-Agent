@@ -133,3 +133,70 @@ def test_stream_gui_canh_bao_di_ung_trong_su_kien_done(monkeypatch, user_test):
     codes = [w["code"] for w in done["warnings"]]
     assert "ALLERGEN" in codes
     assert "NO_GROUNDING" in codes
+
+
+def test_stream_ollama_connect_error_khong_lo_errno_111(monkeypatch, user_test):
+    import json
+    import httpx
+    from app.config import settings
+
+    def fake_stream(*args, **kwargs):
+        raise httpx.ConnectError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "ollama")
+    monkeypatch.setattr("app.services.ollama_client.httpx.stream", fake_stream)
+    headers = {"Authorization": f"Bearer {_register(user_test)}"}
+
+    r = client.post("/api/v1/chat/stream", json={"message": "Tối nay nên ăn gì?"}, headers=headers)
+    assert r.status_code == 200
+    events = [json.loads(line[len("data: "):]) for line in r.text.splitlines() if line.startswith("data: ")]
+    err_event = next(e for e in events if "error" in e)
+    assert "Errno 111" not in err_event["error"]
+    assert "Connection refused" not in err_event["error"]
+    assert "không khả dụng" in err_event["error"]
+
+
+def test_non_stream_gemini_loi_403_khong_lo_thong_tin_nhay_cam(monkeypatch, user_test):
+    from app.config import settings
+    from app.services import llm
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_LOCAL", False)
+    monkeypatch.setattr(llm, "_audit_external_call", lambda **kw: None)
+
+    def fake_gemini_chat(*args, **kwargs):
+        raise llm.LLMError("Không gọi được Gemini: 403 PERMISSION_DENIED 'API key not valid' googleapis.com")
+
+    monkeypatch.setattr(llm, "_gemini_chat", fake_gemini_chat)
+    headers = {"Authorization": f"Bearer {_register(user_test)}"}
+
+    r = client.post("/api/v1/chat/messages", json={"message": "Tối nay nên ăn gì?"}, headers=headers)
+    assert r.status_code == 503
+    detail = r.json()["detail"]
+    for secret in ("403", "API key", "GEMINI_API_KEY", "googleapis", "PERMISSION_DENIED"):
+        assert secret not in detail
+    assert "tạm quá tải" in detail
+
+
+def test_stream_gemini_loi_403_khong_lo_thong_tin_nhay_cam(monkeypatch, user_test):
+    import json
+    from app.config import settings
+    from app.services import llm
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_LOCAL", False)
+    monkeypatch.setattr(llm, "_audit_external_call", lambda **kw: None)
+
+    def fake_gemini_stream(*args, **kwargs):
+        raise llm.LLMError("Không gọi được Gemini stream: 403 PERMISSION_DENIED 'API key not valid' googleapis.com")
+
+    monkeypatch.setattr(llm, "_gemini_stream", fake_gemini_stream)
+    headers = {"Authorization": f"Bearer {_register(user_test)}"}
+
+    r = client.post("/api/v1/chat/stream", json={"message": "Tối nay nên ăn gì?"}, headers=headers)
+    assert r.status_code == 200
+    events = [json.loads(line[len("data: "):]) for line in r.text.splitlines() if line.startswith("data: ")]
+    err_event = next(e for e in events if "error" in e)
+    for secret in ("403", "API key", "GEMINI_API_KEY", "googleapis", "PERMISSION_DENIED"):
+        assert secret not in err_event["error"]
+    assert "tạm quá tải" in err_event["error"]

@@ -1,4 +1,5 @@
 import json
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
@@ -15,6 +16,7 @@ from app.services import topic_guard
 from app.services.nutrition_context import gather_context, render_system_prompt
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+log = logging.getLogger("nutrismart.chat")
 
 HISTORY_LIMIT = 10   # số lượt gần nhất đưa lại cho model
 TOP_K = 3            # số đoạn tài liệu đưa vào ngữ cảnh (rút gọn để tăng tốc)
@@ -150,9 +152,10 @@ def send_message(
 
     try:
         reply = _chat(messages, user)
-    except llm.LLMError:
+    except llm.LLMError as e:
         raise HTTPException(
-            503, "Trợ lý AI tạm thời không phản hồi được, vui lòng thử lại sau ít phút."
+            503,
+            str(e) or "Trợ lý AI tạm thời không phản hồi được, vui lòng thử lại sau ít phút.",
         )
 
     answer = ChatMessage(session_id=session.id, role="assistant", content=reply)
@@ -227,8 +230,12 @@ def stream_message(
             for token in _chat_stream(messages, user):
                 full_reply.append(token)
                 yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
-        except Exception as e:
-            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+        except llm.LLMError as e:
+            yield f"data: {json.dumps({'error': str(e) or 'Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.'}, ensure_ascii=False)}\n\n"
+            return
+        except Exception as e:  # noqa: BLE001
+            log.exception("Lỗi không mong muốn khi stream chat: %s", e)
+            yield f"data: {json.dumps({'error': 'Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.'}, ensure_ascii=False)}\n\n"
             return
 
         full_text = "".join(full_reply).strip()
