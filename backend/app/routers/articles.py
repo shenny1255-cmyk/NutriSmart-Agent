@@ -20,7 +20,10 @@ def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
     """Tạo đoạn giới thiệu ngắn từ raw_text."""
     if not raw_text:
         return ""
-    text = re.sub(r"\s+", " ", raw_text).strip()
+    # Bỏ ký hiệu markdown (tài liệu .md upload) để đoạn giới thiệu đọc như văn bản thường
+    text = re.sub(r"(?m)^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)", "", raw_text)
+    text = re.sub(r"(\*\*|__|`)", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
     if len(text) <= max_len:
         return text
     # Cắt tại ranh giới từ gần nhất không vượt quá max_len
@@ -133,6 +136,7 @@ def article_categories(
     ]
 
 
+# Đặt SAU "/categories": FastAPI so khớp route theo thứ tự, đặt trước thì "categories" bị hiểu là id
 @router.get("/{article_id}", response_model=ArticleDetailOut)
 def get_article_detail(
     article_id: UUID,
@@ -159,14 +163,17 @@ def get_article_detail(
             category = {"id": cat.id, "name": cat.name, "slug": cat.slug}
 
     return ArticleDetailOut(
-        id=doc.id,
-        title=doc.title,
-        excerpt=make_excerpt(doc.raw_text),
-        content=doc.raw_text or "",
-        source_name=doc.source_name,
-        source_url=doc.source_url,
-        display_source=display_source(doc.source_name, doc.source_url),
-        category=category,
-        approved_at=doc.approved_at,
-        created_at=doc.created_at,
+        id=doc.id,  # type: ignore
+        title=doc.title,  # type: ignore
+        excerpt=make_excerpt(doc.raw_text),  # type: ignore
+        content=doc.raw_text or "",  # type: ignore
+        source_name=doc.source_name,  # type: ignore
+        source_url=doc.source_url,  # type: ignore
+        display_source=display_source(doc.source_name, doc.source_url),  # type: ignore
+        category=category,  # type: ignore
+        approved_at=doc.approved_at,  # type: ignore
+        created_at=doc.created_at,  # type: ignore
     )
+
+
+article_detail = get_article_detail

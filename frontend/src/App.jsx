@@ -16,6 +16,7 @@ import AdminCategories from './pages/AdminCategories.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
 import ExpertCorrections from './pages/ExpertCorrections.jsx';
 import Articles from './pages/Articles.jsx';
+import ArticleDetail from './pages/ArticleDetail.jsx';
 import Profile from './pages/Profile.jsx';
 import Verify from './pages/Verify.jsx';
 import Privacy from './pages/Privacy.jsx';

@@ -152,6 +152,27 @@ def _normalize_custom_allergen(value):
 CustomAllergen = Annotated[CustomAllergenItem, BeforeValidator(_normalize_custom_allergen)]
 
 
+# Sở thích luyện tập: mã lưu trong DB → nhãn tiếng Việt (dùng cho prompt lộ trình và giao diện)
+EXERCISE_PREFERENCE_LABELS: dict[str, str] = {
+    "WALKING": "Đi bộ",
+    "RUNNING": "Chạy bộ",
+    "CYCLING": "Đạp xe",
+    "SWIMMING": "Bơi lội",
+    "YOGA": "Yoga, giãn cơ",
+    "GYM": "Gym, tập tạ",
+    "HOME_WORKOUT": "Tập tại nhà",
+    "TEAM_SPORTS": "Thể thao đồng đội (bóng đá, cầu lông...)",
+}
+ExercisePreference = Literal[
+    "WALKING", "RUNNING", "CYCLING", "SWIMMING", "YOGA", "GYM", "HOME_WORKOUT", "TEAM_SPORTS",
+]
+
+
+def _unique_preferences(values: list[str] | None) -> list[str] | None:
+    """Bỏ mã trùng, giữ thứ tự người dùng chọn."""
+    return list(dict.fromkeys(values)) if values is not None else None
+
+
 def _unique_health_terms(values: list[str]) -> list[str]:
     unique: list[str] = []
     seen: set[str] = set()
@@ -186,6 +207,12 @@ class ProfileIn(BaseModel):
     allergen_ids: list[int] = []
     custom_conditions: list[CustomHealthTerm] = Field(default_factory=list, max_length=10)
     custom_allergens: list[CustomAllergen] = Field(default_factory=list, max_length=10)
+    exercise_preferences: list[ExercisePreference] = Field(default_factory=list, max_length=8)
+
+    @field_validator("exercise_preferences")
+    @classmethod
+    def unique_preferences(cls, values: list[str]) -> list[str]:
+        return _unique_preferences(values) or []
 
     @field_validator("custom_conditions")
     @classmethod
@@ -328,7 +355,14 @@ class ProfileOut(BaseModel):
     allergens: list[ItemOut] = []
     custom_conditions: list[str] = []
     custom_allergens: list[CustomAllergenItem] = []
+    exercise_preferences: list[str] = []
     ai_local_only: bool = False
+
+    @field_validator("exercise_preferences", mode="before")
+    @classmethod
+    def _none_la_rong(cls, value):
+        # Hồ sơ chưa flush xuống DB thì cột JSONB chưa có default → None nghĩa là chưa chọn
+        return value if value is not None else []
 
     @field_validator("ai_local_only", mode="before")
     @classmethod
@@ -356,8 +390,14 @@ class UserProfileUpdateIn(BaseModel):
     allergen_ids: list[int] | None = None
     custom_conditions: list[CustomHealthTerm] | None = Field(default=None, max_length=10)
     custom_allergens: list[CustomAllergen] | None = Field(default=None, max_length=10)
+    exercise_preferences: list[ExercisePreference] | None = Field(default=None, max_length=8)
     # Quyền riêng tư: chỉ xử lý bằng AI nội bộ (không gửi dữ liệu ra cloud)
     ai_local_only: bool | None = None
+
+    @field_validator("exercise_preferences")
+    @classmethod
+    def unique_preferences(cls, values: list[str] | None) -> list[str] | None:
+        return _unique_preferences(values)
 
     @field_validator("custom_conditions")
     @classmethod
@@ -625,6 +665,9 @@ class ActivityLogOut(BaseModel):
     ended_at: datetime | None = None
     logged_at: datetime
     source_type: str | None = None
+    # Kết quả đồng bộ với Lộ trình khi ghi buổi tập (None = ngày đó không có lộ trình đang chạy)
+    plan_synced: bool = False
+    plan_remaining_kcal: float | None = None
 
 
 class WeightIn(BaseModel):
@@ -954,6 +997,7 @@ class ArticleOut(BaseModel):
 
 
 class ArticleDetailOut(ArticleOut):
+    """Một bài viết đầy đủ để người dùng đọc ngay trong ứng dụng."""
     content: str
     created_at: datetime | None = None
 

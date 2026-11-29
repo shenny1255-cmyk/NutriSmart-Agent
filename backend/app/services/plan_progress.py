@@ -212,6 +212,23 @@ def _mobile_activity_for_date(
     ).order_by(ActivityLog.id.desc()).first()  # type: ignore[arg-type]
 
 
+def _manual_activities_for_date(
+    db: Session,
+    user: User,
+    progress_date: date,
+) -> list[ActivityLog]:
+    """Buổi tập người dùng tự ghi trong Nhật ký (có exercise_id) của một ngày theo giờ Việt Nam."""
+    local_start = datetime.combine(progress_date, time.min, tzinfo=LOCAL_TIMEZONE)
+    local_end = local_start + timedelta(days=1)
+    return db.query(ActivityLog).filter(
+        ActivityLog.user_id == user.id,  # type: ignore[arg-type]
+        ActivityLog.source_type == "MANUAL",  # type: ignore[arg-type]
+        ActivityLog.exercise_id.isnot(None),  # type: ignore[union-attr]
+        func.coalesce(ActivityLog.started_at, ActivityLog.logged_at) >= local_start,
+        func.coalesce(ActivityLog.started_at, ActivityLog.logged_at) < local_end,
+    ).all()
+
+
 def _mobile_plan_context(
     db: Session,
     user: User,
@@ -374,7 +391,12 @@ def _diary_items(progress: PlanDailyProgress) -> list[str]:
         MealLog.source_type != "PLAN",  # type: ignore[arg-type]
         MealLog.source_item_key.isnot(None),  # type: ignore[union-attr]
     ).distinct().all()
-    return sorted(k for (k,) in keys)
+    activity_keys = session.query(ActivityLog.source_item_key).filter(
+        ActivityLog.source_progress_id == progress.id,  # type: ignore[arg-type]
+        ActivityLog.source_type == "MANUAL",  # type: ignore[arg-type]
+        ActivityLog.source_item_key.isnot(None),  # type: ignore[union-attr]
+    ).distinct().all()
+    return sorted({k for (k,) in keys} | {k for (k,) in activity_keys})
 
 
 def _to_dict(
@@ -445,6 +467,12 @@ def save_progress(
     if "exercise" not in desired_set and linked_mobile is not None:
         setattr(linked_mobile, "source_progress_id", None)
         linked_mobile.source_item_key = None
+    manual_activities = _manual_activities_for_date(db, user, progress_date)
+    if "exercise" not in desired_set:
+        for manual in manual_activities:
+            if getattr(manual, "source_progress_id", None) == progress.id:
+                setattr(manual, "source_progress_id", None)
+                manual.source_item_key = None
     for row in old_meals:
         if row.source_item_key not in desired_set:
             db.delete(row)
@@ -503,13 +531,14 @@ def save_progress(
         if actual_kcal >= calories and calories > 0:
             if existing_activity is not None:
                 db.delete(existing_activity)
-            if mobile_activity is not None and float(mobile_activity.calories_burned or 0) >= calories:
-                setattr(mobile_activity, "source_progress_id", progress.id)
-                mobile_activity.source_item_key = "exercise"
+            for real_log in ([mobile_activity] if mobile_activity is not None else []) + manual_activities:
+                setattr(real_log, "source_progress_id", progress.id)
+                real_log.source_item_key = "exercise"
         else:
-            if mobile_activity is not None and getattr(mobile_activity, "source_progress_id", None) == progress.id:
-                setattr(mobile_activity, "source_progress_id", None)
-                mobile_activity.source_item_key = None
+            for real_log in ([mobile_activity] if mobile_activity is not None else []) + manual_activities:
+                if getattr(real_log, "source_progress_id", None) == progress.id:
+                    setattr(real_log, "source_progress_id", None)
+                    real_log.source_item_key = None
 
             top_up_kcal = max(round(calories - actual_kcal, 1), 0.0)
             if top_up_kcal > 0:
@@ -536,6 +565,12 @@ def save_progress(
                     ))
             elif existing_activity is not None:
                 db.delete(existing_activity)
+    else:
+        mobile_activity = _mobile_activity_for_date(db, user, progress_date)
+        for real_log in ([mobile_activity] if mobile_activity is not None else []) + manual_activities:
+            if getattr(real_log, "source_progress_id", None) == progress.id:
+                setattr(real_log, "source_progress_id", None)
+                real_log.source_item_key = None
 
     progress.checked_items = desired  # type: ignore
     progress.updated_at = datetime.now(timezone.utc)  # type: ignore
@@ -788,22 +823,41 @@ def sync_activity_log_with_plan(
     elif manual_tick:
         # Giữ nguyên tick tay; save_progress tính lại kcal bù = mục tiêu - nhật ký (hoặc bỏ bù nếu đã đủ)
         save_progress(db, user, plan.id, pdate, checked_items, today=today)
-    elif not achieved and was_checked and progress is not None:
-        checked_items = [k for k in checked_items if k != "exercise"]
-        save_progress(db, user, plan.id, pdate, checked_items, today=today)
+    elif not achieved and not manual_tick and progress is not None:
+        if was_checked:
+            checked_items = [k for k in checked_items if k != "exercise"]
+            save_progress(db, user, plan.id, pdate, checked_items, today=today)
+        else:
+            db.query(ActivityLog).filter(
+                ActivityLog.source_progress_id == progress.id,
+                ActivityLog.source_item_key == "exercise",  # type: ignore[arg-type]
+            ).update({"source_progress_id": None, "source_item_key": None}, synchronize_session=False)
 
     return {
         "plan_id": plan.id,
         "item_key": "exercise",
         "achieved": achieved,
+        "checked": achieved or manual_tick,
         "auto_checked": achieved and not was_checked,
         "manual_tick": manual_tick,
         "total_burned_kcal": round(total_burned_kcal, 1),
         "target_kcal": round(float(target_kcal), 1),
+        "plan_kcal": round(float(target_kcal), 1),
+        "actual_kcal": round(total_burned_kcal, 1),
+        "remaining_kcal": round(max(float(target_kcal) - total_burned_kcal, 0.0), 1),
         "total_minutes": total_minutes,
         "target_minutes": target_minutes,
         "progress_date": str(pdate),
     }
+
+
+def sync_manual_exercise(
+    db: Session,
+    user: User,
+    progress_date: date,
+) -> dict | None:
+    """Alias tương thích cho sync_activity_log_with_plan."""
+    return sync_activity_log_with_plan(db, user, progress_date)
 
 
 def exercise_targets(db: Session, user: User, plan: NutritionPlan) -> list[float]:

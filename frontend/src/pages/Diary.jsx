@@ -507,7 +507,13 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
       };
       const res = await api.addActivity(payload);
       setPhut('30'); setKcal(''); setDungKcalThietBi(false);
-      onSaved(`Đã ghi buổi tập (-${Math.round(res.calories_burned)} kcal).`);
+      // Báo theo kết quả đồng bộ thật từ backend (không có lộ trình đang chạy thì plan_remaining_kcal = null)
+      const daGhi = `Đã ghi buổi tập (-${Math.round(res.calories_burned)} kcal)`;
+      onSaved(res.plan_synced
+        ? `${daGhi} & đã hoàn thành bài tập hôm nay trong Lộ trình!`
+        : res.plan_remaining_kcal > 0
+          ? `${daGhi}. Còn ${Math.round(res.plan_remaining_kcal)} kcal nữa để hoàn thành bài tập trong Lộ trình.`
+          : `${daGhi}.`);
     } catch (e) {
       if (e.status === 422) onError('Thông tin bài tập chưa hợp lệ. Vui lòng kiểm tra thời lượng và calo.');
       else onError(typeof e.detail === 'string' ? e.detail : 'Không ghi được vận động. Vui lòng thử lại.');

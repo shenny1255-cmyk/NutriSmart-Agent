@@ -7,6 +7,7 @@ import { areBodyMetricsPlausible, bodyMetricsBmi, isValidFullName, calculateTdee
 import { Btn, Field as TextInput, Select, Alert, Modal, useToast, Toast } from '../components/ui.jsx';
 import CatalogMultiSelect from '../components/CatalogMultiSelect.jsx';
 import CustomHealthTerms from '../components/CustomHealthTerms.jsx';
+import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
 
 // Danh sách fallback khi backend chưa chạy
 const FALLBACK_CONDITIONS = [{ id: 1, name: 'Đái tháo đường típ 2' }, { id: 2, name: 'Tăng huyết áp' }, { id: 3, name: 'Rối loạn lipid máu' }];
@@ -52,6 +53,7 @@ export default function Profile() {
     activity_level: 3, goal: 'MAINTAIN',
     condition_ids: [], allergen_ids: [],
     custom_conditions: [], custom_allergens: [],
+    exercise_preferences: [],
     daily_calorie_target: null,
     ai_local_only: false,
   });
@@ -89,6 +91,7 @@ export default function Profile() {
         allergen_ids: (p?.allergens || []).map((a) => a.id),
         custom_conditions: p?.custom_conditions || [],
         custom_allergens: p?.custom_allergens || [],
+        exercise_preferences: p?.exercise_preferences || [],
         daily_calorie_target: p?.daily_calorie_target ?? null,
         ai_local_only: Boolean(p?.ai_local_only),
       };
@@ -200,6 +203,7 @@ export default function Profile() {
         goal: form.goal,
         condition_ids: form.condition_ids,
         allergen_ids: form.allergen_ids,
+        exercise_preferences: form.exercise_preferences,
       };
       // Mục tự khai báo chỉ gửi khi người dùng thật sự xóa bớt. Gửi mặc định có rủi ro: nếu lúc
       // tải trang lỗi, form còn [] và bấm Lưu sẽ xóa sạch dị ứng mà Warning Engine đang dùng.
@@ -437,6 +441,16 @@ export default function Profile() {
                 hideEmpty={form.custom_allergens.length > 0} onChange={(values) => set('allergen_ids', values)} />
               <CustomHealthTerms kind="allergen" allowAdd={false} values={form.custom_allergens}
                 onChange={(values) => set('custom_allergens', values)} />
+            </FieldGroup>
+
+            <FieldGroup
+              label={countLabel('Sở thích luyện tập', form.exercise_preferences.length)}
+              hint="Lộ trình tạo sau khi lưu sẽ ưu tiên bài tập thuộc các môn này."
+            >
+              <ExercisePreferencePicker
+                selected={form.exercise_preferences}
+                onChange={(values) => set('exercise_preferences', values)}
+              />
             </FieldGroup>
           </div>
         </section>

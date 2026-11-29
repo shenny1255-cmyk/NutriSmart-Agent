@@ -223,6 +223,7 @@ export const api = {
   },
   articleDetail: (id) => request(`/articles/${id}`),
   articleCategories: () => request('/articles/categories'),
+  article: (id) => request(`/articles/${id}`),
   me: () => request('/auth/me'),
   updateProfile: (payload) => request('/auth/me', { method: 'PUT', body: payload }),
   consents: () => request('/auth/consents'),
