@@ -176,6 +176,26 @@ def _source_logs(db: Session, progress_id) -> tuple[list[MealLog], list[Activity
     return meals, activities
 
 
+def _actual_activity_totals_for_date(
+    db: Session,
+    user: User,
+    progress_date: date,
+) -> tuple[float, int]:
+    """Tổng kcal và thời gian vận động thực tế trong ngày (MANUAL + MOBILE, trừ log PLAN)."""
+    local_start = datetime.combine(progress_date, time.min, tzinfo=LOCAL_TIMEZONE)
+    local_end = local_start + timedelta(days=1)
+    row = db.query(
+        func.coalesce(func.sum(ActivityLog.calories_burned), 0),
+        func.coalesce(func.sum(ActivityLog.duration_min), 0),
+    ).filter(
+        ActivityLog.user_id == user.id,  # type: ignore[arg-type]
+        (ActivityLog.source_type != "PLAN") | (ActivityLog.source_type.is_(None)),  # type: ignore[arg-type]
+        func.coalesce(ActivityLog.started_at, ActivityLog.logged_at) >= local_start,
+        func.coalesce(ActivityLog.started_at, ActivityLog.logged_at) < local_end,
+    ).one()
+    return float(row[0] or 0), int(row[1] or 0)
+
+
 def _mobile_activity_for_date(
     db: Session,
     user: User,
@@ -479,18 +499,19 @@ def save_progress(
         started_at = datetime.combine(progress_date, time(hour=12), tzinfo=LOCAL_TIMEZONE)
         existing_activity = activity_by_key.get("exercise")
         mobile_activity = _mobile_activity_for_date(db, user, progress_date)
-        mobile_kcal = float(mobile_activity.calories_burned or 0) if mobile_activity is not None else 0.0
-        if mobile_activity is not None and mobile_kcal >= calories and calories > 0:
+        actual_kcal, _ = _actual_activity_totals_for_date(db, user, progress_date)
+        if actual_kcal >= calories and calories > 0:
             if existing_activity is not None:
                 db.delete(existing_activity)
-            setattr(mobile_activity, "source_progress_id", progress.id)
-            mobile_activity.source_item_key = "exercise"
+            if mobile_activity is not None and float(mobile_activity.calories_burned or 0) >= calories:
+                setattr(mobile_activity, "source_progress_id", progress.id)
+                mobile_activity.source_item_key = "exercise"
         else:
             if mobile_activity is not None and getattr(mobile_activity, "source_progress_id", None) == progress.id:
                 setattr(mobile_activity, "source_progress_id", None)
                 mobile_activity.source_item_key = None
 
-            top_up_kcal = max(round(calories - mobile_kcal, 1), 0.0)
+            top_up_kcal = max(round(calories - actual_kcal, 1), 0.0)
             if top_up_kcal > 0:
                 if existing_activity is not None:
                     existing_activity.duration_min = duration
@@ -702,5 +723,65 @@ def sync_meal_log_with_plan(
         "plan_id": plan.id,
         "item_key": target_key,
         "auto_checked": not already_checked,
+        "progress_date": str(pdate),
+    }
+
+
+def sync_activity_log_with_plan(
+    db: Session,
+    user: User,
+    activity_date: date | None = None,
+) -> dict | None:
+    """Đồng bộ tiến độ mục vận động từ tổng kcal/phút cộng dồn trong ngày của Nhật ký."""
+    pdate = activity_date or today_vn()
+    context = _mobile_plan_context(db, user, pdate)
+    if context is None:
+        return None
+
+    plan, checkin, series, day = context
+    if series.status != "ACTIVE" or checkin.status != "OPEN":
+        return None
+
+    _, target_minutes, target_kcal = _resolve_exercise_data(db, user, day)
+    total_burned_kcal, total_minutes = _actual_activity_totals_for_date(db, user, pdate)
+
+    if target_kcal > 0:
+        achieved = total_burned_kcal >= target_kcal
+    elif target_minutes > 0:
+        achieved = total_minutes >= target_minutes
+    else:
+        achieved = total_burned_kcal > 0
+
+    progress = (
+        db.query(PlanDailyProgress)
+        .filter(
+            PlanDailyProgress.checkin_id == checkin.id,
+            PlanDailyProgress.progress_date == pdate,  # type: ignore[arg-type]
+        )
+        .with_for_update()
+        .first()
+    )
+    checked_items = (
+        list(cast(list[str], progress.checked_items))
+        if progress is not None else []
+    )
+    was_checked = "exercise" in checked_items
+
+    if achieved and not was_checked:
+        checked_items.append("exercise")
+        save_progress(db, user, plan.id, pdate, checked_items, today=pdate)
+    elif not achieved and was_checked and progress is not None:
+        checked_items = [k for k in checked_items if k != "exercise"]
+        save_progress(db, user, plan.id, pdate, checked_items, today=pdate)
+
+    return {
+        "plan_id": plan.id,
+        "item_key": "exercise",
+        "achieved": achieved,
+        "auto_checked": achieved and not was_checked,
+        "total_burned_kcal": round(total_burned_kcal, 1),
+        "target_kcal": round(float(target_kcal), 1),
+        "total_minutes": total_minutes,
+        "target_minutes": target_minutes,
         "progress_date": str(pdate),
     }

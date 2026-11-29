@@ -432,6 +432,13 @@ def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> Activit
         item_name_snapshot=str(bai_tap.name),
     )
     db.add(log)
+    db.flush()
+    activity_date = (
+        started_at.astimezone(LOCAL_TIMEZONE).date()
+        if started_at.tzinfo is not None
+        else started_at.date()
+    )
+    plan_progress.sync_activity_log_with_plan(db, user, activity_date)
     db.commit()
     db.refresh(log)
 
@@ -492,12 +499,20 @@ def xoa_van_dong(db: Session, user: User, log_id: int) -> None:
     )
     if not log:
         raise HTTPException(404, "Không tìm thấy buổi tập trong nhật ký")
+    ts = log.started_at or log.logged_at
+    activity_date = (
+        ts.astimezone(LOCAL_TIMEZONE).date()
+        if ts is not None and ts.tzinfo is not None
+        else (ts.date() if ts is not None else _today_vn())
+    )
     _bo_tick_lien_ket(
         db,
         cast(Any, log.source_progress_id),
         cast(str | None, log.source_item_key),
     )
     db.delete(log)
+    db.flush()
+    plan_progress.sync_activity_log_with_plan(db, user, activity_date)
     db.commit()
 
 

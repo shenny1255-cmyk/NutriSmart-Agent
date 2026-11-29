@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   RotateCcw, AlertTriangle, Check, X, Upload, Eye, Layers,
-  CheckSquare, Square, Trash2, Plus, Tag
+  CheckSquare, Square, FileText, Tag
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Btn, Field, Select, Alert, Card, Modal } from '../components/ui.jsx';
@@ -12,17 +12,12 @@ export default function ExpertReview() {
   const [docCategoryMap, setDocCategoryMap] = useState({});
   const [err, setErr] = useState(null);
   const [msg, setMsg] = useState(null);
-  const [activeTab, setActiveTab] = useState('preset'); // 'preset' | 'url' | 'upload' | 'sources'
+  const [activeTab, setActiveTab] = useState('compose'); // 'compose' | 'upload'
 
   // Batch selection state
   const [selectedIds, setSelectedIds] = useState([]);
   const [batchActioning, setBatchActioning] = useState(false);
 
-  // Crawling state
-  const [crawlUrl, setCrawlUrl] = useState('');
-  const [crawlCategoryId, setCrawlCategoryId] = useState('');
-  const [presetCategoryId, setPresetCategoryId] = useState('');
-  const [crawling, setCrawling] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   // Tài liệu đang chờ xác nhận từ chối: { ids: [...], label }
   const [rejectTarget, setRejectTarget] = useState(null);
@@ -33,13 +28,6 @@ export default function ExpertReview() {
   const [previewData, setPreviewData] = useState(null);
   const [previewCategory, setPreviewCategory] = useState('');
   const [loadingPreview, setLoadingPreview] = useState(false);
-
-  // Dynamic crawl sources state
-  const [crawlSources, setCrawlSources] = useState([]);
-  const [newSourceName, setNewSourceName] = useState('');
-  const [newSourceKey, setNewSourceKey] = useState('');
-  const [newSourceDomain, setNewSourceDomain] = useState('');
-  const [newSourceUrl, setNewSourceUrl] = useState('');
 
   const loadDocs = () => {
     api.pendingDocs().then(data => {
@@ -57,14 +45,9 @@ export default function ExpertReview() {
     api.docCategories().then(setCats).catch(() => setCats([]));
   };
 
-  const loadSources = () => {
-    api.listCrawlSources().then(setCrawlSources).catch(() => setCrawlSources([]));
-  };
-
   useEffect(() => {
     loadDocs();
     loadCats();
-    loadSources();
   }, []);
 
   function titleOf(id) {
@@ -139,83 +122,6 @@ export default function ExpertReview() {
     }
   }
 
-  async function handleCrawl(e) {
-    e.preventDefault();
-    if (!crawlUrl.trim()) return;
-    setCrawling(true);
-    setErr(null);
-    setMsg(null);
-    try {
-      const res = await api.crawlDocs([crawlUrl.trim()], crawlCategoryId ? Number(crawlCategoryId) : null);
-      if (res.inserted > 0) {
-        setMsg(`Đã cào thành công ${res.inserted} tài liệu mới!`);
-        setCrawlUrl('');
-        loadDocs();
-      } else if (res.skipped > 0) {
-        setMsg('Đường link này đã tồn tại trong hệ thống.');
-      } else if (res.errors?.length > 0) {
-        setErr(`Lỗi cào dữ liệu: ${res.errors[0].error}`);
-      }
-    } catch (e) {
-      setErr(`Không thể cào dữ liệu: ${e.message}`);
-    } finally {
-      setCrawling(false);
-    }
-  }
-
-  async function handlePresetCrawl(source) {
-    setCrawling(true);
-    setErr(null);
-    setMsg(null);
-    try {
-      const res = await api.crawlPresetDocs(
-        source, 10, presetCategoryId ? Number(presetCategoryId) : null
-      );
-      if (res.inserted > 0) {
-        setMsg(`Đã cào tự động thành công ${res.inserted} tài liệu mới từ ${source.toUpperCase()}!`);
-        loadDocs();
-      } else if (res.skipped > 0) {
-        setMsg(`Các bài viết từ nguồn ${source.toUpperCase()} đã tồn tại trong danh sách.`);
-      } else if (res.errors?.length > 0) {
-        setErr(`Lỗi cào dữ liệu: ${res.errors[0].error}`);
-      }
-    } catch (e) {
-      setErr(`Không thể cào tự động: ${e.message}`);
-    } finally {
-      setCrawling(false);
-    }
-  }
-
-  async function handleCreateSource(e) {
-    e.preventDefault();
-    if (!newSourceName || !newSourceKey || !newSourceDomain) return;
-    setErr(null);
-    setMsg(null);
-    try {
-      const urls = newSourceUrl.trim() ? [newSourceUrl.trim()] : [];
-      await api.createCrawlSource({
-        name: newSourceName.trim(),
-        source_key: newSourceKey.trim().toLowerCase(),
-        domain: newSourceDomain.trim(),
-        base_urls: urls,
-      });
-      setMsg(`Đã thêm nguồn cào mới "${newSourceName}"!`);
-      setNewSourceName(''); setNewSourceKey(''); setNewSourceDomain(''); setNewSourceUrl('');
-      loadSources();
-    } catch (e) {
-      setErr(`Không thể thêm nguồn: ${e.message}`);
-    }
-  }
-
-  async function handleDeleteSource(id) {
-    try {
-      await api.deleteCrawlSource(id);
-      loadSources();
-    } catch (e) {
-      setErr(`Không thể xóa nguồn: ${e.message}`);
-    }
-  }
-
   function confirmReject() {
     const target = rejectTarget;
     setRejectTarget(null);
@@ -242,9 +148,9 @@ export default function ExpertReview() {
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Duyệt tài liệu y-dược & Cào tri thức</h1>
+          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Duyệt & Biên tập tài liệu dinh dưỡng</h1>
           <p className="mt-1 text-base text-ink-2">
-            Thu thập bài viết y tế uy tín, bóc tách văn bản, xem trước Semantic Chunks và duyệt vào kho RAG.
+            Tự soạn bài viết hoặc tải tài liệu có nguồn gốc rõ ràng (.txt, .md, .pdf), xem trước Semantic Chunks và duyệt vào Kho bài viết & RAG.
           </p>
         </div>
         {isAdmin && (
@@ -259,162 +165,39 @@ export default function ExpertReview() {
       <Card className="p-2 shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-paper-3 pb-2 text-base font-semibold">
           <button
-            onClick={() => { setActiveTab('preset'); setErr(null); setMsg(null); }}
-            className={`px-4 py-2 text-sm font-semibold transition-all ${
-              activeTab === 'preset'
+            onClick={() => { setActiveTab('compose'); setErr(null); setMsg(null); }}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold transition-all ${
+              activeTab === 'compose'
                 ? 'rounded-md bg-accent-strong text-white shadow-sm'
                 : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
             }`}
           >
-            Cào tự động nguồn uy tín
-          </button>
-          
-          <span className="text-paper-3 select-none font-light">|</span>
-
-          <button
-            onClick={() => { setActiveTab('url'); setErr(null); setMsg(null); }}
-            className={`px-4 py-2 text-sm font-semibold transition-all ${
-              activeTab === 'url'
-                ? 'rounded-md bg-accent-strong text-white shadow-sm'
-                : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
-            }`}
-          >
-            Cào thủ công URL
+            <FileText size={15} />
+            Tự soạn bài báo
           </button>
 
           <span className="text-paper-3 select-none font-light">|</span>
 
           <button
             onClick={() => { setActiveTab('upload'); setErr(null); setMsg(null); }}
-            className={`px-4 py-2 text-sm font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold transition-all ${
               activeTab === 'upload'
                 ? 'rounded-md bg-accent-strong text-white shadow-sm'
                 : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
             }`}
           >
-            Tải file từ máy
-          </button>
-
-          <span className="text-paper-3 select-none font-light">|</span>
-
-          <button
-            onClick={() => { setActiveTab('sources'); setErr(null); setMsg(null); }}
-            className={`px-4 py-2 text-sm font-semibold transition-all ${
-              activeTab === 'sources'
-                ? 'rounded-md bg-accent-strong text-white shadow-sm'
-                : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
-            }`}
-          >
-            Quản lý nguồn động ({crawlSources.length})
+            <Upload size={15} />
+            Upload file (.txt, .md, .pdf)
           </button>
         </div>
 
         {/* Nội dung bên trong Tab */}
         <div className="p-4">
-          {activeTab === 'preset' && (
-            <div className="space-y-4">
-              <p className="text-sm font-medium text-ink-2">
-                Kích hoạt cào bài viết tự động từ các nguồn báo y tế đã kiểm định (Sức khỏe & Đời sống, Vinmec...).
-              </p>
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="w-full sm:w-64">
-                  <Select
-                    value={presetCategoryId}
-                    onChange={(e) => setPresetCategoryId(e.target.value)}
-                    className="w-full text-sm"
-                  >
-                    <option value="">- Gán danh mục (Tùy chọn) -</option>
-                    {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </Select>
-                </div>
-                <div className="flex flex-wrap gap-3">
-                  <Btn variant="subtle" size="md" disabled={crawling} onClick={() => handlePresetCrawl('moh')} className="text-sm font-medium">
-                    Sức khỏe & Đời sống (Bộ Y tế)
-                  </Btn>
-                  <Btn variant="subtle" size="md" disabled={crawling} onClick={() => handlePresetCrawl('vinmec')} className="text-sm font-medium">
-                    Vinmec
-                  </Btn>
-                  <Btn variant="primary" size="md" disabled={crawling} onClick={() => handlePresetCrawl('all')} className="text-sm font-semibold">
-                    {crawling ? 'Đang cào dữ liệu...' : 'Cào tất cả nguồn uy tín (10 bài)'}
-                  </Btn>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'url' && (
-            <form onSubmit={handleCrawl} className="space-y-4">
-              <p className="text-sm font-medium text-ink-2">
-                Nhập đường dẫn bài viết hướng dẫn dinh dưỡng/y tế và chọn danh mục tương ứng để bóc tách văn bản chuẩn.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <Field
-                  id="crawl-url"
-                  type="url"
-                  required
-                  placeholder="Dán đường link bài viết (vd: https://suckhoedoisong.vn/...)"
-                  value={crawlUrl}
-                  onChange={(e) => setCrawlUrl(e.target.value)}
-                  className="w-full flex-1 text-sm"
-                />
-                <Select
-                  value={crawlCategoryId}
-                  onChange={(e) => setCrawlCategoryId(e.target.value)}
-                  className="w-full sm:w-60 text-sm"
-                >
-                  <option value="">- Chưa phân loại -</option>
-                  {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-                <Btn type="submit" variant="primary" disabled={crawling} size="md" className="text-sm font-semibold">
-                  {crawling ? 'Đang cào…' : 'Cào bài viết'}
-                </Btn>
-              </div>
-            </form>
-          )}
-
-          {activeTab === 'upload' && (
-            <UploadTaiLieu
-              onDone={(m) => { setMsg(m); setErr(null); loadDocs(); loadCats(); }}
-              onError={(m) => { setErr(m); setMsg(null); }}
-            />
-          )}
-
-          {activeTab === 'sources' && (
-            <div className="space-y-4">
-              <form onSubmit={handleCreateSource} className="space-y-3 rounded bg-paper-2 p-4">
-                <p className="text-sm font-bold text-ink">Thêm nguồn cào dữ liệu mới:</p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <Field placeholder="Tên nguồn (vd: Báo Y Tế)" value={newSourceName} onChange={e => setNewSourceName(e.target.value)} required className="text-sm" />
-                  <Field placeholder="Mã nguồn (vd: moh_new)" value={newSourceKey} onChange={e => setNewSourceKey(e.target.value)} required className="text-sm" />
-                  <Field placeholder="Domain (vd: suckhoedoisong.vn)" value={newSourceDomain} onChange={e => setNewSourceDomain(e.target.value)} required className="text-sm" />
-                </div>
-                <Field placeholder="URL bài viết đầu tiên (tùy chọn)" value={newSourceUrl} onChange={e => setNewSourceUrl(e.target.value)} className="w-full text-sm" />
-                <Btn type="submit" variant="primary" size="md" className="text-sm font-semibold">
-                  <Plus size={15} />
-                  Lưu nguồn mới
-                </Btn>
-              </form>
-
-              <div className="space-y-2">
-                <p className="text-sm font-bold text-ink">Danh sách nguồn đang hoạt động:</p>
-                {crawlSources.length === 0 ? (
-                  <p className="text-sm text-muted">Chưa có nguồn cào động nào.</p>
-                ) : (
-                  crawlSources.map(s => (
-                    <div key={s.id} className="flex items-center justify-between rounded bg-paper p-3 text-sm shadow-hairline">
-                      <div>
-                        <span className="font-semibold text-ink">{s.name}</span>
-                        <span className="ml-2 text-ink-2">({s.domain} · key: {s.source_key})</span>
-                      </div>
-                      <button onClick={() => handleDeleteSource(s.id)} className="text-danger hover:underline">
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
+          <UploadTaiLieu
+            mode={activeTab}
+            onDone={(m) => { setMsg(m); setErr(null); loadDocs(); loadCats(); }}
+            onError={(m) => { setErr(m); setMsg(null); }}
+          />
 
           {/* Contextual feedback message */}
           {msg && <div className="mt-4"><Alert tone="success">{msg}</Alert></div>}
@@ -715,8 +498,9 @@ export default function ExpertReview() {
   );
 }
 
-function UploadTaiLieu({ onDone, onError }) {
+function UploadTaiLieu({ mode, onDone, onError }) {
   const [title, setTitle] = useState('');
+  const [sourceName, setSourceName] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [rawText, setRawText] = useState('');
   const [file, setFile] = useState(null);
@@ -725,21 +509,25 @@ function UploadTaiLieu({ onDone, onError }) {
 
   useEffect(() => { api.docCategories().then(setCats).catch(() => setCats([])); }, []);
 
+  const isUpload = mode === 'upload';
+  const canSubmit = !dangTai && title.trim().length >= 2 && sourceName.trim().length >= 2 && (isUpload ? Boolean(file) : Boolean(rawText.trim()));
+
   async function submit(e) {
     e.preventDefault();
     setDangTai(true);
     try {
       const doc = await api.uploadDoc({
         title: title.trim(),
+        source_name: sourceName.trim(),
         category_id: categoryId || undefined,
-        raw_text: rawText.trim() || undefined,
-        file: file || undefined,
+        raw_text: !isUpload ? rawText.trim() : undefined,
+        file: isUpload ? (file || undefined) : undefined,
       });
-      setTitle(''); setRawText(''); setFile(null); setCategoryId('');
+      setTitle(''); setSourceName(''); setRawText(''); setFile(null); setCategoryId('');
       e.target.reset();
-      onDone(`Đã tải lên "${doc.title}". Tài liệu đang chờ duyệt.`);
+      onDone(`Đã lưu bài viết "${doc.title}" (Nguồn: ${doc.source_name}). Tài liệu đang chờ duyệt.`);
     } catch (err) {
-      onError(`Không tải lên được: ${err.message}`);
+      onError(`Không thể lưu bài viết: ${err.message}`);
     } finally {
       setDangTai(false);
     }
@@ -747,41 +535,56 @@ function UploadTaiLieu({ onDone, onError }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm font-medium text-ink-2">Tải tệp văn bản (.txt, .md, .pdf) hoặc dán thẳng nội dung bài viết.</p>
-      <div className="flex flex-wrap gap-3">
+      <p className="text-sm font-medium text-ink-2">
+        {isUpload
+          ? 'Tải lên tệp văn bản (.txt, .md, .pdf tối đa 10MB) và khai báo nguồn phát hành gốc.'
+          : 'Tự soạn hoặc dán nội dung bài viết dinh dưỡng cùng tên cơ quan/tài liệu phát hành gốc.'}
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field
           required
-          placeholder="Tiêu đề tài liệu"
+          placeholder="Tiêu đề bài báo *"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="w-full flex-1 sm:w-auto text-sm"
+          className="w-full text-sm"
         />
-        <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full sm:w-60 text-sm">
+        <Field
+          required
+          placeholder="Nguồn phát hành * (vd: Viện Dinh Dưỡng Quốc Gia)"
+          value={sourceName}
+          onChange={(e) => setSourceName(e.target.value)}
+          className="w-full text-sm"
+        />
+        <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full text-sm">
           <option value="">- Chưa phân loại -</option>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="file"
-          accept=".txt,.md,.pdf"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="min-h-10 flex-1 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink-2 shadow-hairline file:mr-3 file:rounded-sm file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-strong"
+      {isUpload ? (
+        <div>
+          <input
+            type="file"
+            accept=".txt,.md,.pdf"
+            required
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="w-full min-h-10 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink-2 shadow-hairline file:mr-3 file:rounded-sm file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-strong"
+          />
+        </div>
+      ) : (
+        <textarea
+          rows={6}
+          required
+          placeholder="Nhập hoặc dán toàn văn nội dung bài viết (hỗ trợ định dạng Markdown, tối thiểu 100 ký tự)…"
+          value={rawText}
+          onChange={(e) => setRawText(e.target.value)}
+          className="w-full rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
         />
-      </div>
+      )}
 
-      <textarea
-        rows={3}
-        placeholder="…hoặc dán thẳng nội dung tài liệu vào đây"
-        value={rawText}
-        onChange={(e) => setRawText(e.target.value)}
-        className="w-full rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-      />
-
-      <Btn type="submit" variant="primary" size="md" disabled={dangTai || !title.trim() || (!file && !rawText.trim())} className="text-sm font-semibold">
-        <Upload size={15} />
-        {dangTai ? 'Đang tải lên…' : 'Tải lên tài liệu'}
+      <Btn type="submit" variant="primary" size="md" disabled={!canSubmit} className="text-sm font-semibold">
+        {isUpload ? <Upload size={15} /> : <FileText size={15} />}
+        {dangTai ? 'Đang lưu bài viết…' : isUpload ? 'Tải lên & Chờ duyệt' : 'Lưu bài viết & Chờ duyệt'}
       </Btn>
     </form>
   );

@@ -2,14 +2,15 @@
 
 import re
 from typing import Optional
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user
 from app.models import User, Document, DocCategory
-from app.schemas import ArticleOut, ArticleCategoryOut, ArticleListOut
+from app.schemas import ArticleOut, ArticleDetailOut, ArticleCategoryOut, ArticleListOut
 
 router = APIRouter(prefix="/articles", tags=["articles"])
 
@@ -115,3 +116,41 @@ def article_categories(
         ArticleCategoryOut(id=r.id, name=r.name, slug=r.slug, article_count=r.article_count)
         for r in rows
     ]
+
+
+@router.get("/{article_id}", response_model=ArticleDetailOut)
+def get_article_detail(
+    article_id: UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Chi tiết bài viết đã được phê duyệt để đọc trực tiếp trong ứng dụng."""
+    doc = (
+        db.query(Document)
+        .filter(
+            Document.id == article_id,  # type: ignore
+            Document.status == "APPROVED",  # type: ignore
+            Document.deleted_at.is_(None),  # type: ignore
+        )
+        .first()
+    )
+    if not doc:
+        raise HTTPException(404, "Không tìm thấy bài viết")
+
+    category = None
+    if doc.category_id is not None:
+        cat = db.query(DocCategory).filter(DocCategory.id == doc.category_id).first()  # type: ignore
+        if cat:
+            category = {"id": cat.id, "name": cat.name, "slug": cat.slug}
+
+    return ArticleDetailOut(
+        id=doc.id,
+        title=doc.title,
+        excerpt=make_excerpt(doc.raw_text),
+        content=doc.raw_text or "",
+        source_name=doc.source_name,
+        source_url=doc.source_url,
+        category=category,
+        approved_at=doc.approved_at,
+        created_at=doc.created_at,
+    )

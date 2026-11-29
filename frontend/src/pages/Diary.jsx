@@ -54,12 +54,14 @@ export default function Diary() {
   const [weights, setWeights] = useState([]);
   const [foods, setFoods] = useState([]);
   const [exercises, setExercises] = useState([]);
+  const [activePlan, setActivePlan] = useState(null);
   const [err, setErr] = useState(null);
   const { toast, show } = useToast();
 
   useEffect(() => {
     api.foods().then((res) => setFoods(Array.isArray(res) ? res : [])).catch(() => setFoods([]));
     api.exercises().then((res) => setExercises(Array.isArray(res) ? res : [])).catch(() => setExercises([]));
+    api.activePlan().then((res) => setActivePlan(res)).catch(() => setActivePlan(null));
     taiCanNang();
   }, []);
 
@@ -86,6 +88,20 @@ export default function Diary() {
   const safeActs = Array.isArray(acts) ? acts : [];
   const tongNap = safeMeals.reduce((s, m) => s + (Number(m.calories_kcal) || 0), 0);
   const tongDot = safeActs.reduce((s, a) => s + (Number(a.calories_burned) || 0), 0);
+  const actualBurnedKcal = safeActs
+    .filter((a) => a.source_type !== 'PLAN')
+    .reduce((s, a) => s + (Number(a.calories_burned) || 0), 0);
+
+  const targetExerciseKcal = (() => {
+    const start = activePlan?.program?.started_at || activePlan?.start_date;
+    const days = activePlan?.content?.days;
+    if (!start || !Array.isArray(days) || days.length !== 7) return 0;
+    const diff = Math.round((new Date(`${ngay}T00:00:00`) - new Date(`${start}T00:00:00`)) / 86400000);
+    const ex = days[((diff % 7) + 7) % 7]?.exercise;
+    if (ex && typeof ex === 'object') return Number(ex.calories_kcal || 0);
+    const m = String(ex || '').match(/(\d+(?:[.,]\d+)?)\s*kcal/i);
+    return m ? Number(m[1].replace(',', '.')) : 0;
+  })();
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -119,6 +135,8 @@ export default function Diary() {
         ngay={ngay}
         acts={safeActs}
         exercises={Array.isArray(exercises) ? exercises : []}
+        actualBurnedKcal={actualBurnedKcal}
+        targetExerciseKcal={targetExerciseKcal}
         onSaved={(msg) => { taiNhatKy(ngay); show(msg); }}
         onError={(msg) => show(msg, 'danger')}
       />
@@ -462,7 +480,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
   );
 }
 
-function VanDong({ ngay, acts, exercises, onSaved, onError }) {
+function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKcal = 0, onSaved, onError }) {
   const [exId, setExId] = useState('');
   const [phut, setPhut] = useState('30');
   const [kcal, setKcal] = useState('');
@@ -568,6 +586,31 @@ function VanDong({ ngay, acts, exercises, onSaved, onError }) {
         <p className="text-sm font-medium text-ink-2">
           Hệ số MET: <b className="text-ink">{exChon.met_value}</b> · Ước tính tiêu hao theo cân nặng hiện tại
         </p>
+      )}
+
+      {targetExerciseKcal > 0 && (
+        <div className="rounded-md bg-paper-2 p-3 shadow-hairline">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+            <span className="text-ink-2">
+              Đã đốt <b className="text-ink">{Math.round(actualBurnedKcal)} / {Math.round(targetExerciseKcal)} kcal</b> mục tiêu hôm nay
+            </span>
+            {actualBurnedKcal >= targetExerciseKcal ? (
+              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-accent-strong">
+                Đã đạt ngưỡng · Tự động hoàn thành Lộ trình
+              </span>
+            ) : (
+              <span className="text-muted">
+                Còn thiếu {Math.max(1, Math.round(targetExerciseKcal - actualBurnedKcal))} kcal
+              </span>
+            )}
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-paper-3">
+            <div
+              className="h-full rounded-full bg-info transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.round((actualBurnedKcal / targetExerciseKcal) * 100))}%` }}
+            />
+          </div>
+        </div>
       )}
 
       {(!acts || acts.length === 0) ? (

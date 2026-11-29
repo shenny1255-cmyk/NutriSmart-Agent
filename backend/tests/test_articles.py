@@ -213,6 +213,70 @@ def test_thieu_source_url_category_approved_at(db, admin_tok):
         db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc.id)})
         db.commit()
 
+
+@pytestmark_db
+def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, sample_docs, monkeypatch):
+    from app.routers import expert as expert_router
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: None)
+
+    _, token = admin_tok
+    cat, _ = sample_docs
+    client = _client()
+    content = "Hướng dẫn dinh dưỡng cân bằng cho người trưởng thành. " * 5
+
+    res_up = client.post(
+        "/api/v1/expert/documents/upload",
+        headers={"Authorization": f"Bearer {token}"},
+        data={
+            "title": "Dinh dưỡng hợp lý 2026",
+            "source_name": "Viện Dinh Dưỡng Quốc Gia",
+            "category_id": str(cat.id),
+            "raw_text": content,
+        },
+    )
+    assert res_up.status_code == 201, res_up.text
+    doc_id = res_up.json()["id"]
+    assert res_up.json()["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+    assert res_up.json()["status"] == "PENDING"
+
+    try:
+        # Bài PENDING chưa được đọc qua API articles
+        res_pending = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_pending.status_code == 404
+
+        # Duyệt bài viết
+        res_rev = client.patch(
+            f"/api/v1/expert/documents/{doc_id}/review",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"status": "APPROVED"},
+        )
+        assert res_rev.status_code == 200
+
+        # Đã duyệt -> đọc toàn văn thành công
+        res_detail = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_detail.status_code == 200, res_detail.text
+        body = res_detail.json()
+        assert body["title"] == "Dinh dưỡng hợp lý 2026"
+        assert body["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+        assert content.strip() in body["content"]
+    finally:
+        db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc_id)})
+        db.commit()
+
+
+@pytestmark_db
+def test_crawl_endpoints_bi_vo_hieu_hoa(db, admin_tok):
+    _, token = admin_tok
+    client = _client()
+    r1 = client.post(
+        "/api/v1/expert/documents/crawl",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"urls": ["https://example.com"]},
+    )
+    assert r1.status_code == 410
+    r2 = client.get("/api/v1/expert/crawl-sources", headers={"Authorization": f"Bearer {token}"})
+    assert r2.status_code == 410
+
     db.commit()
 
 
@@ -246,6 +310,70 @@ def test_expert_review_assign_category(db, admin_tok, sample_docs):
     finally:
         db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc.id)})
         db.commit()
+
+
+@pytestmark_db
+def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, sample_docs, monkeypatch):
+    from app.routers import expert as expert_router
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: None)
+
+    _, token = admin_tok
+    cat, _ = sample_docs
+    client = _client()
+    content = "Hướng dẫn dinh dưỡng cân bằng cho người trưởng thành. " * 5
+
+    res_up = client.post(
+        "/api/v1/expert/documents/upload",
+        headers={"Authorization": f"Bearer {token}"},
+        data={
+            "title": "Dinh dưỡng hợp lý 2026",
+            "source_name": "Viện Dinh Dưỡng Quốc Gia",
+            "category_id": str(cat.id),
+            "raw_text": content,
+        },
+    )
+    assert res_up.status_code == 201, res_up.text
+    doc_id = res_up.json()["id"]
+    assert res_up.json()["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+    assert res_up.json()["status"] == "PENDING"
+
+    try:
+        # Bài PENDING chưa được đọc qua API articles
+        res_pending = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_pending.status_code == 404
+
+        # Duyệt bài viết
+        res_rev = client.patch(
+            f"/api/v1/expert/documents/{doc_id}/review",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"status": "APPROVED"},
+        )
+        assert res_rev.status_code == 200
+
+        # Đã duyệt -> đọc toàn văn thành công
+        res_detail = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_detail.status_code == 200, res_detail.text
+        body = res_detail.json()
+        assert body["title"] == "Dinh dưỡng hợp lý 2026"
+        assert body["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+        assert content.strip() in body["content"]
+    finally:
+        db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc_id)})
+        db.commit()
+
+
+@pytestmark_db
+def test_crawl_endpoints_bi_vo_hieu_hoa(db, admin_tok):
+    _, token = admin_tok
+    client = _client()
+    r1 = client.post(
+        "/api/v1/expert/documents/crawl",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"urls": ["https://example.com"]},
+    )
+    assert r1.status_code == 410
+    r2 = client.get("/api/v1/expert/crawl-sources", headers={"Authorization": f"Bearer {token}"})
+    assert r2.status_code == 410
 
 
 @pytestmark_db
@@ -289,3 +417,67 @@ def test_expert_update_approved_document_category(db, admin_tok, sample_docs):
     finally:
         db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc.id)})
         db.commit()
+
+
+@pytestmark_db
+def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, sample_docs, monkeypatch):
+    from app.routers import expert as expert_router
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: None)
+
+    _, token = admin_tok
+    cat, _ = sample_docs
+    client = _client()
+    content = "Hướng dẫn dinh dưỡng cân bằng cho người trưởng thành. " * 5
+
+    res_up = client.post(
+        "/api/v1/expert/documents/upload",
+        headers={"Authorization": f"Bearer {token}"},
+        data={
+            "title": "Dinh dưỡng hợp lý 2026",
+            "source_name": "Viện Dinh Dưỡng Quốc Gia",
+            "category_id": str(cat.id),
+            "raw_text": content,
+        },
+    )
+    assert res_up.status_code == 201, res_up.text
+    doc_id = res_up.json()["id"]
+    assert res_up.json()["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+    assert res_up.json()["status"] == "PENDING"
+
+    try:
+        # Bài PENDING chưa được đọc qua API articles
+        res_pending = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_pending.status_code == 404
+
+        # Duyệt bài viết
+        res_rev = client.patch(
+            f"/api/v1/expert/documents/{doc_id}/review",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"status": "APPROVED"},
+        )
+        assert res_rev.status_code == 200
+
+        # Đã duyệt -> đọc toàn văn thành công
+        res_detail = client.get(f"/api/v1/articles/{doc_id}", headers={"Authorization": f"Bearer {token}"})
+        assert res_detail.status_code == 200, res_detail.text
+        body = res_detail.json()
+        assert body["title"] == "Dinh dưỡng hợp lý 2026"
+        assert body["source_name"] == "Viện Dinh Dưỡng Quốc Gia"
+        assert content.strip() in body["content"]
+    finally:
+        db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc_id)})
+        db.commit()
+
+
+@pytestmark_db
+def test_crawl_endpoints_bi_vo_hieu_hoa(db, admin_tok):
+    _, token = admin_tok
+    client = _client()
+    r1 = client.post(
+        "/api/v1/expert/documents/crawl",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"urls": ["https://example.com"]},
+    )
+    assert r1.status_code == 410
+    r2 = client.get("/api/v1/expert/crawl-sources", headers={"Authorization": f"Bearer {token}"})
+    assert r2.status_code == 410

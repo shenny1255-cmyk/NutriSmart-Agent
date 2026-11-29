@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Send, Bot, User, BookOpenText, ChevronDown, ExternalLink, Trash2, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Send, Bot, User, BookOpenText, ChevronDown, Trash2, Sparkles } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Modal, Btn } from '../components/ui.jsx';
 import WarningList from '../components/WarningList.jsx';
@@ -304,8 +305,10 @@ function Citations({ items }) {
         <ul className="min-h-0 space-y-1 overflow-hidden">
           {items.map((c, i) => {
             const title = c.title ?? c.source ?? c.name ?? (typeof c === 'string' ? c : `Tài liệu ${i + 1}`);
-            const url = c.url ?? c.link;
             const snippet = c.snippet ?? c.excerpt;
+            const toArticle = c.document_id
+              ? `/articles/${c.document_id}`
+              : `/articles?q=${encodeURIComponent(title)}`;
             return (
               <li key={i} className="mt-1 rounded-xl bg-white p-3 shadow-whisper border border-black/5">
                 <div className="flex items-start justify-between gap-2">
@@ -313,17 +316,14 @@ function Citations({ items }) {
                     <span className="mr-1.5 text-accent-strong [font-variant-numeric:tabular-nums]">[{i + 1}]</span>
                     {title}
                   </p>
-                  {url && (
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Mở nguồn: ${title}`}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-short ease-out hover:bg-accent-soft hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-                    >
-                      <ExternalLink size={13} />
-                    </a>
-                  )}
+                  <Link
+                    to={toArticle}
+                    aria-label={`Đọc bài viết trong ứng dụng: ${title}`}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm bg-accent-soft/70 px-2.5 text-[11px] font-semibold text-accent-strong transition-colors duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                  >
+                    <BookOpenText size={13} />
+                    <span>Đọc bài</span>
+                  </Link>
                 </div>
                 {snippet && <p className="mt-1 text-xs leading-relaxed text-ink-2">{snippet}</p>}
               </li>

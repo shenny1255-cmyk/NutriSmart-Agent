@@ -221,3 +221,74 @@ def test_lich_su_can_nang_sap_xep_tang_dan_theo_ngay(nguoi_dung):
 
     ngay = [r.recorded_at for r in lich_su_can_nang(db, u, days=30)]
     assert ngay == sorted(ngay)
+
+
+@pytestmark_db
+def test_dong_bo_cong_don_nhieu_buoi_tap_sang_lo_trinh(nguoi_dung):
+    from app.models import ActivityLog, Exercise, NutritionPlan, PlanDailyProgress
+    from app.routers.tracking import them_van_dong, xoa_van_dong
+    from app.schemas import ManualActivityIn
+    from app.services import plan_checkin, plan_progress
+
+    db, u = nguoi_dung
+    today = plan_progress.today_vn()
+    ex = db.query(Exercise).first()
+    assert ex is not None
+
+    day_template = {
+        "day": 1,
+        "meals": [
+            {"type": "Sáng", "name": "Phở", "kcal": 400},
+            {"type": "Trưa", "name": "Cơm", "kcal": 600},
+            {"type": "Tối", "name": "Salad", "kcal": 350},
+        ],
+        "exercise": {"name": "Chạy bộ", "duration_min": 30, "calories_kcal": 250},
+    }
+    plan = NutritionPlan(
+        user_id=u.id,
+        version=1,
+        goal="LOSE_WEIGHT",
+        daily_kcal_target=1800,
+        start_date=today,
+        end_date=today + timedelta(days=83),
+        status="ACTIVE",
+        content={"days": [day_template] * 7},
+    )
+    db.add(plan)
+    db.flush()
+
+    checkin = plan_checkin.start_new_series(
+        db, u, plan, today=today, duration_months=3, baseline_weight_kg=70.0
+    )
+    db.commit()
+
+    # Lần 1: tập 120 kcal (< 250 kcal mục tiêu) -> chưa tick exercise
+    log1 = them_van_dong(db, u, ManualActivityIn(exercise_id=ex.id, duration_min=15, calories_burned=120))
+    prog = db.query(PlanDailyProgress).filter(
+        PlanDailyProgress.checkin_id == checkin.id,
+        PlanDailyProgress.progress_date == today,
+    ).first()
+    assert prog is None or "exercise" not in (prog.checked_items or [])
+
+    # Lần 2: tập thêm 140 kcal (tổng 260 >= 250 kcal) -> tự động tick exercise
+    log2 = them_van_dong(db, u, ManualActivityIn(exercise_id=ex.id, duration_min=20, calories_burned=140))
+    prog = db.query(PlanDailyProgress).filter(
+        PlanDailyProgress.checkin_id == checkin.id,
+        PlanDailyProgress.progress_date == today,
+    ).one()
+    assert "exercise" in (prog.checked_items or [])
+
+    # Không tạo log PLAN bù trùng lặp
+    plan_logs = db.query(ActivityLog).filter(
+        ActivityLog.user_id == u.id,
+        ActivityLog.source_type == "PLAN",
+    ).count()
+    assert plan_logs == 0
+
+    # Xóa lần 2 -> tổng còn 120 < 250 kcal -> tự động bỏ tick exercise
+    xoa_van_dong(db, u, log2.id)
+    db.refresh(prog)
+    assert "exercise" not in (prog.checked_items or [])
+
+    # Cleanup log1
+    xoa_van_dong(db, u, log1.id)
