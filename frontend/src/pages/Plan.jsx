@@ -418,14 +418,14 @@ function CheckinPanel({ checkin, onChanged, onError }) {
   }
 
   async function simulateDue() {
-    if (!window.confirm('Chuyển kỳ hiện tại sang ngày check-in để thử nghiệm? Nhật ký hiện có vẫn được giữ nguyên.')) return;
+    if (!window.confirm('Chuyển kỳ hiện tại sang ngày tổng kết đợt để thử nghiệm? Nhật ký hiện có vẫn được giữ nguyên.')) return;
     setBusy(true);
     onError(null);
     try {
       await api.simulateCheckinDue();
       onChanged();
     } catch (error) {
-      onError(typeof error.detail === 'string' ? error.detail : 'Không thể mô phỏng ngày check-in.');
+      onError(typeof error.detail === 'string' ? error.detail : 'Không thể mô phỏng ngày theo dõi đợt.');
     } finally {
       setBusy(false);
     }
@@ -438,7 +438,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
           <CalendarClock size={19} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-display font-semibold">Check-in Đợt {checkin.period_number} · 14 ngày</h2>
+          <h2 className="font-display font-semibold">Theo dõi Đợt {checkin.period_number} · 14 ngày</h2>
           <p className="text-sm font-medium text-ink-2">{checkin.start_date} → {checkin.period_end}</p>
         </div>
         <span className="rounded-full bg-paper-3 px-3 py-1 text-xs font-semibold text-ink-2">
@@ -463,7 +463,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
           {canSimulate && (
             <button type="button" onClick={simulateDue} disabled={busy}
               className="min-h-10 rounded-md border border-dashed border-info px-3 py-2 text-sm font-semibold text-info disabled:opacity-50">
-              {busy ? 'Đang mô phỏng…' : 'Thử nghiệm · Mở check-in ngay'}
+              {busy ? 'Đang mô phỏng…' : 'Thử nghiệm · Mở theo dõi đợt ngay'}
             </button>
           )}
         </div>
@@ -528,7 +528,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       )}
 
       {checkin.status === 'COMPLETED' && <CheckinResult checkin={checkin} busy={busy} onDecide={decide} onReopen={reopen} />}
-      {checkin.status === 'MISSED' && <p className="text-sm text-danger">Đợt này đã quá thời gian check-in.</p>}
+      {checkin.status === 'MISSED' && <p className="text-sm text-danger">Đợt này đã quá thời gian theo dõi.</p>}
       {checkin.status === 'CANCELLED' && <p className="text-sm font-medium text-ink-2">Đợt này đã bị hủy do lộ trình thay đổi.</p>}
     </section>
   );
@@ -618,7 +618,7 @@ function ResultMetric({ label, value }) {
 function CheckinHistory({ items }) {
   return (
     <section className="rounded-md bg-paper-2 p-5 shadow-hairline">
-      <h2 className="mb-3 flex items-center gap-2 font-display font-semibold"><History size={17} className="text-ink-2" />Lịch sử check-in</h2>
+      <h2 className="mb-3 flex items-center gap-2 font-display font-semibold"><History size={17} className="text-ink-2" />Lịch sử theo dõi đợt</h2>
       <div className="space-y-2">
         {items.map((item) => (
           <div key={item.id} className="space-y-2 rounded-md bg-paper-3 p-3 text-sm">

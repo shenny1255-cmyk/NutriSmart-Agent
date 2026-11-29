@@ -864,7 +864,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           </ol>
 
           <div className="rounded-md bg-accent-soft p-3.5 text-sm font-medium text-accent-strong leading-relaxed">
-            Mẹo: Mỗi 14 ngày, bạn sẽ có một đợt <b>Check-in tiến độ</b> để AI đánh giá kết quả và tự động điều chỉnh mức calo nếu cần.
+            Mẹo: Mỗi 14 ngày, bạn sẽ có một đợt <b>Theo dõi tiến độ</b> để AI đánh giá kết quả và tự động điều chỉnh mức calo nếu cần.
           </div>
         </div>
       </Modal>
