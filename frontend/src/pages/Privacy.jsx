@@ -20,7 +20,7 @@ const SECTIONS = [
     list: [
       'Tài khoản: họ tên, email, mật khẩu (chỉ lưu dạng mã hóa một chiều, không ai đọc được).',
       'Hồ sơ sức khỏe: giới tính, ngày sinh, chiều cao, cân nặng, mức vận động, mục tiêu, bệnh nền, dị ứng. Đây là dữ liệu cá nhân nhạy cảm theo Nghị định 13/2023/NĐ-CP.',
-      'Dữ liệu bạn tạo khi dùng app: nhật ký bữa ăn, vận động, cân nặng, check-in lộ trình, tin nhắn với trợ lý AI, ảnh món ăn bạn tải lên, số bước chân đồng bộ từ ứng dụng di động (nếu dùng).',
+      'Dữ liệu bạn tạo khi dùng app: nhật ký bữa ăn, vận động, cân nặng, theo dõi đợt lộ trình, tin nhắn với trợ lý AI, ảnh món ăn bạn tải lên, số bước chân đồng bộ từ ứng dụng di động (nếu dùng).',
     ],
   },
   {
