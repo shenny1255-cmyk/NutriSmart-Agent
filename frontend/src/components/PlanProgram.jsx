@@ -642,9 +642,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                   <p className="mb-3 flex items-start gap-2 rounded-md bg-accent-soft px-3 py-2 text-sm text-ink-2">
                     <Lightbulb size={16} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
                     <span>
-                      <span className="font-semibold text-ink">Mẹo:</span> Khi bạn ghi món ăn trong{' '}
+                      <span className="font-semibold text-ink">Mẹo:</span> Khi bạn ghi món ăn hoặc buổi tập trong{' '}
                       <Link to="/diary" className="font-semibold text-accent-strong hover:underline">Nhật ký</Link>{' '}
-                      hàng ngày, tiến độ bữa ăn và calo sẽ được tự động đồng bộ sang Lộ trình tại đây.
+                      hàng ngày, Lộ trình sẽ tự đánh dấu bữa ăn, và tự đánh dấu vận động khi buổi tập đủ kcal của bài tập hôm đó.
                     </span>
                   </p>
                   <ol className="relative space-y-1 border-l-2 border-rule-2 pl-5 marker:content-none">

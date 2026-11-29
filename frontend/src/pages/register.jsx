@@ -13,6 +13,7 @@ import AuthLayout from '../components/AuthLayout.jsx';
 import { LogoMark } from '../components/Logo.jsx';
 import { inputCls } from './login.jsx';
 import { POLICY_VERSION } from './Privacy.jsx';
+import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
 
@@ -40,6 +41,7 @@ const INITIAL_FORM = {
   gender: 'MALE', birth_date: '', height_cm: '', weight_kg: '',
   activity_level: 3, goal: 'MAINTAIN',
   condition_ids: [], allergen_ids: [],
+  exercise_preferences: [],
   // Đồng ý (Nghị định 13/2023): KHÔNG tick sẵn - người dùng phải tự chọn từng mục
   consent_terms: false, consent_health: false, consent_cloud: false,
 };
@@ -259,6 +261,7 @@ export default function Register() {
         allergen_ids: form.allergen_ids,
         custom_conditions: form.custom_conditions,
         custom_allergens: form.custom_allergens,
+        exercise_preferences: form.exercise_preferences,
       },
       consents: {
         terms: form.consent_terms,
@@ -556,6 +559,16 @@ export default function Register() {
                   <option key={g.value} value={g.value}>{g.label}</option>
                 ))}
               </Select>
+            </FieldGroup>
+
+            <FieldGroup
+              label={`Sở thích luyện tập${form.exercise_preferences.length ? ` (${form.exercise_preferences.length})` : ''}`}
+              hint="Không bắt buộc. Lộ trình sẽ ưu tiên bài tập thuộc các môn bạn chọn."
+            >
+              <ExercisePreferencePicker
+                selected={form.exercise_preferences}
+                onChange={(values) => set('exercise_preferences', values)}
+              />
             </FieldGroup>
 
             <FieldGroup label={`Bệnh nền${form.condition_ids.length ? ` (${form.condition_ids.length})` : ''}`}>

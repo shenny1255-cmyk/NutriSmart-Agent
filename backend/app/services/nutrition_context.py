@@ -4,6 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import ActivityLog, MealLog, User
+from app.schemas import EXERCISE_PREFERENCE_LABELS
 from app.services.body_metrics import latest_body_metric
 
 
@@ -160,6 +161,10 @@ def gather_context(db: Session, user: User, tracking_days: int = 7) -> dict:
             "daily_calorie_target": info.daily_calorie_target,
             "conditions": conditions,
             "allergens": allergens,
+            "exercise_preferences": [
+                EXERCISE_PREFERENCE_LABELS.get(code, code)
+                for code in (getattr(info, "exercise_preferences", []) or [])
+            ],
         }
 
     try:

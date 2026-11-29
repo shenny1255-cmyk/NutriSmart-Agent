@@ -49,6 +49,14 @@ def _ngay_viet_nam(column):
     return func.date(func.timezone("Asia/Bangkok", column))
 
 
+def _ngay_cua_buoi_tap(log: ActivityLog) -> date:
+    """Ngày (giờ Việt Nam) của buổi tập, để tìm đúng ngày trong Lộ trình."""
+    moc = log.started_at or log.logged_at or datetime.now(LOCAL_TIMEZONE)
+    if moc.tzinfo is None:
+        moc = moc.replace(tzinfo=LOCAL_TIMEZONE)
+    return moc.astimezone(LOCAL_TIMEZONE).date()
+
+
 def _today_vn() -> date:
     """Trả về ngày theo múi giờ Việt Nam (Asia/Bangkok)."""
     return datetime.now(LOCAL_TIMEZONE).date()
@@ -432,6 +440,9 @@ def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> Activit
         item_name_snapshot=str(bai_tap.name),
     )
     db.add(log)
+    db.flush()
+    # Đủ kcal bài tập của lộ trình hôm đó → tự tick mục vận động (giống bữa ăn)
+    synced = plan_progress.sync_manual_exercise(db, user, _ngay_cua_buoi_tap(log))
     db.commit()
     db.refresh(log)
 
@@ -440,6 +451,8 @@ def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> Activit
         calories_burned=float(log.calories_burned or 0), steps=int(log.steps or 0),  # type: ignore
         started_at=log.started_at, ended_at=log.ended_at, logged_at=log.logged_at,  # type: ignore
         source_type=cast(str | None, log.source_type),
+        plan_synced=bool(synced and synced["checked"]),
+        plan_remaining_kcal=synced["remaining_kcal"] if synced else None,
     )
 
 
@@ -497,7 +510,13 @@ def xoa_van_dong(db: Session, user: User, log_id: int) -> None:
         cast(Any, log.source_progress_id),
         cast(str | None, log.source_item_key),
     )
+    ngay = _ngay_cua_buoi_tap(log)
+    la_buoi_tap_tu_ghi = log.source_type == "MANUAL"
     db.delete(log)
+    db.flush()
+    if la_buoi_tap_tu_ghi:
+        # Các buổi còn lại vẫn đủ kcal thì tick lại; không còn đủ thì mục vận động giữ trạng thái bỏ tick
+        plan_progress.sync_manual_exercise(db, user, ngay)
     db.commit()
 
 

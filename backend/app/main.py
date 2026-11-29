@@ -20,6 +20,7 @@ def _ensure_auth_schema() -> None:
     from app.database import engine
     statements = (
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1",
+        "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
         """
         CREATE TABLE IF NOT EXISTS email_pins (
             email       VARCHAR(255) PRIMARY KEY,

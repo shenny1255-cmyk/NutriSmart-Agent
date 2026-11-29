@@ -223,6 +223,7 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
             daily_calorie_target=target,
             custom_conditions=p.custom_conditions,
             custom_allergens=[item.model_dump() for item in p.custom_allergens],
+            exercise_preferences=list(p.exercise_preferences),
             # Không đồng ý gửi dữ liệu ra AI đám mây → chỉ dùng AI nội bộ
             ai_local_only=not payload.consents.cloud_ai,
             # KHÔNG set bmi - generated column
@@ -395,6 +396,8 @@ def update_me(
         setattr(info, "custom_conditions", payload.custom_conditions)
     if payload.custom_allergens is not None:
         setattr(info, "custom_allergens", [item.model_dump() for item in payload.custom_allergens])
+    if payload.exercise_preferences is not None:
+        setattr(info, "exercise_preferences", list(payload.exercise_preferences))
     if payload.ai_local_only is not None and bool(info.ai_local_only) != payload.ai_local_only:
         info.ai_local_only = payload.ai_local_only  # type: ignore
         # Bật "chỉ AI nội bộ" = rút lại đồng ý gửi dữ liệu ra AI đám mây (và ngược lại)
