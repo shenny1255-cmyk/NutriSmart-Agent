@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ExternalLink, Search, X, Tag } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BookOpen, ExternalLink, Search, X, Tag } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
 
@@ -64,8 +64,15 @@ function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
         <span className="font-medium text-ink-2">{article.source_name || 'Không rõ nguồn'}</span>
         {approved && <><span>·</span><span>Duyệt ngày {approved}</span></>}
       </div>
-      <div className="mt-auto pt-1">
-        {article.source_url ? (
+      <div className="mt-auto flex flex-wrap gap-2 pt-1">
+        <Link
+          to={`/articles/${article.id}`}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-sm bg-accent-strong px-3 py-1.5 text-xs font-semibold text-accent-ink shadow-whisper transition-[transform,box-shadow] duration-short ease-out hover:-translate-y-px hover:shadow-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <BookOpen size={14} />
+          Đọc bài
+        </Link>
+        {article.source_url && (
           <a
             href={article.source_url}
             target="_blank"
@@ -73,10 +80,8 @@ function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
             className="inline-flex min-h-9 items-center gap-1.5 rounded-sm bg-paper-2 px-3 py-1.5 text-xs font-semibold text-accent-strong shadow-hairline transition-[background-color] duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             <ExternalLink size={14} />
-            Đọc bài gốc
+            Bài gốc
           </a>
-        ) : (
-          <span className="text-xs italic text-muted">Chưa có liên kết nguồn</span>
         )}
       </div>
     </Card>
@@ -180,7 +185,7 @@ export default function Articles() {
       <header>
         <h1 className="font-display text-2xl font-bold text-ink">Kho bài viết dinh dưỡng</h1>
         <p className="mt-1 text-sm text-ink-2">
-          Kiến thức dinh dưỡng đã được chuyên gia kiểm duyệt và phê duyệt. Bấm “Đọc bài gốc” để xem nguồn đầy đủ.
+          Kiến thức dinh dưỡng đã được chuyên gia kiểm duyệt và phê duyệt. Bấm “Đọc bài” để đọc toàn văn ngay trong ứng dụng.
         </p>
       </header>
 

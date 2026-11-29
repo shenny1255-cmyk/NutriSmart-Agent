@@ -94,11 +94,23 @@ def _previous_block(previous_meals: list[str] | None) -> str:
     )
 
 
+def _preference_rule(preferences: str, conditions: str) -> str:
+    """Có sở thích → ưu tiên các môn đó, nhưng an toàn với bệnh nền vẫn đứng trước."""
+    if not preferences:
+        return ""
+    return (
+        f"   ƯU TIÊN các môn người dùng thích: {preferences}. Phần lớn số ngày nên dùng các môn này, "
+        f"vẫn đổi bài giữa các ngày. Nếu một môn không an toàn với bệnh nền ({conditions}) thì thay bằng "
+        "bài nhẹ hơn cùng nhóm.\n"
+    )
+
+
 def build_prompt(profile_data: dict, target: int, note: str | None = None,
                  tracking: dict | None = None, previous_meals: list[str] | None = None) -> str:
     """Prompt tiếng Việt, ép LLM trả về đúng một chuỗi JSON."""
     conditions = ", ".join(profile_data.get("conditions") or []) or "không có"
     allergens = ", ".join(profile_data.get("allergens") or []) or "không có"
+    preferences = ", ".join(profile_data.get("exercise_preferences") or [])
 
     extra = ""
     if note:
@@ -117,6 +129,7 @@ def build_prompt(profile_data: dict, target: int, note: str | None = None,
 - Lượng calo mục tiêu mỗi ngày: {target} kcal
 - Bệnh nền: {conditions}
 - Dị ứng: {allergens}
+- Sở thích luyện tập: {preferences or "chưa chọn"}
 {_tracking_block(tracking, target)}{_previous_block(previous_meals)}{extra}
 YÊU CẦU BẮT BUỘC:
 1. AN TOÀN SỨC KHỎE: TUYỆT ĐỐI không dùng nguyên liệu người dùng dị ứng ({allergens}).
@@ -127,6 +140,7 @@ YÊU CẦU BẮT BUỘC:
    trứng chiên, đậu hũ, rau muống/cải luộc...). Nguyên liệu dễ mua ở chợ hoặc siêu thị Việt Nam, phù hợp với
    sinh viên và người bận rộn. Tránh món cầu kỳ, đắt đỏ hoặc nguyên liệu nhập khẩu khó tìm.
 3. ĐA DẠNG BÀI TẬP: Đề xuất bài tập thể dục thay đổi mỗi ngày (ví dụ: chạy bộ, gym, yoga, HIIT, bơi lội...).
+{_preference_rule(preferences, conditions)}
 4. ĐỊNH DẠNG CHUẨN: Trả về KẾT QUẢ ĐẦU RA LÀ ĐÚNG MỘT CHUỖI JSON DUY NHẤT. KHÔNG kèm theo bất kỳ văn bản giải thích nào khác. Đảm bảo cấu trúc JSON như sau:
 {{
   "days": [

@@ -221,6 +221,7 @@ export const api = {
     return request(`/articles?${query.toString()}`);
   },
   articleCategories: () => request('/articles/categories'),
+  article: (id) => request(`/articles/${id}`),
   me: () => request('/auth/me'),
   updateProfile: (payload) => request('/auth/me', { method: 'PUT', body: payload }),
   consents: () => request('/auth/consents'),
