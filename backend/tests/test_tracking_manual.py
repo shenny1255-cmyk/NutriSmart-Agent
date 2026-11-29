@@ -292,3 +292,179 @@ def test_dong_bo_cong_don_nhieu_buoi_tap_sang_lo_trinh(nguoi_dung):
 
     # Cleanup log1
     xoa_van_dong(db, u, log1.id)
+
+
+def _tao_lo_trinh(db, u, exercise=None):
+    """Tạo lộ trình ACTIVE + Đợt OPEN bắt đầu hôm nay, mẫu 7 ngày giống nhau."""
+    from app.models import NutritionPlan
+    from app.services import plan_checkin, plan_progress
+
+    today = plan_progress.today_vn()
+    day_template = {
+        "day": 1,
+        "meals": [
+            {"type": "Sáng", "name": "Phở", "kcal": 400},
+            {"type": "Trưa", "name": "Cơm", "kcal": 600},
+            {"type": "Tối", "name": "Salad", "kcal": 350},
+        ],
+        "exercise": exercise if exercise is not None
+        else {"name": "Chạy bộ", "duration_min": 30, "calories_kcal": 250},
+    }
+    plan = NutritionPlan(
+        user_id=u.id, version=1, goal="LOSE_WEIGHT", daily_kcal_target=1800,
+        start_date=today, end_date=today + timedelta(days=83), status="ACTIVE",
+        content={"days": [day_template] * 7},
+    )
+    db.add(plan)
+    db.flush()
+    checkin = plan_checkin.start_new_series(
+        db, u, plan, today=today, duration_months=3, baseline_weight_kg=70.0
+    )
+    db.commit()
+    return plan, checkin, today
+
+
+def _tien_do(db, checkin, ngay):
+    from app.models import PlanDailyProgress
+    db.expire_all()
+    return db.query(PlanDailyProgress).filter(
+        PlanDailyProgress.checkin_id == checkin.id,
+        PlanDailyProgress.progress_date == ngay,
+    ).first()
+
+
+def _log_plan_exercise(db, u):
+    from app.models import ActivityLog
+    return db.query(ActivityLog).filter(
+        ActivityLog.user_id == u.id,
+        ActivityLog.source_type == "PLAN",
+        ActivityLog.source_item_key == "exercise",
+    ).all()
+
+
+@pytestmark_db
+def test_tick_tay_khong_bi_go_khi_ghi_them_buoi_tap_chua_du(nguoi_dung):
+    """Người dùng tự tick vận động -> ghi thêm buổi tập nhỏ không được gỡ tick, kcal bù tính lại."""
+    from app.models import Exercise
+    from app.routers.tracking import them_van_dong, xoa_van_dong
+    from app.schemas import ManualActivityIn
+    from app.services import plan_progress
+
+    db, u = nguoi_dung
+    plan, checkin, today = _tao_lo_trinh(db, u)
+    ex = db.query(Exercise).first()
+
+    # Tick tay -> tạo log PLAN bù đủ 250 kcal
+    plan_progress.save_progress(db, u, plan.id, today, ["exercise"], today=today)
+    db.commit()
+    assert [float(a.calories_burned) for a in _log_plan_exercise(db, u)] == [250.0]
+
+    # Ghi thêm 50 kcal (tổng nhật ký 50 < 250) -> vẫn giữ tick, log bù còn 200 (không đếm trùng)
+    log = them_van_dong(db, u, ManualActivityIn(exercise_id=ex.id, duration_min=10, calories_burned=50))
+    assert "exercise" in (_tien_do(db, checkin, today).checked_items or [])
+    assert [float(a.calories_burned) for a in _log_plan_exercise(db, u)] == [200.0]
+
+    # Xóa buổi tập đó -> tick tay vẫn còn, log bù quay về 250
+    xoa_van_dong(db, u, log.id)
+    assert "exercise" in (_tien_do(db, checkin, today).checked_items or [])
+    assert [float(a.calories_burned) for a in _log_plan_exercise(db, u)] == [250.0]
+
+    # Nhật ký đạt đủ 260 kcal -> bỏ log bù, giữ tick
+    them_van_dong(db, u, ManualActivityIn(exercise_id=ex.id, duration_min=40, calories_burned=260))
+    assert "exercise" in (_tien_do(db, checkin, today).checked_items or [])
+    assert _log_plan_exercise(db, u) == []
+
+
+@pytestmark_db
+def test_buoi_tap_ngay_tuong_lai_bi_tu_choi_va_khong_tick_truoc(nguoi_dung):
+    from datetime import datetime, time
+    from fastapi import HTTPException
+    from app.models import ActivityLog, Exercise
+    from app.routers.tracking import LOCAL_TIMEZONE, them_van_dong
+    from app.schemas import ManualActivityIn
+    from app.services import plan_progress
+
+    db, u = nguoi_dung
+    _, checkin, today = _tao_lo_trinh(db, u)
+    ex = db.query(Exercise).first()
+    ngay_mai = today + timedelta(days=1)
+
+    with pytest.raises(HTTPException) as err:
+        them_van_dong(db, u, ManualActivityIn(
+            exercise_id=ex.id, duration_min=40, calories_burned=300,
+            started_at=datetime.combine(ngay_mai, time(8, 0), tzinfo=LOCAL_TIMEZONE),
+        ))
+    assert err.value.status_code == 422
+    db.rollback()
+    assert db.query(ActivityLog).filter(ActivityLog.user_id == u.id).count() == 0
+    assert _tien_do(db, checkin, ngay_mai) is None
+
+    # Gọi trực tiếp hàm sync cho ngày tương lai cũng không được tick trước
+    assert plan_progress.sync_activity_log_with_plan(db, u, ngay_mai) is None
+    assert _tien_do(db, checkin, ngay_mai) is None
+
+
+@pytestmark_db
+def test_buoi_tap_23h_khong_mui_gio_tinh_theo_gio_viet_nam(nguoi_dung):
+    """started_at không kèm múi giờ được hiểu là giờ VN; tập 23:30 vẫn tính vào đúng ngày."""
+    from datetime import datetime, time
+    from app.models import Exercise
+    from app.routers.tracking import LOCAL_TIMEZONE, them_van_dong
+    from app.schemas import ManualActivityIn
+
+    db, u = nguoi_dung
+    _, checkin, today = _tao_lo_trinh(db, u)
+    ex = db.query(Exercise).first()
+
+    log = them_van_dong(db, u, ManualActivityIn(
+        exercise_id=ex.id, duration_min=40, calories_burned=260,
+        started_at=datetime.combine(today, time(23, 30)),  # naive
+    ))
+    assert log.started_at.astimezone(LOCAL_TIMEZONE).date() == today
+    assert log.started_at.astimezone(LOCAL_TIMEZONE).hour == 23
+    assert "exercise" in (_tien_do(db, checkin, today).checked_items or [])
+
+
+@pytestmark_db
+def test_bai_tap_lo_trinh_kcal_none_hoac_0_khong_crash(nguoi_dung):
+    from app.models import Exercise
+    from app.routers.tracking import them_van_dong
+    from app.schemas import ManualActivityIn
+
+    db, u = nguoi_dung
+    # Không kcal, không số phút -> chỉ cần có vận động là đạt
+    _, checkin, today = _tao_lo_trinh(db, u, exercise={"name": "Tự do", "calories_kcal": None})
+    ex = db.query(Exercise).first()
+    them_van_dong(db, u, ManualActivityIn(exercise_id=ex.id, duration_min=10, calories_burned=30))
+    assert "exercise" in (_tien_do(db, checkin, today).checked_items or [])
+
+
+@pytestmark_db
+def test_khong_co_lo_trinh_thi_ghi_buoi_tap_binh_thuong(nguoi_dung):
+    from app.models import Exercise
+    from app.routers.tracking import them_van_dong, xoa_van_dong
+    from app.schemas import ManualActivityIn
+    from app.services import plan_progress
+
+    db, u = nguoi_dung
+    ex = db.query(Exercise).first()
+    log = them_van_dong(db, u, ManualActivityIn(exercise_id=ex.id, duration_min=10, calories_burned=30))
+    assert plan_progress.sync_activity_log_with_plan(db, u) is None
+    xoa_van_dong(db, u, log.id)
+
+
+@pytestmark_db
+def test_muc_tieu_kcal_van_dong_moi_ngay_cho_giao_dien(nguoi_dung):
+    """Lộ trình thiếu kcal -> backend ước tính theo MET để UI hiện cùng ngưỡng với logic tick."""
+    from app.services import plan_progress
+
+    db, u = nguoi_dung
+    plan, _, _ = _tao_lo_trinh(db, u, exercise={"name": "Đi bộ", "duration_min": 30})
+    targets = plan_progress.exercise_targets(db, u, plan)
+    assert len(targets) == 7
+    assert all(t > 0 for t in targets)
+
+    from app.models import NutritionPlan
+    plan2 = NutritionPlan(content={"days": [{"exercise": {"name": "Chạy bộ", "calories_kcal": 250}}] * 7})
+    assert plan_progress.exercise_targets(db, u, plan2) == [250.0] * 7
+    assert plan_progress.exercise_targets(db, u, NutritionPlan(content=None)) == []

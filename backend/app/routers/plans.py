@@ -115,6 +115,8 @@ def active_plan(
 
     res = plan_generator.plan_to_dict(db, plan, user)
     res["days_elapsed"] = (plan_progress.today_vn() - plan.start_date).days  # type: ignore
+    # Ngưỡng kcal vận động theo ngày mẫu - UI hiển thị đúng con số logic tự tick dùng
+    res["exercise_targets"] = plan_progress.exercise_targets(db, user, plan)
     try:
         current = (
             plan_checkin.get_current_checkin(db, user)

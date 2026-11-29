@@ -37,3 +37,34 @@ def test_search_returns_empty_when_embedding_fails(monkeypatch):
     monkeypatch.setattr(retrieval, "get_embedding", boom)
     # db không được đụng tới vì lỗi xảy ra trước khi truy vấn
     assert search_chunks(None, "câu hỏi bất kỳ") == [] # type: ignore
+
+
+def test_to_citation_mang_document_id_de_mo_bai_trong_app():
+    import uuid
+    doc_id = uuid.uuid4()
+    hit = Hit(chunk_id=1, content="x", score=0.9, doc_title="T", source_url=None, document_id=doc_id)
+    cite = retrieval.to_citation(hit)
+    assert cite["document_id"] == str(doc_id)
+    assert retrieval.to_citation(_hit(1))["document_id"] is None
+
+
+def test_search_chunks_doc_document_id_tu_sql(monkeypatch):
+    import uuid
+    doc_id = uuid.uuid4()
+    monkeypatch.setattr(retrieval, "get_embedding", lambda q: [0.0] * 3)
+    monkeypatch.setattr(retrieval, "_has_searchable_chunks", lambda db: True)
+
+    class _Res:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return [{"id": 7, "content": "nội dung", "doc_title": "T", "source_url": None,
+                     "document_id": doc_id, "score": 0.95}]
+
+    class _Db:
+        def execute(self, *a, **k):
+            return _Res()
+
+    hits = search_chunks(_Db(), "câu hỏi")  # type: ignore
+    assert hits and hits[0].document_id == doc_id

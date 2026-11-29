@@ -732,8 +732,18 @@ def sync_activity_log_with_plan(
     user: User,
     activity_date: date | None = None,
 ) -> dict | None:
-    """Đồng bộ tiến độ mục vận động từ tổng kcal/phút cộng dồn trong ngày của Nhật ký."""
-    pdate = activity_date or today_vn()
+    """Đồng bộ tiến độ mục vận động từ tổng kcal/phút cộng dồn trong ngày của Nhật ký.
+
+    - Nhật ký đạt ngưỡng → tự tick.
+    - Tick do người dùng tự bấm (còn log PLAN bù kcal) → giữ tick, chỉ tính lại phần bù
+      để tổng tiêu hao không bị đếm trùng.
+    - Tick do Nhật ký mà tổng tụt dưới ngưỡng (xóa bớt buổi tập) → bỏ tick.
+    - Ngày tương lai → bỏ qua, không tick trước.
+    """
+    today = today_vn()
+    pdate = activity_date or today
+    if pdate > today:
+        return None
     context = _mobile_plan_context(db, user, pdate)
     if context is None:
         return None
@@ -766,22 +776,40 @@ def sync_activity_log_with_plan(
         if progress is not None else []
     )
     was_checked = "exercise" in checked_items
+    manual_tick = progress is not None and was_checked and db.query(ActivityLog.id).filter(
+        ActivityLog.source_type == "PLAN",  # type: ignore[arg-type]
+        ActivityLog.source_progress_id == progress.id,
+        ActivityLog.source_item_key == "exercise",  # type: ignore[arg-type]
+    ).first() is not None
 
     if achieved and not was_checked:
         checked_items.append("exercise")
-        save_progress(db, user, plan.id, pdate, checked_items, today=pdate)
+        save_progress(db, user, plan.id, pdate, checked_items, today=today)
+    elif manual_tick:
+        # Giữ nguyên tick tay; save_progress tính lại kcal bù = mục tiêu - nhật ký (hoặc bỏ bù nếu đã đủ)
+        save_progress(db, user, plan.id, pdate, checked_items, today=today)
     elif not achieved and was_checked and progress is not None:
         checked_items = [k for k in checked_items if k != "exercise"]
-        save_progress(db, user, plan.id, pdate, checked_items, today=pdate)
+        save_progress(db, user, plan.id, pdate, checked_items, today=today)
 
     return {
         "plan_id": plan.id,
         "item_key": "exercise",
         "achieved": achieved,
         "auto_checked": achieved and not was_checked,
+        "manual_tick": manual_tick,
         "total_burned_kcal": round(total_burned_kcal, 1),
         "target_kcal": round(float(target_kcal), 1),
         "total_minutes": total_minutes,
         "target_minutes": target_minutes,
         "progress_date": str(pdate),
     }
+
+
+def exercise_targets(db: Session, user: User, plan: NutritionPlan) -> list[float]:
+    """Ngưỡng kcal vận động của 7 ngày mẫu - cùng con số logic tự tick dùng (kể cả khi ước tính MET)."""
+    days = (plan.content or {}).get("days") or []
+    return [
+        round(float(_resolve_exercise_data(db, user, day)[2]), 1) if isinstance(day, dict) else 0.0
+        for day in days
+    ]

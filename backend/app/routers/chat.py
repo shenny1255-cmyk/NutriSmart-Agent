@@ -61,7 +61,10 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
     if not message_ids:
         return {}
     rows = db.execute(text("""
-        SELECT mc.message_id, d.id AS document_id, d.title, d.source_url, c.content
+        SELECT mc.message_id,
+               -- Bài đã gỡ/xóa sau khi trích dẫn thì không trả id để UI khỏi mở trang 404
+               CASE WHEN d.status = 'APPROVED' AND d.deleted_at IS NULL THEN d.id END AS document_id,
+               d.title, d.source_url, c.content
         FROM message_citations mc
         JOIN doc_chunks c ON c.id = mc.chunk_id
         JOIN documents  d ON d.id = c.document_id
@@ -177,13 +180,7 @@ def send_message(
 
     return ChatReplyOut(
         reply=reply,
-        citations=[
-            CitationOut(
-                document_id=getattr(h, "document_id", None) or getattr(h, "doc_id", None),
-                **retrieval.to_citation(h),
-            )
-            for h in hits
-        ],
+        citations=[CitationOut(**retrieval.to_citation(h)) for h in hits],
         warnings=warnings,
     )
 
@@ -257,13 +254,7 @@ def stream_message(
                 """), {"mid": answer.id, "cid": hit.chunk_id, "score": round(hit.score, 4), "rank": rank})
             db.commit()
 
-        cites = [
-            {
-                **retrieval.to_citation(h),
-                "document_id": str(doc_id) if (doc_id := getattr(h, "document_id", None) or getattr(h, "doc_id", None)) else None,
-            }
-            for h in hits
-        ]
+        cites = [retrieval.to_citation(h) for h in hits]
         # Guardrail chạy SAU LLM, gửi kèm sự kiện kết thúc
         warnings = guardrails.check_chat_reply(full_text, guard_profile, len(hits))
         done = {"done": True, "citations": cites, "warnings": warnings}

@@ -2,6 +2,7 @@
 
 import re
 from typing import Optional
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -28,6 +29,19 @@ def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
     if last_space > 0:
         truncated = truncated[:last_space]
     return truncated + "…"
+
+
+def display_source(source_name: str | None, source_url: str | None) -> str | None:
+    """Tên nguồn để hiển thị: ưu tiên source_name; bài cũ chỉ có URL thì lấy tên miền."""
+    ten = (source_name or "").strip()
+    if ten:
+        return ten
+    if not source_url:
+        return None
+    host = (urlparse(source_url.strip()).hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    return host or None
 
 
 @router.get("", response_model=ArticleListOut)
@@ -84,6 +98,7 @@ def list_articles(
             excerpt=make_excerpt(d.raw_text),
             source_name=d.source_name,
             source_url=d.source_url,
+            display_source=display_source(d.source_name, d.source_url),
             category=cats.get(d.category_id),
             approved_at=d.approved_at,
         )
@@ -150,6 +165,7 @@ def get_article_detail(
         content=doc.raw_text or "",
         source_name=doc.source_name,
         source_url=doc.source_url,
+        display_source=display_source(doc.source_name, doc.source_url),
         category=category,
         approved_at=doc.approved_at,
         created_at=doc.created_at,

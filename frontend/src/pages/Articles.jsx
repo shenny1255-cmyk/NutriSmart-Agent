@@ -68,7 +68,7 @@ function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <span className="inline-flex items-center gap-1 rounded-full bg-paper-2 px-2.5 py-0.5 font-medium text-ink-2 shadow-hairline">
           <Building2 size={12} className="text-accent-strong" />
-          Nguồn: {article.source_name || 'Chưa rõ nguồn'}
+          Nguồn: {article.display_source || article.source_name || 'Chưa rõ nguồn'}
         </span>
         {approved && (
           <span className="inline-flex items-center gap-1">
@@ -152,7 +152,7 @@ function ArticleReader({ articleId }) {
               )}
               <span className="inline-flex items-center gap-1.5 rounded-full bg-paper-2 px-3 py-1 text-xs font-semibold text-ink-2 shadow-hairline">
                 <Building2 size={13} className="text-accent-strong" />
-                Nguồn: {article.source_name || 'Chưa rõ nguồn'}
+                Nguồn: {article.display_source || article.source_name || 'Chưa rõ nguồn'}
               </span>
               {article.approved_at && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted">

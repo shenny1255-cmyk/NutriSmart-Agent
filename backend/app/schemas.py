@@ -948,6 +948,7 @@ class ArticleOut(BaseModel):
     excerpt: str
     source_name: str | None = None
     source_url: str | None = None
+    display_source: str | None = None  # source_name, hoặc tên miền của source_url cho bài cũ
     category: ArticleCategoryBrief | None = None
     approved_at: datetime | None = None
 

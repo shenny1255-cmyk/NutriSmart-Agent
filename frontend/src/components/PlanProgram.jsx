@@ -141,9 +141,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     height_cm: '', weight_kg: '', duration_months: 3,
   });
   const generationRun = useRef(0);
+  // Bản checked_items mới nhất từ server - để biết ngày nào người dùng đang sửa dở chưa lưu
+  const serverCheckedRef = useRef({});
+  const [refreshTick, setRefreshTick] = useState(0);
   const { toast, show: showToast } = useToast();
 
-  function hydratePlan(nextPlan) {
+  function hydratePlan(nextPlan, { preserveLocal = false } = {}) {
     setPlan(nextPlan);
     const checked = {};
     const statuses = {};
@@ -153,7 +156,22 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       statuses[row.progress_date] = row.status;
       diary[row.progress_date] = row.diary_items || [];
     }
-    setCheckedByDate(checked);
+    const previousServer = serverCheckedRef.current;
+    serverCheckedRef.current = checked;
+    if (preserveLocal) {
+      // Làm mới nền: giữ các ngày người dùng đang tick dở (khác bản server cũ), còn lại lấy bản mới
+      setCheckedByDate((current) => {
+        const merged = { ...checked };
+        for (const [date, items] of Object.entries(current)) {
+          const before = previousServer[date] || [];
+          const dirty = items.length !== before.length || items.some((k) => !before.includes(k));
+          if (dirty) merged[date] = items;
+        }
+        return merged;
+      });
+    } else {
+      setCheckedByDate(checked);
+    }
     setDiaryByDate(diary);
     setStatusByDate(statuses);
     const dates = datesInPeriod(nextPlan.current_checkin);
@@ -165,10 +183,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     });
   }
 
-  async function fetchPlan() {
+  async function fetchPlan(options) {
     try {
       const nextPlan = await api.activePlan();
-      hydratePlan(nextPlan);
+      hydratePlan(nextPlan, options);
       setError(null);
     } catch (requestError) {
       setPlan(null);
@@ -240,11 +258,26 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [activeDate, plan]);
+  }, [activeDate, plan, refreshTick]);
+
+  // Quay lại tab (vd vừa ghi Nhật ký ở tab khác) → làm mới tick + kcal đã đốt
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return;
+      setRefreshTick((t) => t + 1);
+      fetchPlan({ preserveLocal: true });
+    }
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   useEffect(() => {
     if (plan?.current_checkin?.feedback_status !== 'PENDING') return undefined;
-    const timer = window.setInterval(fetchPlan, 15000);
+    const timer = window.setInterval(() => fetchPlan({ preserveLocal: true }), 15000);
     return () => window.clearInterval(timer);
   }, [plan?.current_checkin?.feedback_status]);
 
@@ -304,7 +337,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     ? ((parseDate(activeDate) - parseDate(programStart)) / 86400000) % 7
     : 0;
   const day = plan?.content?.days?.[(templateIndex + 7) % 7];
-  const exercise = exerciseData(day?.exercise);
+  const parsedExercise = exerciseData(day?.exercise);
+  // Ưu tiên ngưỡng kcal backend (MET bài tập × cân nặng thật) - cùng con số logic tự tick dùng
+  const backendTarget = Number(plan?.exercise_targets?.[(templateIndex + 7) % 7]) || 0;
+  const exercise = backendTarget > 0
+    ? { ...parsedExercise, calories: Math.round(backendTarget) }
+    : parsedExercise;
   const totalItems = (day?.meals?.length || 0) + (day?.exercise ? 1 : 0);
 
   const completedStreak = useMemo(() => {
@@ -331,6 +369,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   }
 
   function applyProgress(result) {
+    serverCheckedRef.current = { ...serverCheckedRef.current, [result.progress_date]: result.checked_items || [] };
+    setRefreshTick((t) => t + 1);
     setCheckedByDate((current) => ({ ...current, [result.progress_date]: result.checked_items }));
     setDiaryByDate((current) => ({ ...current, [result.progress_date]: result.diary_items || [] }));
     setStatusByDate((current) => ({ ...current, [result.progress_date]: result.status }));
