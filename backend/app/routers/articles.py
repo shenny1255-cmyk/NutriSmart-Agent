@@ -11,70 +11,28 @@ from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user
 from app.models import User, Document, DocCategory
+from app.services.article_cleaner import noi_dung_hien_thi
 from app.schemas import ArticleOut, ArticleDetailOut, ArticleCategoryOut, ArticleListOut
 
 router = APIRouter(prefix="/articles", tags=["articles"])
 
 
-_BREADCRUMB_INLINE = re.compile(
-    r"^\s*Trang chủ\b[\s\S]{0,400}?(?:≡\s*)?Mục lục\b[:\s]*",
-    re.IGNORECASE,
-)
-_BREADCRUMB_LINE = re.compile(
-    r"^\s*(?:Trang chủ|Chuyên trang sức kho[eẻ]|Sức kho[eẻ] tổng quát|Sống kho[eẻ]|Dinh dưỡng|"
-    r"Tim mạch|≡|Mục lục|Chia sẻ|In bài viết)\s*$",
-    re.IGNORECASE,
-)
-_FOOTER_CUT = re.compile(
-    r"(?:^|\n|\s{2,})(?:"
-    r"Đặt lịch qua App\s*-\s*MyVinmec|"
-    r"Cổng dịch vụ CSKH\s*24/7|"
-    r"Tùy chỉnh cookie|"
-    r"Chọn các loại cookie|"
-    r"Chấp nhận tất cả|"
-    r"Hệ thống bệnh viện(?:\s+Đa khoa Quốc tế)?\s+Vinmec|"
-    r"Vinmec\s+(?:Times City|Central Park|Đà Nẵng|Nha Trang|Phú Quốc|Hạ Long|Hải Phòng|Cần Thơ)\b"
-    r")[\s\S]*$",
-    re.IGNORECASE,
-)
-
-
-def clean_article_content(raw_text: str | None) -> str:
-    """Làm sạch rác điều hướng/cookie/footer từ các bài báo web cũ khi hiển thị (không sửa DB)."""
-    if not raw_text:
-        return ""
-    text = raw_text.replace("\ufeff", "").replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").strip()
-
-    # 1. Cắt breadcrumb dạng một dòng ("Trang chủ ... ≡ Mục lục Bài viết được viết bởi...")
-    text = _BREADCRUMB_INLINE.sub("", text, count=1).lstrip()
-
-    # 2. Cắt các dòng breadcrumb đứng riêng ở đầu bài (dừng ngay khi gặp dòng nội dung/tác giả)
-    lines = text.split("\n")
-    start_idx = 0
-    while start_idx < len(lines):
-        line = lines[start_idx].strip()
-        if not line or _BREADCRUMB_LINE.match(line):
-            start_idx += 1
-            continue
-        break
-    text = "\n".join(lines[start_idx:]).strip()
-
-    # 3. Cắt khối footer / hotline / popup cookie ở cuối bài
-    text = _FOOTER_CUT.sub("", text).strip()
-
-    # 4. Chuẩn hóa bullet cơ bản và thu gọn dòng trống
-    text = re.sub(r"(?m)^\s*[•●▪◦■]\s+", "- ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
-    return text
-
-
 def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
     """Tạo đoạn giới thiệu ngắn từ raw_text."""
-    cleaned = clean_article_content(raw_text)
-    if not cleaned:
+    if not raw_text:
         return ""
+    # Bảng: bỏ dòng kẻ | --- | và dấu | giữa các ô
+    dong_chu = []
+    for dong in raw_text.split("\n"):
+        gon = dong.strip()
+        if gon.startswith("|"):
+            if set(gon) <= set("|-: "):
+                continue
+            dong = gon.replace("|", " ")
+        dong_chu.append(dong)
+    text = "\n".join(dong_chu)
     # Bỏ ảnh và ký hiệu markdown để đoạn giới thiệu đọc như văn bản thường
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", cleaned)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
     text = re.sub(r"(?m)^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)", "", text)
     text = re.sub(r"(\*\*|__|`)", "", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -97,12 +55,13 @@ def reading_minutes(raw_text: str | None) -> int:
 def media_fields(doc: Document) -> dict:
     """Tóm tắt, ảnh bìa, nguồn ảnh, phút đọc; đoạn giới thiệu ưu tiên tóm tắt chuyên gia viết."""
     summary = (doc.summary or "").strip() or None
+    noi_dung = noi_dung_hien_thi(doc.raw_text, doc.source_url)
     return {
-        "excerpt": summary or make_excerpt(doc.raw_text),
+        "excerpt": summary or make_excerpt(noi_dung),
         "summary": summary,
         "cover_image_url": doc.cover_image_url,
         "image_credit": doc.image_credit,
-        "reading_minutes": reading_minutes(doc.raw_text),
+        "reading_minutes": reading_minutes(noi_dung),
     }
 
 
@@ -238,7 +197,7 @@ def get_article_detail(
         id=doc.id,  # type: ignore
         title=doc.title,  # type: ignore
         **media_fields(doc),
-        content=clean_article_content(doc.raw_text),  # type: ignore
+        content=noi_dung_hien_thi(doc.raw_text, doc.source_url),  # type: ignore
         source_name=doc.source_name,  # type: ignore
         source_url=doc.source_url,  # type: ignore
         display_source=display_source(doc.source_name, doc.source_url),  # type: ignore

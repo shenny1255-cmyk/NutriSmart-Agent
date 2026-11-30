@@ -1,4 +1,4 @@
-// Đăng bài mới: tải file PDF/Word (tách chữ, tiêu đề mục, ảnh để soạn tiếp) hoặc tự viết bài.
+// Đăng bài mới: tải file PDF/Word/TXT/Markdown (tách chữ, tiêu đề mục, ảnh để soạn tiếp) hoặc tự viết bài.
 // Không nhận link và không lấy bài từ trang web khác. Có ảnh bìa, tóm tắt, nguồn ảnh,
 // tab "Xem như người đọc" và bảng kiểm tra trước khi gửi duyệt.
 import { useEffect, useRef, useState } from 'react';
@@ -61,7 +61,7 @@ export default function ArticleComposer({ mode, onDone, onError }) {
   const checks = [
     isFile
       ? (fileInfo ? { level: 'ok', title: `Đã đọc ${fileInfo.name}`, text: `${words} chữ, ${fileInfo.images.length} ảnh trong file.` }
-        : { level: 'err', title: 'Chưa có file', text: 'Chọn file .pdf hoặc .docx.' })
+        : { level: 'err', title: 'Chưa có file', text: 'Chọn file .pdf, .docx, .txt hoặc .md.' })
       : null,
     title.trim().length >= 2 ? { level: 'ok', title: 'Có tiêu đề', text: `${title.trim().length} ký tự` }
       : { level: 'err', title: 'Thiếu tiêu đề', text: 'Người đọc và trợ lý AI cần tiêu đề để tìm bài.' },
@@ -93,7 +93,7 @@ export default function ArticleComposer({ mode, onDone, onError }) {
       setFileInfo({ name: file.name, images: res.images || [] });
       setCoverUrl((res.images || [])[0] || '');
       setTab('edit');
-      if (!res.content.trim()) onError('Không đọc được chữ trong file. PDF dạng ảnh scan cần chuyển sang Word hoặc gõ lại.');
+      if (!res.content.trim()) onError('Không tìm thấy chữ trong file. PDF dạng ảnh scan cần chuyển sang Word hoặc gõ lại.');
     } catch (e) {
       onError(e.message);
     } finally {
@@ -148,7 +148,7 @@ export default function ArticleComposer({ mode, onDone, onError }) {
         title: title.trim(),
         source_name: sourceName.trim(),
         category_id: categoryId || undefined,
-        raw_text: content.trim(),
+        raw_text: content,
         summary: summary.trim() || undefined,
         cover_image_url: coverUrl || undefined,
         image_credit: credit.trim() || undefined,
@@ -176,7 +176,7 @@ export default function ArticleComposer({ mode, onDone, onError }) {
     <form onSubmit={submit} className="space-y-4">
       <p className="flex items-start gap-2 rounded-sm bg-paper-3 px-3 py-2.5 text-sm text-ink-2">
         <Link2Off size={16} className="mt-0.5 shrink-0 text-warning-strong" aria-hidden="true" />
-        <span>Chỉ nhận <b className="text-ink">file PDF, file Word</b> hoặc <b className="text-ink">bài tự viết</b>. Không dán link và không lấy bài tự động từ trang web khác.</span>
+        <span>Chỉ nhận <b className="text-ink">file PDF, Word, TXT, Markdown</b> hoặc <b className="text-ink">bài tự viết</b>. Không dán link và không lấy bài tự động từ trang web khác.</span>
       </p>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -184,12 +184,12 @@ export default function ArticleComposer({ mode, onDone, onError }) {
           {isFile && !fileInfo && (
             <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed border-rule bg-paper px-6 py-10 text-center transition-colors hover:border-accent hover:bg-accent-soft/40 focus-within:outline focus-within:outline-2 focus-within:outline-focus">
               <FileUp size={36} className="text-accent-strong" aria-hidden="true" />
-              <span className="text-base font-bold text-ink">{busy === 'extract' ? 'Đang đọc file…' : 'Chọn file PDF hoặc Word'}</span>
-              <span className="max-w-md text-sm text-ink-2">.pdf hoặc .docx, tối đa 10 MB. Chữ, tiêu đề mục và ảnh trong file được tách ra để bạn chỉnh trước khi gửi.</span>
-              <span className="text-xs text-muted">PDF dạng ảnh scan không đọc được chữ, hãy dùng file Word hoặc PDF xuất từ Word.</span>
+              <span className="text-base font-bold text-ink">{busy === 'extract' ? 'Đang đọc file…' : 'Chọn file PDF, Word, TXT hoặc Markdown'}</span>
+              <span className="max-w-md text-sm text-ink-2">.pdf, .docx, .txt hoặc .md, tối đa 10 MB. Chữ, tiêu đề mục và ảnh trong file Word được tách ra để bạn chỉnh trước khi gửi.</span>
+              <span className="text-xs text-muted">PDF dạng ảnh scan không đọc được chữ, hãy dùng file Word hoặc PDF xuất từ Word. File TXT và Markdown cần lưu dạng UTF-8.</span>
               <input
                 type="file"
-                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                accept=".pdf,.docx,.txt,.md,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 className="sr-only"
                 disabled={busy === 'extract'}
                 onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ''; }}

@@ -1,10 +1,12 @@
 """Bóc nội dung bài viết từ file Chuyên gia/Admin tải lên.
 
-Chỉ nhận PDF và Word (.docx). Kết quả là văn bản Markdown gọn (## tiêu đề mục, - gạch đầu
+Nhận PDF, Word (.docx), TXT và Markdown. Kết quả là văn bản Markdown gọn (## tiêu đề mục, - gạch đầu
 dòng, **đậm**, ![chú thích](ảnh)) để trang đọc hiển thị đúng định dạng:
 - Word: giữ tiêu đề mục, danh sách, chữ đậm/nghiêng và tách ảnh trong file ra lưu riêng.
 - PDF: chỉ lấy chữ (ảnh trong PDF thường là logo/mảnh vỡ), rồi làm sạch: bỏ số trang và
-  dòng đầu/chân trang lặp lại, nối các dòng bị ngắt giữa câu, dòng VIẾT HOA thành tiêu đề mục.
+  dòng đầu/chân trang lặp lại, nối các dòng bị ngắt giữa câu, dòng VIẾT HOA thành tiêu đề mục (giữ nguyên chữ).
+- TXT: giữ xuống dòng và thụt lề, chuẩn hóa gạch đầu dòng. Markdown: giữ nguyên cú pháp.
+Chữ được chuẩn hóa NFC, không dùng NFKC: NFKC đổi 10⁵ thành 105 và 1½ thành 11⁄2.
 """
 import io
 import logging
@@ -18,7 +20,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-DUOI_FILE_HO_TRO = (".pdf", ".docx")
+DUOI_FILE_HO_TRO = (".pdf", ".docx", ".txt", ".md")
 KICH_THUOC_TOI_DA = 10 * 1024 * 1024        # 10 MB cho file bài viết
 KICH_THUOC_ANH_TOI_DA = 5 * 1024 * 1024     # 5 MB cho mỗi ảnh
 # Ảnh bài viết phục vụ qua API (cùng proxy /api với frontend), xem StaticFiles trong main.py
@@ -89,7 +91,11 @@ def loc_anh_ngoai(noi_dung: str) -> str:
     """Bỏ ảnh trỏ ra link ngoài trong Markdown, chỉ giữ ảnh do hệ thống lưu."""
     def thay(m: re.Match) -> str:
         return m.group(0) if m.group(2).startswith(MEDIA_PREFIX) else ""
-    return re.sub(r"\n{3,}", "\n\n", _ANH_MD.sub(thay, noi_dung or "")).strip()
+    goc = noi_dung or ""
+    moi = _ANH_MD.sub(thay, goc)
+    if moi == goc:
+        return goc   # không có ảnh ngoài: giữ nguyên thụt lề và dòng trống
+    return re.sub(r"\n{3,}", "\n\n", moi).strip()
 
 
 def anh_trong_bai(noi_dung: str) -> list[str]:
@@ -99,14 +105,18 @@ def anh_trong_bai(noi_dung: str) -> list[str]:
 # ---------- Đọc file ----------
 
 def doc_file_bai_viet(ten_file: str, noi_dung: bytes) -> KetQuaDocFile:
-    """Đọc file PDF/Word thành Markdown; ném LoaiFileKhongHoTro nếu không phải hai loại này."""
+    """Đọc file thành Markdown; ném LoaiFileKhongHoTro nếu không thuộc DUOI_FILE_HO_TRO."""
     ten = (ten_file or "").lower()
     if ten.endswith(".pdf"):
         return KetQuaDocFile(text=_doc_pdf(noi_dung))
     if ten.endswith(".docx"):
         return _doc_docx(noi_dung)
+    if ten.endswith(".txt"):
+        return _doc_van_ban(noi_dung, ".txt")
+    if ten.endswith(".md"):
+        return _doc_van_ban(noi_dung, ".md")
     raise LoaiFileKhongHoTro(
-        f"Chỉ nhận file PDF (.pdf) hoặc Word (.docx) - file '{ten_file}' không dùng được. "
+        f"Chỉ nhận file PDF, Word (.docx), TXT hoặc Markdown (.md) - file '{ten_file}' không dùng được. "
         "Nếu là bài ngắn, hãy chọn Tự viết bài."
     )
 
@@ -114,6 +124,21 @@ def doc_file_bai_viet(ten_file: str, noi_dung: bytes) -> KetQuaDocFile:
 def doc_text_tu_file(ten_file: str, noi_dung: bytes) -> str:
     """Giữ tương thích chỗ cũ: chỉ lấy phần chữ."""
     return doc_file_bai_viet(ten_file, noi_dung).text
+
+
+def _doc_van_ban(noi_dung: bytes, duoi: str) -> KetQuaDocFile:
+    """Đọc .txt/.md mã UTF-8 hoặc UTF-16 có BOM. Bảng mã khác thì báo lỗi, không đoán kẻo hỏng dấu."""
+    bang_ma = "utf-16" if noi_dung.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    try:
+        chu = noi_dung.decode(bang_ma)
+    except UnicodeDecodeError as e:
+        raise LoaiFileKhongHoTro(
+            "Không đọc được file chữ. Hãy mở file và lưu lại với bảng mã UTF-8 rồi tải lên."
+        ) from e
+    text = loc_anh_ngoai(normalize_extracted_text(chu, ext=duoi))
+    # Markdown mở đầu bằng "# ..." thì gợi ý làm tiêu đề bài, nội dung vẫn giữ nguyên
+    m = re.match(r"# +(\S[^\n]*)", text) if duoi == ".md" else None
+    return KetQuaDocFile(text=text, title=m.group(1).strip() if m else None)
 
 
 def _doc_pdf(noi_dung: bytes) -> str:
@@ -270,92 +295,81 @@ def html_sang_markdown(html: str) -> str:
             out.append(khoi)
     return "\n\n".join(out).strip()
 
+
 def _la_muc_ds(khoi: str) -> bool:
     return bool(re.match(r"^\s*(-|\d+\.)\s", khoi.split("\n")[-1]))
 
 
-# ---------- Làm sạch chữ từ PDF ----------
+# ---------- Chuẩn hóa chữ theo định dạng ----------
 
-_SO_TRANG = re.compile(
-    r"^(?:(?:trang|page)\s*\d{1,4}(?:\s*(?:/|trên|of)\s*\d{1,4})?|-\s*\d{1,4}\s*-|\d{1,3})$",
-    re.IGNORECASE,
-)
-_DAU_DONG_DS = re.compile(r"^\s*[•●▪◦■\-–*]\s+")
-_BULLET_LA = re.compile(r"^\s*[•●▪◦■+]\s+")
+_NGAT_DONG = re.compile("\r\n?|[\x0b\x0c\x85\u2028\u2029]")
+_KY_TU_AN = re.compile("[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\xad\u200b\u2060\ufeff\ufffd]")
+# Chữ ghép hay gặp trong PDF (ﬁ, ﬂ...): tách riêng vì NFC không đổi các ký tự này
+_CHU_GHEP = str.maketrans({
+    "\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
+})
+
+# Dấu + chỉ là gạch đầu dòng khi đứng trước chữ; "+ 200 kcal" là số liệu
+_BULLET_LA = re.compile(r"^\s*(?:[•●▪◦■]|\+(?=[ \t]+[^\W\d]))\s+")
+_DAU_DONG_DS = re.compile(r"^\s*(?:[•●▪◦■\-–*]|\+(?=[ \t]+[^\W\d]))\s+")
+_MUC_DANH_SO = re.compile(r"^\d{1,2}(?:\.\d{1,2})*\.\s+\S")
+# "Phần 2:" là tiêu đề, còn "Phần lớn...", "Mục tiêu..." hay "2025. ..." là câu thường
 _TIEU_DE_MUC = re.compile(
-    r"^(?:#{1,6}\s+|\d+(?:\.\d+)*\.\s+|[IVXLCDM]+\.\s+|(?:Chương|Mục|Phần)\s+\w+)",
-    re.IGNORECASE,
+    r"^(?:#{1,6}\s+|\d{1,2}(?:\.\d{1,2})*\.\s+|[IVX]{1,6}\.\s+|"
+    r"(?:Chương|CHƯƠNG|Mục|MỤC|Phần|PHẦN)\s+(?:\d{1,3}|[IVX]{1,6}|[A-Z])(?=\s*(?:[.:)–-]|$)))"
 )
 _KET_CAU = re.compile(r"[.!?:;…\"”)]$")
 
 
-def normalize_extracted_text(raw_text: str, ext: str = ".txt") -> str:
-    """Chuẩn hóa văn bản trích xuất theo từng định dạng (.pdf, .txt, .md)."""
+def _chuan_hoa_chung(text: str) -> str:
+    """Bước an toàn cho mọi định dạng: xuống dòng, ký tự ẩn, dấu tiếng Việt (NFC)."""
+    text = _KY_TU_AN.sub("", _NGAT_DONG.sub("\n", text)).replace("\xa0", " ")
+    return unicodedata.normalize("NFC", text)
+
+
+def _bo_dong_trong_hai_dau(text: str) -> str:
+    """Bỏ dòng trống đầu/cuối nhưng giữ thụt lề của dòng nội dung đầu tiên."""
+    return re.sub(r"\A(?:[ \t]*\n)+", "", text).rstrip()
+
+
+def normalize_extracted_text(raw_text: str | None, ext: str = ".txt") -> str:
+    """Chuẩn hóa văn bản theo từng định dạng (.pdf, .txt, .md)."""
     if not raw_text:
         return ""
-    text = raw_text.replace("\ufeff", "").replace("\x00", "").replace("\ufffd", "")
-    text = unicodedata.normalize("NFKC", text)
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
-
-    duoi = (ext or ".txt").lower()
-    if not duoi.startswith("."):
-        duoi = "." + duoi
-
-    # File Markdown: dừng sau bước chung để bảo toàn nguyên vẹn heading #, bảng |...|, danh sách, code.
-    if duoi == ".md":
-        return text
-
-    lines = text.split("\n")
-
+    duoi = "." + (ext or ".txt").lower().lstrip(".")
     if duoi == ".pdf":
-        sach: list[str] = []
-        for raw in lines:
-            d = raw.strip()
-            if d and _SO_TRANG.match(d):
-                continue
-            sach.append(d)
+        return lam_sach_van_ban_pdf(raw_text.split("\f"))
 
-        merged: list[str] = []
-        for d in sach:
-            if not d:
-                if merged and merged[-1] != "":
-                    merged.append("")
-                continue
-            if _BULLET_LA.match(d):
-                d = "- " + _BULLET_LA.sub("", d)
-            if (
-                merged
-                and merged[-1] != ""
-                and not _KET_CAU.search(merged[-1])
-                and not _TIEU_DE_MUC.match(d)
-                and not re.match(r"^\s*[-*•●▪+]\s+", d)
-                and not _TIEU_DE_MUC.match(merged[-1])
-            ):
-                merged[-1] = merged[-1].rstrip() + " " + d.lstrip()
-            else:
-                if _TIEU_DE_MUC.match(d) and merged and merged[-1] != "":
-                    merged.append("")
-                merged.append(d)
+    text = _chuan_hoa_chung(raw_text)
+    if duoi == ".md":
+        return _bo_dong_trong_hai_dau(text)
 
-        ket_qua = "\n".join(merged)
-        return re.sub(r"\n{3,}", "\n\n", ket_qua).strip()
-
-    # Mặc định .txt: chuẩn hóa bullet và tách thoáng trước các tiêu đề mục lớn, giữ nguyên xuống dòng có chủ đích
-    out_txt: list[str] = []
-    for raw in lines:
-        d = raw.rstrip()
-        stripped = d.strip()
-        if not stripped:
-            if out_txt and out_txt[-1] != "":
-                out_txt.append("")
+    # .txt: chuẩn hóa gạch đầu dòng, tách thoáng trước tiêu đề mục, giữ xuống dòng và thụt lề
+    out: list[str] = []
+    for raw in text.split("\n"):
+        dong = raw.strip()
+        if not dong:
+            if out and out[-1] != "":
+                out.append("")
             continue
-        if _BULLET_LA.match(stripped):
-            stripped = "- " + _BULLET_LA.sub("", stripped)
-        if _TIEU_DE_MUC.match(stripped) and out_txt and out_txt[-1] != "":
-            out_txt.append("")
-        out_txt.append(stripped)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_txt)).strip()
+        thut_le = raw[:len(raw) - len(raw.lstrip())].expandtabs(2)
+        if _BULLET_LA.match(dong):
+            dong = "- " + _BULLET_LA.sub("", dong)
+        la_tieu_de = not thut_le and _TIEU_DE_MUC.match(dong)
+        if la_tieu_de and out and out[-1] != "":
+            # "1. ..." ngay sau "1. ..." là danh sách đánh số, không tách rời
+            if not (_MUC_DANH_SO.match(dong) and _MUC_DANH_SO.match(out[-1])):
+                out.append("")
+        out.append(thut_le + dong)
+    return _bo_dong_trong_hai_dau("\n".join(out))
+
+
+# ---------- Làm sạch chữ từ PDF ----------
+
+_TRANG_CO_NHAN = re.compile(r"(?:trang|page)\s*\d{1,4}(?:\s*(?:/|trên|of)\s*\d{1,4})?", re.IGNORECASE)
+_TRANG_GIUA_GACH = re.compile(r"[-–]\s*\d{1,4}\s*[-–]")
+_TRANG_TREN_TONG = re.compile(r"(\d{1,4})\s*/\s*(\d{1,4})")
+_SO_DONG_MEP = 3   # số dòng đầu/cuối mỗi trang được xét là đầu trang/chân trang
 
 
 def _la_chu_thuong(ky_tu: str) -> bool:
@@ -367,24 +381,97 @@ def _la_viet_hoa(dong: str) -> bool:
     return len(chu) >= 4 and len(dong) <= 100 and dong == dong.upper() and len(dong.split()) >= 2
 
 
-def lam_sach_van_ban_pdf(cac_trang: list[str]) -> str:
-    """Biến chữ thô của từng trang PDF thành Markdown đọc được."""
-    trang_dong = [[d.strip() for d in (t or "").replace("\r", "").split("\n")] for t in cac_trang]
+def _la_hang_bang(dong: str) -> bool:
+    return dong.startswith("|") and dong.count("|") >= 2
 
-    # Dòng ngắn lặp lại ở >= 3 trang (và >= một nửa số trang) là đầu/chân trang
+
+def _la_so_lieu(dong: str) -> bool:
+    """Dòng kiểu "100g", "1500 kcal", "5 g muối": ô số liệu, không phải đầu/chân trang."""
+    return any(c.isdigit() for c in dong) and len(re.findall(r"[^\W\d_]+", dong)) <= 2
+
+
+def _bo_dau_chan_trang(trang_dong: list[list[str]]) -> list[list[str]]:
+    """Bỏ dòng ngắn ở mép trang, lặp lại ở >= 3 trang và >= một nửa số trang."""
+    so_trang = len(trang_dong)
+    mep: list[set[int]] = []
     dem: dict[str, int] = {}
     for dong in trang_dong:
-        for d in set(x for x in dong if x and len(x) <= 80):
+        co_chu = [i for i, d in enumerate(dong) if d]
+        vi_tri = set(co_chu[:_SO_DONG_MEP] + co_chu[-_SO_DONG_MEP:])
+        mep.append(vi_tri)
+        for d in {dong[i] for i in vi_tri if len(dong[i]) <= 80 and not _la_so_lieu(dong[i])}:
             dem[d] = dem.get(d, 0) + 1
-    so_trang = len(trang_dong)
-    lap_lai = {d for d, n in dem.items() if so_trang >= 3 and n >= max(3, so_trang // 2)}
+    lap_lai = {d for d, n in dem.items() if n >= max(3, so_trang // 2)}
+    return [
+        [d for i, d in enumerate(dong) if not (i in vi_tri and d in lap_lai)]
+        for dong, vi_tri in zip(trang_dong, mep)
+    ]
 
-    dong_sach: list[str] = []
-    for dong in trang_dong:
+
+def _bo_so_trang(trang_dong: list[list[str]]) -> list[list[str]]:
+    """Bỏ số trang nhưng giữ số liệu.
+
+    Số đứng một mình ("150") có thể là ô trong bảng, nên chỉ bỏ khi nằm ở mép trang và tăng đều
+    theo trang. "- 2 -" chỉ bỏ khi ở mép trang, cạnh nhãn "Trang x/y" hoặc sau một câu đã kết thúc.
+    """
+    so_trang = len(trang_dong)
+    ket_qua: list[list[str]] = []
+    for trang, dong in enumerate(trang_dong, start=1):
+        co_chu = [d for d in dong if d]
+        giu: list[str] = []
+        k = -1
         for d in dong:
-            if d in lap_lai or _SO_TRANG.match(d):
+            if not d:
+                giu.append(d)
                 continue
-            dong_sach.append(d)
+            k += 1
+            truoc = co_chu[k - 1] if k else ""
+            sau = co_chu[k + 1] if k + 1 < len(co_chu) else ""
+            o_mep = not truoc or not sau
+            if _TRANG_CO_NHAN.fullmatch(d):
+                continue
+            if _TRANG_GIUA_GACH.fullmatch(d) and (
+                o_mep or _KET_CAU.search(truoc)
+                or _TRANG_CO_NHAN.fullmatch(truoc) or _TRANG_CO_NHAN.fullmatch(sau)
+            ):
+                continue
+            m = _TRANG_TREN_TONG.fullmatch(d)
+            if m and o_mep and so_trang >= 2 and (int(m.group(1)), int(m.group(2))) == (trang, so_trang):
+                continue
+            giu.append(d)
+        ket_qua.append(giu)
+
+    # Số đứng một mình ở mép: độ lệch (số - thứ tự trang) phải giống nhau trên nhiều trang
+    mep_so: list[list[tuple[int, int]]] = []   # mỗi trang: (vị trí dòng, độ lệch)
+    trang_theo_lech: dict[int, set[int]] = {}
+    for trang, dong in enumerate(ket_qua, start=1):
+        co_chu_idx = [i for i, d in enumerate(dong) if d]
+        ung_vien = []
+        for i in set(co_chu_idx[:1] + co_chu_idx[-1:]):
+            if re.fullmatch(r"[0-9]{1,4}", dong[i]):
+                lech = int(dong[i]) - trang
+                ung_vien.append((i, lech))
+                trang_theo_lech.setdefault(lech, set()).add(trang)
+        mep_so.append(ung_vien)
+    lech_hop_le = {
+        lech for lech, cac_trang in trang_theo_lech.items()
+        if len(cac_trang) >= max(2 if lech == 0 else 3, so_trang // 2)
+    }
+    return [
+        [d for i, d in enumerate(dong) if (i not in {v for v, lech in ung_vien if lech in lech_hop_le})]
+        for dong, ung_vien in zip(ket_qua, mep_so)
+    ]
+
+
+def lam_sach_van_ban_pdf(cac_trang: list[str]) -> str:
+    """Biến chữ thô của từng trang PDF thành Markdown đọc được."""
+    trang_dong = [
+        [d.strip() for d in _chuan_hoa_chung(t or "").translate(_CHU_GHEP).split("\n")]
+        for t in cac_trang
+    ]
+    dong_sach: list[str] = []
+    for dong in _bo_so_trang(_bo_dau_chan_trang(trang_dong)):
+        dong_sach.extend(dong)
         dong_sach.append("")   # hết trang
 
     do_dai = [len(d) for d in dong_sach if len(d) > 20]
@@ -407,23 +494,36 @@ def lam_sach_van_ban_pdf(cac_trang: list[str]) -> str:
                 xa()
             dong_truoc = ""
             continue
-        if _la_viet_hoa(d):
+        dong_truoc_ngan = len(dong_truoc) < 0.7 * dai_tb
+        if _la_hang_bang(d):
             xa()
-            khoi.append("## " + d[0] + d[1:].lower())
-            dong_truoc = d
-            continue
-        if _DAU_DONG_DS.match(d):
+            khoi.append(d)
+        elif _la_viet_hoa(d):
+            xa()
+            khoi.append("## " + d)            # giữ chữ hoa: viết thường sẽ làm sai B12, BMI, WHO...
+        elif _DAU_DONG_DS.match(d):
             xa()
             hien_tai = "- " + _DAU_DONG_DS.sub("", d)
-            dong_truoc = d
-            continue
-        if hien_tai is None:
+        elif hien_tai is None:
+            hien_tai = d
+        elif _TIEU_DE_MUC.match(d) and (
+            _KET_CAU.search(hien_tai) or hien_tai.startswith("- ")
+            or _TIEU_DE_MUC.match(hien_tai) or dong_truoc_ngan
+        ):
+            xa()                                  # mục mới, không phải câu vắt dòng ("từ 6 đến / 12. Sau đó")
             hien_tai = d
         elif hien_tai.endswith("-") and not hien_tai.endswith(" -"):
-            hien_tai = hien_tai[:-1] + d          # từ bị gạch nối xuống dòng
+            # Từ bị gạch nối xuống dòng; "60-/80" và "Omega-/3" thì phải giữ gạch nối
+            hien_tai = (hien_tai if d[0].isdigit() else hien_tai[:-1]) + d
+        elif (
+            hien_tai == dong_truoc and _TIEU_DE_MUC.match(hien_tai) and dong_truoc_ngan
+            and not _la_chu_thuong(d[0]) and not d[0].isdigit()
+        ):
+            xa()                                  # dòng tiêu đề mục ngắn, dòng sau là nội dung
+            hien_tai = d
         elif _la_chu_thuong(d[0]) or not _KET_CAU.search(hien_tai):
             hien_tai += " " + d                   # câu bị ngắt giữa chừng
-        elif hien_tai.startswith("- ") or len(dong_truoc) < 0.7 * dai_tb:
+        elif hien_tai.startswith("- ") or dong_truoc_ngan:
             xa()                                  # dòng trước ngắn + đã hết câu → đoạn mới
             hien_tai = d
         else:
@@ -431,10 +531,15 @@ def lam_sach_van_ban_pdf(cac_trang: list[str]) -> str:
         dong_truoc = d
     xa()
 
-    out: list[str] = []
-    for k in khoi:
-        if out and k.startswith("- ") and out[-1].split("\n")[-1].startswith("- "):
-            out[-1] += "\n" + k
-        else:
-            out.append(k)
-    return normalize_extracted_text("\n\n".join(out).strip(), ext=".pdf")
+    def lien_nhau(truoc: str, sau: str) -> bool:
+        """Hàng cùng bảng, hoặc mục cùng danh sách: chỉ cách nhau một lần xuống dòng."""
+        if _la_hang_bang(truoc) and _la_hang_bang(sau):
+            return True
+        return all(k.startswith("- ") or _MUC_DANH_SO.match(k) for k in (truoc, sau))
+
+    out = ""
+    for i, k in enumerate(khoi):
+        if i:
+            out += "\n" if lien_nhau(khoi[i - 1], k) else "\n\n"
+        out += k
+    return out

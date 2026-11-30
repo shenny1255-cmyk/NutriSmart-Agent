@@ -721,6 +721,7 @@ def test_dong_bo_buoc_chan_co_replace_cho_phep_sua_xuong():
         db.close()
 
 
+@pytest.mark.skipif(not _progress_schema_up(), reason="Cần PostgreSQL đã áp dụng migration 27")
 def test_resolve_exercise_data_khong_bi_attribute_error_khi_thieu_metric():
     """Bug c: User không có metric trong body_metrics_history không bị crash AttributeError."""
     from app.models import User, UserProfile

@@ -399,7 +399,7 @@ export default function ExpertReview() {
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-paper-3 pb-3">
               <div>
                 <span className="font-bold text-ink">Nguồn: </span>
-                <span className="text-ink-2">{previewData.source_name || 'Không rõ'} ({previewData.source_url})</span>
+                <span className="text-ink-2">{previewData.source_name || 'Không rõ'}{previewData.source_url ? ` (${previewData.source_url})` : ''}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-ink">Danh mục:</span>

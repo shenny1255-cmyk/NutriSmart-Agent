@@ -2,7 +2,7 @@
 // mục lục, thân bài chữ có chân, nguồn và kiểm duyệt, bài đọc tiếp.
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { api, mediaUrl } from '../lib/api.js';
 import { Alert } from '../components/ui.jsx';
 import ArticleBody, { CategoryCover, isSystemImage, parseArticle } from '../components/ArticleBody.jsx';
@@ -175,16 +175,6 @@ export default function ArticleDetail() {
                   {source}{approved ? ` · Chuyên gia duyệt ngày ${approved}` : ''}
                   {article.image_credit ? ` · ${article.image_credit}` : ''}
                 </p>
-                {article.source_url && (
-                  <a
-                    href={article.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-9 items-center gap-1.5 font-semibold text-accent-strong hover:underline"
-                  >
-                    <ExternalLink size={14} /> Xem bài gốc
-                  </a>
-                )}
               </section>
 
               <p className="border-t border-rule-2 pt-4 font-body text-sm text-muted">

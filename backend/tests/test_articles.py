@@ -482,7 +482,8 @@ def test_chuan_hoa_md_giu_nguyen_heading_va_bang():
 
 def test_loc_rac_bai_bao_web_cu():
     """Bài báo web cũ có breadcrumb đầu bài + popup Cookie/Hotline cuối bài được lọc sạch rác."""
-    from app.routers.articles import clean_article_content, make_excerpt
+    from app.routers.articles import make_excerpt
+    from app.services.article_cleaner import clean_article_content
 
     raw_web = (
         "Trang chủ\n"
@@ -506,4 +507,4 @@ def test_loc_rac_bai_bao_web_cu():
     assert "Vinmec Đà Nẵng" not in cleaned
     assert "Bài viết được viết bởi ThS.BS Nguyễn Văn A" in cleaned
     assert "- Uống đủ nước giúp trao đổi chất tốt hơn." in cleaned
-    assert "Trang chủ" not in make_excerpt(raw_web)
+    assert "Trang chủ" not in make_excerpt(cleaned)
