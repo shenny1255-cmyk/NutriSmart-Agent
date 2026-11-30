@@ -762,6 +762,9 @@ class DocumentOut(BaseModel):
     source_name: str | None
     category_id: int | None = None
     raw_text: str | None = None
+    summary: str | None = None
+    cover_image_url: str | None = None
+    image_credit: str | None = None
     status: str
     created_at: datetime
 
@@ -994,6 +997,10 @@ class ArticleOut(BaseModel):
     display_source: str | None = None  # source_name, hoặc tên miền của source_url cho bài cũ
     category: ArticleCategoryBrief | None = None
     approved_at: datetime | None = None
+    summary: str | None = None
+    cover_image_url: str | None = None
+    image_credit: str | None = None
+    reading_minutes: int = 1
 
 
 class ArticleDetailOut(ArticleOut):
@@ -1007,6 +1014,21 @@ class DocumentCreateIn(BaseModel):
     source_name: str = Field(min_length=2, max_length=150)
     content: str = Field(min_length=100)
     category_id: int | None = None
+    summary: str | None = Field(None, max_length=300)
+    cover_image_url: str | None = None
+    image_credit: str | None = Field(None, max_length=200)
+
+
+class DocExtractOut(BaseModel):
+    """Kết quả tách file PDF/Word để Chuyên gia chỉnh tiếp trong trình soạn."""
+    title_guess: str
+    content: str
+    images: list[str]
+    word_count: int
+
+
+class ImageUploadOut(BaseModel):
+    url: str
 
 
 class ArticleListOut(BaseModel):

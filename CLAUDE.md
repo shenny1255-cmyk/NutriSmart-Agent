@@ -129,6 +129,21 @@ cd backend && PYTHONUTF8=1 ./.venv/Scripts/python.exe -m pytest tests -q
     trùng khóa chính. `15_fix_sequences.sql` kéo lại sequence, `demo/seed` cũng `setval`
     sau khi chèn `drug_categories`.
 
+- **Toàn bộ lộ trình** — `components/ProgramOverview.jsx` trong `PlanProgram.jsx`: hiện mọi ngày
+  của chương trình, mỗi Đợt 14 ngày một khung (Đợt 1 trên, Đợt 2 dưới…), bấm ngày để xem chi
+  tiết ngay dưới khung Đợt đó; ngày của Đợt khác chỉ xem, không sửa. `GET /plans/active` trả thêm
+  `program_days` (tiến độ gọn mọi Đợt, `plan_progress.program_days`) và `program_checkins`.
+- **Đăng bài PDF/Word + trang đọc kiểu báo** — chỉ nhận `.pdf`/`.docx` hoặc tự viết, không cào
+  link (endpoint crawl trả 410). `services/doc_upload.py`: Word đọc bằng `mammoth` (giữ tiêu đề
+  mục, danh sách, đậm, tách ảnh; Heading 1 duy nhất ở đầu = tiêu đề bài), PDF được làm sạch (bỏ số
+  trang/đầu-chân trang lặp, nối dòng ngắt giữa câu, dòng VIẾT HOA → `##`). API
+  `POST /expert/documents/extract` (tách file để soạn tiếp), `POST /expert/documents/images` (ảnh
+  JPG/PNG/WEBP ≤5MB), ảnh phục vụ công khai ở `GET /api/v1/media/articles/{file}` (thư mục
+  `MEDIA_DIR`). Migration 37: `documents.summary`, `cover_image_url`, `image_credit`; bài có ảnh
+  bắt buộc ghi nguồn ảnh, ảnh link ngoài bị loại. UI: `components/ArticleComposer.jsx`,
+  `components/ArticleBody.jsx` (render bài + mục lục + ảnh bìa mặc định theo danh mục),
+  `pages/ArticleDetail.jsx`. Trên Render, ổ đĩa không bền: cần gắn persistent disk cho `MEDIA_DIR`.
+
 ## Not yet built
 
 - `POST /api/v1/vision/meals/analyze` — the "Phân tích món ăn" (meal scan) page calls it,

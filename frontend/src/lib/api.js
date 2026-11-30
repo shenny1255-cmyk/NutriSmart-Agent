@@ -3,6 +3,12 @@
 const API_BASE = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/+$/, '') : '';
 const BASE = API_BASE ? `${API_BASE}/api/v1` : '/api/v1';
 
+// Ảnh bài viết lưu đường dẫn /api/v1/media/...; khi frontend gọi backend khác tên miền thì gắn thêm host
+export function mediaUrl(path) {
+  if (!path) return '';
+  return path.startsWith('/') ? `${API_BASE}${path}` : path;
+}
+
 // Lỗi API mang theo status + detail để UI hiển thị đúng nguyên nhân.
 // Lỗi mạng (backend không chạy) → status === undefined.
 export class ApiError extends Error {
@@ -192,26 +198,29 @@ export const api = {
     method: 'PATCH',
     body: { category_id: category_id ? Number(category_id) : null },
   }),
-  crawlDocs: (urls, category_id = null) => request('/expert/documents/crawl', {
-    method: 'POST',
-    body: { urls, ...(category_id ? { category_id: Number(category_id) } : {}) },
-  }),
-  crawlPresetDocs: (source = 'moh', limit = 10, category_id = null) => request('/expert/documents/crawl-preset', {
-    method: 'POST',
-    body: { source, limit, ...(category_id ? { category_id: Number(category_id) } : {}) },
-  }),
-  listCrawlSources: () => request('/expert/crawl-sources'),
-  createCrawlSource: (payload) => request('/expert/crawl-sources', { method: 'POST', body: payload }),
-  deleteCrawlSource: (id) => request(`/expert/crawl-sources/${id}`, { method: 'DELETE' }),
   resetDocs: () => request('/expert/documents/reset', { method: 'POST' }),
-  uploadDoc: ({ title, source_name, category_id, raw_text, file }) => {
+  uploadDoc: ({ title, source_name, category_id, raw_text, file, summary, cover_image_url, image_credit }) => {
     const fd = new FormData();
     fd.append('title', title);
     fd.append('source_name', source_name);
     if (category_id) fd.append('category_id', category_id);
     if (raw_text) fd.append('raw_text', raw_text);
     if (file) fd.append('file', file);
+    if (summary) fd.append('summary', summary);
+    if (cover_image_url) fd.append('cover_image_url', cover_image_url);
+    if (image_credit) fd.append('image_credit', image_credit);
     return request('/expert/documents/upload', { method: 'POST', body: fd, isForm: true });
+  },
+  // Tách chữ, tiêu đề mục, ảnh từ file PDF/Word để soạn tiếp trước khi gửi duyệt
+  extractDoc: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('/expert/documents/extract', { method: 'POST', body: fd, isForm: true });
+  },
+  uploadArticleImage: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('/expert/documents/images', { method: 'POST', body: fd, isForm: true });
   },
   // Kho bài viết
   articles: (params = {}) => {

@@ -20,8 +20,9 @@ def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
     """Tạo đoạn giới thiệu ngắn từ raw_text."""
     if not raw_text:
         return ""
-    # Bỏ ký hiệu markdown (tài liệu .md upload) để đoạn giới thiệu đọc như văn bản thường
-    text = re.sub(r"(?m)^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)", "", raw_text)
+    # Bỏ ảnh và ký hiệu markdown để đoạn giới thiệu đọc như văn bản thường
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
+    text = re.sub(r"(?m)^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)", "", text)
     text = re.sub(r"(\*\*|__|`)", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) <= max_len:
@@ -32,6 +33,24 @@ def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
     if last_space > 0:
         truncated = truncated[:last_space]
     return truncated + "…"
+
+
+def reading_minutes(raw_text: str | None) -> int:
+    """Số phút đọc ước tính, khoảng 200 chữ mỗi phút."""
+    so_chu = len(re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text or "").split())
+    return max(1, round(so_chu / 200))
+
+
+def media_fields(doc: Document) -> dict:
+    """Tóm tắt, ảnh bìa, nguồn ảnh, phút đọc; đoạn giới thiệu ưu tiên tóm tắt chuyên gia viết."""
+    summary = (doc.summary or "").strip() or None
+    return {
+        "excerpt": summary or make_excerpt(doc.raw_text),
+        "summary": summary,
+        "cover_image_url": doc.cover_image_url,
+        "image_credit": doc.image_credit,
+        "reading_minutes": reading_minutes(doc.raw_text),
+    }
 
 
 def display_source(source_name: str | None, source_url: str | None) -> str | None:
@@ -98,7 +117,7 @@ def list_articles(
         ArticleOut(
             id=d.id,
             title=d.title,
-            excerpt=make_excerpt(d.raw_text),
+            **media_fields(d),
             source_name=d.source_name,
             source_url=d.source_url,
             display_source=display_source(d.source_name, d.source_url),
@@ -165,7 +184,7 @@ def get_article_detail(
     return ArticleDetailOut(
         id=doc.id,  # type: ignore
         title=doc.title,  # type: ignore
-        excerpt=make_excerpt(doc.raw_text),  # type: ignore
+        **media_fields(doc),
         content=doc.raw_text or "",  # type: ignore
         source_name=doc.source_name,  # type: ignore
         source_url=doc.source_url,  # type: ignore

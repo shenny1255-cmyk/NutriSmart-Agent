@@ -346,6 +346,9 @@ class Document(Base):
     language: str    = Column(String(10), default="vi")  # type: ignore
     file_path: str | None   = Column(Text)  # type: ignore
     raw_text: str | None    = Column(Text)  # type: ignore
+    summary: str | None     = Column(Text)  # type: ignore
+    cover_image_url: str | None = Column(Text)  # type: ignore
+    image_credit: str | None = Column(String(200))  # type: ignore
     status: str      = Column(doc_status, nullable=False, default="PENDING")  # type: ignore
     uploaded_by: uuid.UUID | None = Column(UUID(as_uuid=True), ForeignKey("users.id"))  # type: ignore
     approved_by: uuid.UUID | None = Column(UUID(as_uuid=True), ForeignKey("users.id"))  # type: ignore

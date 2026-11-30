@@ -19,3 +19,6 @@ dist/
 .vscode/
 pyrightconfig.json
 pyrefly.toml
+
+# Ảnh bài viết do Chuyên gia tải lên (MEDIA_DIR)
+backend/media/

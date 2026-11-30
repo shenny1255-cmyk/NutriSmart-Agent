@@ -39,12 +39,11 @@ def test_slug_rong_thi_tra_ve_chuoi_thay_the():
 
 # ---------- Logic thuần: bóc text từ file upload ----------
 
-def test_doc_file_txt():
-    assert "xin chào" in doc_text_tu_file("ghi-chu.txt", "xin chào".encode("utf-8")).lower()
-
-
-def test_doc_file_markdown():
-    assert "tiêu đề" in doc_text_tu_file("bai.md", "# Tiêu đề\nnội dung".encode("utf-8")).lower()
+def test_khong_con_nhan_file_txt_md_chi_nhan_pdf_word():
+    # Đăng bài chỉ nhận PDF/Word; bài ngắn thì dùng Tự viết bài
+    for ten in ("ghi-chu.txt", "bai.md"):
+        with pytest.raises(LoaiFileKhongHoTro):
+            doc_text_tu_file(ten, "xin chào".encode("utf-8"))
 
 
 def test_tu_choi_dinh_dang_khong_ho_tro():

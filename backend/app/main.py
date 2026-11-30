@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from app.config import settings
-from app.routers import auth, catalog, tracking, plans, chat, demo, admin, expert, vision, notifications, articles
+from app.routers import auth, catalog, tracking, plans, chat, demo, admin, expert, vision, notifications, articles, media
 from app.services import plan_checkin
 from app.services import llm
 
@@ -21,6 +21,10 @@ def _ensure_auth_schema() -> None:
     statements = (
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
+        # Migration 37: tóm tắt, ảnh bìa, nguồn ảnh của bài viết
+        "ALTER TABLE documents ADD COLUMN IF NOT EXISTS summary TEXT",
+        "ALTER TABLE documents ADD COLUMN IF NOT EXISTS cover_image_url TEXT",
+        "ALTER TABLE documents ADD COLUMN IF NOT EXISTS image_credit VARCHAR(200)",
         """
         CREATE TABLE IF NOT EXISTS email_pins (
             email       VARCHAR(255) PRIMARY KEY,
@@ -127,6 +131,7 @@ app.include_router(expert.router,   prefix=API)
 app.include_router(vision.router,   prefix=API)
 app.include_router(notifications.router, prefix=API)
 app.include_router(articles.router, prefix=API)
+app.include_router(media.router,   prefix=API)
 
 
 @app.get("/", include_in_schema=False)
