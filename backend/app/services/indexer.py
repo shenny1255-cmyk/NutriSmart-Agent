@@ -9,6 +9,7 @@ import threading
 
 from app.database import SessionLocal
 from app.models import Document, DocChunk
+from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.ollama_client import get_embedding, OllamaError
 
 logger = logging.getLogger(__name__)
@@ -124,7 +125,9 @@ def _index_mot_tai_lieu(doc_id: str):
         db.query(DocChunk).filter(DocChunk.document_id == doc.id).delete()  # type: ignore
         db.flush()
 
-        text_chunks = split_text(doc.raw_text, title=doc.title, source_name=doc.source_name)
+        # Index đúng nội dung người dùng đọc được, không đưa menu/cookie của bài web cũ vào RAG
+        noi_dung = noi_dung_hien_thi(doc.raw_text, doc.source_url)
+        text_chunks = split_text(noi_dung, title=doc.title, source_name=doc.source_name)
         logger.info(f"[RAG Indexer] Đã cắt tài liệu {doc_id} thành {len(text_chunks)} semantic chunks.")
 
         chunks_to_insert = []

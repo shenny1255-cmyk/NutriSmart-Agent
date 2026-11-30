@@ -211,7 +211,7 @@ export const api = {
     if (image_credit) fd.append('image_credit', image_credit);
     return request('/expert/documents/upload', { method: 'POST', body: fd, isForm: true });
   },
-  // Tách chữ, tiêu đề mục, ảnh từ file PDF/Word để soạn tiếp trước khi gửi duyệt
+  // Tách chữ, tiêu đề mục, ảnh từ file PDF/Word/TXT/Markdown để soạn tiếp trước khi gửi duyệt
   extractDoc: (file) => {
     const fd = new FormData();
     fd.append('file', file);

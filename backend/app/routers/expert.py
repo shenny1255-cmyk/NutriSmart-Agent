@@ -12,10 +12,12 @@ from app.schemas import (
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
 )
 from app.services import few_shot
+from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
 from app.services.doc_upload import (
     AnhKhongHopLe, LoaiFileKhongHoTro, KICH_THUOC_TOI_DA,
     anh_trong_bai, doc_file_bai_viet, la_anh_he_thong, loc_anh_ngoai, luu_anh_bai_viet,
+    normalize_extracted_text,
 )
 from app.services.indexer import run_indexing_pipeline, split_text
 
@@ -108,7 +110,8 @@ def preview_document(
     if not doc:
         raise HTTPException(404, "Không tìm thấy tài liệu")
 
-    chunks = split_text(doc.raw_text or "", title=doc.title, source_name=doc.source_name)
+    noi_dung = noi_dung_hien_thi(doc.raw_text, doc.source_url)  # cùng nội dung sẽ được index
+    chunks = split_text(noi_dung, title=doc.title, source_name=doc.source_name)
     estimated_chunks = [
         {"chunk_index": i, "content": c, "token_count": len(c.split())}
         for i, c in enumerate(chunks)
@@ -243,8 +246,8 @@ def luu_tai_lieu_upload(
         raise HTTPException(400, "Vui lòng nhập tên nguồn phát hành (vd: Viện Dinh Dưỡng Quốc Gia, Bộ Y Tế).")
 
     # Chỉ giữ ảnh do hệ thống lưu; ảnh trỏ link ngoài bị bỏ (không lấy nội dung từ trang khác)
-    noi_dung = loc_anh_ngoai(raw_text or "")
-    if len(noi_dung) < DO_DAI_NOI_DUNG_TOI_THIEU:
+    noi_dung = normalize_extracted_text(loc_anh_ngoai(raw_text or ""), ext=".md")
+    if len(noi_dung.strip()) < DO_DAI_NOI_DUNG_TOI_THIEU:
         raise HTTPException(
             400,
             f"Nội dung quá ngắn ({len(noi_dung)} ký tự). Tài liệu cần ít nhất "
@@ -316,7 +319,7 @@ async def extract_document(
     file: UploadFile = File(...),
     _: User = expert_or_admin,
 ):
-    """Tách chữ, tiêu đề mục và ảnh từ file PDF/Word để Chuyên gia chỉnh trong trình soạn trước khi gửi."""
+    """Tách chữ, tiêu đề mục và ảnh từ file PDF/Word/TXT/Markdown để Chuyên gia chỉnh trong trình soạn trước khi gửi."""
     ket_qua = await _doc_file_upload(file)
     tieu_de = ket_qua.title or next(
         (dong[3:].strip() for dong in ket_qua.text.split("\n") if dong.startswith("## ")),
@@ -355,8 +358,8 @@ async def upload_document(
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Đăng bài: tải file PDF/Word hoặc tự viết nội dung; bắt buộc có tác giả/nguồn."""
-    noi_dung = (raw_text or "").strip()
+    """Đăng bài: tải file PDF/Word/TXT/Markdown hoặc tự viết nội dung; bắt buộc có tác giả/nguồn."""
+    noi_dung = raw_text or ""
     if file and file.filename:
         noi_dung = (await _doc_file_upload(file)).text
 

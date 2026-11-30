@@ -409,3 +409,102 @@ def test_bai_cu_chi_co_source_url_doc_duoc_va_co_nguon_hien_thi(db, admin_tok):
     finally:
         db.execute(text("DELETE FROM documents WHERE id = :i"), {"i": str(doc.id)})
         db.commit()
+
+
+def test_chuan_hoa_pdf_ngat_dong_so_trang_va_bullet():
+    """File .pdf bị ngắt dòng cứng, dính số trang và bullet • được nối đoạn và định dạng sạch."""
+    from app.services.doc_upload import normalize_extracted_text
+
+    raw_pdf = (
+        "\ufeffDinh dưỡng cho người cao tuổi giúp tăng\n"
+        "cường sức đề kháng tự nhiên.\n"
+        "Trang 2/10\n"
+        "- 3 -\n"
+        "1. Nguyên tắc cơ bản\n"
+        "• Ăn đa dạng thực phẩm mỗi ngày\n"
+        "• Uống đủ nước sạch\n"
+        "▪ Hạn chế muối dưới 5g mỗi ngày\x00\ufffd"
+    )
+    cleaned = normalize_extracted_text(raw_pdf, ext=".pdf")
+    assert "\ufeff" not in cleaned
+    assert "\x00" not in cleaned
+    assert "Trang 2/10" not in cleaned
+    assert "- 3 -" not in cleaned
+    assert "Dinh dưỡng cho người cao tuổi giúp tăng cường sức đề kháng tự nhiên." in cleaned
+    assert "\n\n1. Nguyên tắc cơ bản\n" in cleaned
+    assert "- Ăn đa dạng thực phẩm mỗi ngày" in cleaned
+    assert "- Uống đủ nước sạch" in cleaned
+    assert "- Hạn chế muối dưới 5g mỗi ngày" in cleaned
+
+
+def test_chuan_hoa_txt_bom_bullet_va_tieu_de():
+    """File .txt có UTF-8 BOM, bullet • và tiêu đề 1. ... được chuẩn hóa sạch, giữ nguyên dấu tiếng Việt."""
+    from app.services.doc_upload import normalize_extracted_text
+
+    raw_txt = (
+        "\ufeffHướng dẫn ăn uống lành mạnh\r\n"
+        "Dòng mô tả ngắn có chủ đích\r\n"
+        "1. Khẩu phần hằng ngày\r\n"
+        "• Rau xanh và trái cây tươi\r\n"
+        "● Đạm nạc từ cá và đậu\r\n"
+        "\r\n\r\n\r\n"
+        "2. Lưu ý uống nước"
+    )
+    cleaned = normalize_extracted_text(raw_txt, ext=".txt")
+    assert not cleaned.startswith("\ufeff")
+    assert "\r" not in cleaned
+    assert "\n\n\n" not in cleaned
+    assert "Hướng dẫn ăn uống lành mạnh\nDòng mô tả ngắn có chủ đích" in cleaned
+    assert "\n\n1. Khẩu phần hằng ngày\n" in cleaned
+    assert "- Rau xanh và trái cây tươi" in cleaned
+    assert "- Đạm nạc từ cá và đậu" in cleaned
+    assert "\n\n2. Lưu ý uống nước" in cleaned
+
+
+def test_chuan_hoa_md_giu_nguyen_heading_va_bang():
+    """File .md có sẵn heading ## và bảng Markdown được giữ nguyên vẹn cấu trúc."""
+    from app.services.doc_upload import normalize_extracted_text
+
+    raw_md = (
+        "\ufeff## Bảng nhu cầu năng lượng\n\n"
+        "| Cột 1 | Cột 2 |\n"
+        "| --- | --- |\n"
+        "| Nam | 2500 kcal |\n"
+        "| Nữ | 2000 kcal |\n\n"
+        "- Mục một\n"
+        "- Mục hai"
+    )
+    cleaned = normalize_extracted_text(raw_md, ext=".md")
+    assert not cleaned.startswith("\ufeff")
+    assert "## Bảng nhu cầu năng lượng\n\n| Cột 1 | Cột 2 |\n| --- | --- |\n| Nam | 2500 kcal |\n| Nữ | 2000 kcal |" in cleaned
+    assert "- Mục một\n- Mục hai" in cleaned
+
+
+def test_loc_rac_bai_bao_web_cu():
+    """Bài báo web cũ có breadcrumb đầu bài + popup Cookie/Hotline cuối bài được lọc sạch rác."""
+    from app.routers.articles import make_excerpt
+    from app.services.article_cleaner import clean_article_content
+
+    raw_web = (
+        "Trang chủ\n"
+        "Chuyên trang sức khoẻ\n"
+        "≡\n"
+        "Mục lục\n"
+        "Bài viết được viết bởi ThS.BS Nguyễn Văn A\n"
+        "• Uống đủ nước giúp trao đổi chất tốt hơn.\n\n"
+        "Đặt lịch qua App - MyVinmec\n"
+        "Cổng dịch vụ CSKH 24/7\n"
+        "Vinmec Đà Nẵng - 0236 3711 111\n"
+        "Tùy chỉnh cookie\n"
+        "Chấp nhận tất cả"
+    )
+    cleaned = clean_article_content(raw_web)
+    assert "Trang chủ" not in cleaned
+    assert "Chuyên trang sức khoẻ" not in cleaned
+    assert "Mục lục" not in cleaned
+    assert "Đặt lịch qua App" not in cleaned
+    assert "Tùy chỉnh cookie" not in cleaned
+    assert "Vinmec Đà Nẵng" not in cleaned
+    assert "Bài viết được viết bởi ThS.BS Nguyễn Văn A" in cleaned
+    assert "- Uống đủ nước giúp trao đổi chất tốt hơn." in cleaned
+    assert "Trang chủ" not in make_excerpt(cleaned)

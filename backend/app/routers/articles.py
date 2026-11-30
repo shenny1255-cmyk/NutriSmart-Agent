@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user
 from app.models import User, Document, DocCategory
+from app.services.article_cleaner import noi_dung_hien_thi
 from app.schemas import ArticleOut, ArticleDetailOut, ArticleCategoryOut, ArticleListOut
 
 router = APIRouter(prefix="/articles", tags=["articles"])
@@ -20,8 +21,18 @@ def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
     """Tạo đoạn giới thiệu ngắn từ raw_text."""
     if not raw_text:
         return ""
+    # Bảng: bỏ dòng kẻ | --- | và dấu | giữa các ô
+    dong_chu = []
+    for dong in raw_text.split("\n"):
+        gon = dong.strip()
+        if gon.startswith("|"):
+            if set(gon) <= set("|-: "):
+                continue
+            dong = gon.replace("|", " ")
+        dong_chu.append(dong)
+    text = "\n".join(dong_chu)
     # Bỏ ảnh và ký hiệu markdown để đoạn giới thiệu đọc như văn bản thường
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
     text = re.sub(r"(?m)^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)", "", text)
     text = re.sub(r"(\*\*|__|`)", "", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -44,12 +55,13 @@ def reading_minutes(raw_text: str | None) -> int:
 def media_fields(doc: Document) -> dict:
     """Tóm tắt, ảnh bìa, nguồn ảnh, phút đọc; đoạn giới thiệu ưu tiên tóm tắt chuyên gia viết."""
     summary = (doc.summary or "").strip() or None
+    noi_dung = noi_dung_hien_thi(doc.raw_text, doc.source_url)
     return {
-        "excerpt": summary or make_excerpt(doc.raw_text),
+        "excerpt": summary or make_excerpt(noi_dung),
         "summary": summary,
         "cover_image_url": doc.cover_image_url,
         "image_credit": doc.image_credit,
-        "reading_minutes": reading_minutes(doc.raw_text),
+        "reading_minutes": reading_minutes(noi_dung),
     }
 
 
@@ -185,7 +197,7 @@ def get_article_detail(
         id=doc.id,  # type: ignore
         title=doc.title,  # type: ignore
         **media_fields(doc),
-        content=doc.raw_text or "",  # type: ignore
+        content=noi_dung_hien_thi(doc.raw_text, doc.source_url),  # type: ignore
         source_name=doc.source_name,  # type: ignore
         source_url=doc.source_url,  # type: ignore
         display_source=display_source(doc.source_name, doc.source_url),  # type: ignore

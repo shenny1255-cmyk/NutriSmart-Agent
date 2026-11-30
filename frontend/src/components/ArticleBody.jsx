@@ -1,4 +1,4 @@
-// Thân bài viết kiểu báo: ## tiêu đề mục, ### tiêu đề phụ, đoạn văn, danh sách, > trích dẫn,
+// Thân bài viết kiểu báo: ## tiêu đề mục, ### tiêu đề phụ, đoạn văn, danh sách, bảng, > trích dẫn,
 // ![chú thích](ảnh). Dựng phần tử React trực tiếp, không dùng dangerouslySetInnerHTML.
 // Các dòng liền nhau trong một đoạn được nối bằng dấu cách, nên chữ từ PDF cũ (xuống dòng
 // giữa câu) vẫn đọc liền mạch. Chỉ hiện ảnh do hệ thống lưu, không tải ảnh từ link ngoài.
@@ -10,6 +10,25 @@ const INLINE = /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+`|\*[^*\s\n][^*\n]*?\*)/g
 const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
 const BULLET = /^(\s*)[-*+•]\s+(.*)$/;
 const NUMBER = /^(\s*)(\d+)[.)]\s+(.*)$/;
+
+// "| a | b |" → ['a', 'b']; \| là dấu | nằm trong ô
+function tableCells(line) {
+  const cells = line.replace(/\\\|/g, '\uE000').split('|').map((c) => c.replace(/\uE000/g, '|').trim());
+  if (line.startsWith('|')) cells.shift();
+  if (/[^\\]\|$/.test(line)) cells.pop();
+  return cells;
+}
+
+// Dòng kẻ dưới hàng tiêu đề: | --- | :---: | → căn lề từng cột, không phải dòng kẻ thì trả null
+function tableAligns(line) {
+  if (!line || !line.includes('|')) return null;
+  const cells = tableCells(line);
+  if (!cells.length || !cells.every((c) => /^:?-+:?$/.test(c))) return null;
+  return cells.map((c) => {
+    if (c.endsWith(':')) return c.startsWith(':') ? 'text-center' : 'text-right';
+    return 'text-left';
+  });
+}
 
 export function isSystemImage(src) {
   return typeof src === 'string' && src.startsWith(MEDIA_PREFIX);
@@ -44,10 +63,30 @@ export function parseArticle(text = '') {
     list = null;
   };
 
-  for (const raw of String(text).replace(/\r/g, '').split('\n')) {
+  const lines = String(text ?? '').replace(/\r/g, '').split('\n');
+  for (let n = 0; n < lines.length; n += 1) {
+    const raw = lines[n];
     const line = raw.trim();
     let m;
     if (!line) { flush(); continue; }
+    const aligns = line.includes('|') ? tableAligns(lines[n + 1]?.trim()) : null;
+    const head = aligns && tableCells(line);
+    if (head && head.length === aligns.length) {
+      flush();
+      const rows = [];
+      n += 2;
+      while (n < lines.length && lines[n].trim().includes('|')) {
+        const cells = tableCells(lines[n].trim());
+        // Hàng thiếu ô thì thêm ô trống; hàng thừa ô thì dồn vào ô cuối để không mất số liệu
+        rows.push(head.map((_, c) => (
+          c === head.length - 1 ? cells.slice(c).join(' | ') : cells[c] ?? ''
+        )));
+        n += 1;
+      }
+      n -= 1;
+      blocks.push({ type: 'table', head, aligns, rows });
+      continue;
+    }
     if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
       flush();
       const level = m[1].length <= 2 ? 2 : 3;
@@ -75,7 +114,7 @@ export function parseArticle(text = '') {
       if (para) { blocks.push({ type: 'p', text: para.join(' ') }); para = null; }
       if (!list || list.ordered !== ordered) {
         if (list) blocks.push(list);
-        list = { type: 'list', ordered, items: [] };
+        list = { type: 'list', ordered, start: ordered ? Number(m[2]) : undefined, items: [] };
       }
       list.items.push({ text: ordered ? m[3] : m[2], indent: m[1].length >= 2 });
       continue;
@@ -140,10 +179,34 @@ export default function ArticleBody({ text, blocks: given, credit, coverSrc }) {
             </figure>
           );
         }
+        if (b.type === 'table') {
+          return (
+            <div key={i} role="region" aria-label="Bảng số liệu, cuộn ngang để xem hết" tabIndex={0} className="my-2 max-w-full overflow-x-auto rounded-md shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
+              <table className="w-full border-collapse font-body text-sm leading-snug">
+                <thead className="bg-paper-3 text-ink">
+                  <tr>
+                    {b.head.map((cell, c) => (
+                      <th key={c} scope="col" className={`min-w-24 px-3 py-2.5 font-bold ${b.aligns[c]}`}>{inline(cell, `t${i}-h${c}`)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.rows.map((row, r) => (
+                    <tr key={r} className="border-t border-rule-2">
+                      {row.map((cell, c) => (
+                        <td key={c} className={`min-w-24 px-3 py-2.5 align-top ${b.aligns[c]}`}>{inline(cell, `t${i}-${r}-${c}`)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
         if (b.type === 'list') {
           const Tag = b.ordered ? 'ol' : 'ul';
           return (
-            <Tag key={i} className={`space-y-1.5 pl-6 ${b.ordered ? 'list-decimal' : 'list-disc'} marker:text-accent-strong`}>
+            <Tag key={i} start={b.ordered ? b.start : undefined} className={`space-y-1.5 pl-6 ${b.ordered ? 'list-decimal' : 'list-disc'} marker:text-accent-strong`}>
               {b.items.map((it, j) => (
                 <li key={j} className={it.indent ? 'ml-5' : ''}>{inline(it.text, `l${i}-${j}`)}</li>
               ))}

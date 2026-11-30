@@ -133,10 +133,13 @@ cd backend && PYTHONUTF8=1 ./.venv/Scripts/python.exe -m pytest tests -q
   của chương trình, mỗi Đợt 14 ngày một khung (Đợt 1 trên, Đợt 2 dưới…), bấm ngày để xem chi
   tiết ngay dưới khung Đợt đó; ngày của Đợt khác chỉ xem, không sửa. `GET /plans/active` trả thêm
   `program_days` (tiến độ gọn mọi Đợt, `plan_progress.program_days`) và `program_checkins`.
-- **Đăng bài PDF/Word + trang đọc kiểu báo** — chỉ nhận `.pdf`/`.docx` hoặc tự viết, không cào
-  link (endpoint crawl trả 410). `services/doc_upload.py`: Word đọc bằng `mammoth` (giữ tiêu đề
+- **Đăng bài PDF/Word/TXT/MD + trang đọc kiểu báo** — nhận `.pdf`/`.docx`/`.txt`/`.md` (TXT/MD phải
+  là UTF-8 hoặc UTF-16 có BOM) hoặc tự viết, không cào link (endpoint crawl trả 410). Chuẩn hóa chữ
+  bằng **NFC, không dùng NFKC** (NFKC đổi `10⁵` thành `105`). Bài web cũ (có `source_url`) được lọc
+  menu/cookie/footer khi đọc và khi index RAG bằng `services/article_cleaner.py`, không sửa DB; bài
+  chuyên gia đăng không qua bộ lọc. `services/doc_upload.py`: Word đọc bằng `mammoth` (giữ tiêu đề
   mục, danh sách, đậm, tách ảnh; Heading 1 duy nhất ở đầu = tiêu đề bài), PDF được làm sạch (bỏ số
-  trang/đầu-chân trang lặp, nối dòng ngắt giữa câu, dòng VIẾT HOA → `##`). API
+  trang/đầu-chân trang lặp, nối dòng ngắt giữa câu, dòng VIẾT HOA → `##`, giữ nguyên chữ hoa). API
   `POST /expert/documents/extract` (tách file để soạn tiếp), `POST /expert/documents/images` (ảnh
   JPG/PNG/WEBP ≤5MB), ảnh phục vụ công khai ở `GET /api/v1/media/articles/{file}` (thư mục
   `MEDIA_DIR`). Migration 37: `documents.summary`, `cover_image_url`, `image_credit`; bài có ảnh

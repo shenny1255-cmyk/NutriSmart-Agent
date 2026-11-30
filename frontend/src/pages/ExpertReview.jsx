@@ -151,7 +151,7 @@ export default function ExpertReview() {
         <div>
           <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Duyệt & Biên tập tài liệu dinh dưỡng</h1>
           <p className="mt-1 text-base text-ink-2">
-            Đăng bài từ file PDF/Word hoặc tự viết bài, xem trước như người đọc, rồi duyệt vào Kho bài viết & RAG.
+            Đăng bài từ file PDF, Word, TXT, Markdown hoặc tự viết bài, xem trước như người đọc, rồi duyệt vào Kho bài viết & RAG.
           </p>
         </div>
         {isAdmin && (
@@ -188,7 +188,7 @@ export default function ExpertReview() {
             }`}
           >
             <Upload size={15} />
-            Tải file PDF / Word
+            Tải file PDF / Word / TXT / MD
           </button>
         </div>
 
@@ -255,7 +255,7 @@ export default function ExpertReview() {
 
       {docs.length === 0 && (
         <Card className="p-10 text-center text-base text-muted">
-          Không có tài liệu nào đang chờ duyệt. Hãy tải file PDF/Word hoặc tự viết bài ở trên để thêm bài viết mới.
+          Không có tài liệu nào đang chờ duyệt. Hãy tải file PDF, Word, TXT, Markdown hoặc tự viết bài ở trên để thêm bài viết mới.
         </Card>
       )}
 
@@ -399,7 +399,7 @@ export default function ExpertReview() {
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-paper-3 pb-3">
               <div>
                 <span className="font-bold text-ink">Nguồn: </span>
-                <span className="text-ink-2">{previewData.source_name || 'Không rõ'} ({previewData.source_url})</span>
+                <span className="text-ink-2">{previewData.source_name || 'Không rõ'}{previewData.source_url ? ` (${previewData.source_url})` : ''}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-ink">Danh mục:</span>
@@ -421,7 +421,7 @@ export default function ExpertReview() {
 
             <div>
               <h4 className="mb-2 font-bold text-ink">Văn bản bóc tách thô (Raw Text):</h4>
-              <div className="max-h-48 overflow-y-auto rounded bg-paper-2 p-4 font-mono text-sm text-ink-2 shadow-inner">
+              <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded bg-paper-2 p-4 font-mono text-sm leading-relaxed text-ink-2 shadow-inner">
                 {previewData.raw_text}
               </div>
             </div>

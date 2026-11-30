@@ -1,4 +1,4 @@
-"""Đăng bài: chỉ nhận PDF/Word hoặc bài tự viết; tách chữ + ảnh từ Word, làm sạch chữ PDF,
+"""Đăng bài: nhận PDF/Word/TXT/Markdown hoặc bài tự viết; tách chữ + ảnh từ Word, làm sạch chữ PDF,
 ảnh bìa / tóm tắt / nguồn ảnh đi kèm bài và hiện ra ở trang đọc."""
 import io
 import uuid
@@ -134,8 +134,8 @@ def test_heading_1_dau_file_la_tieu_de_bai_khong_lap_trong_noi_dung(media_dir):
     assert kq.text.startswith("Mở đầu.") and "## Muối ẩn ở đâu" in kq.text
 
 
-def test_chi_nhan_pdf_va_word(media_dir):
-    for ten in ("ghi-chu.txt", "bai.md", "anh.png", "bai.doc"):
+def test_tu_choi_dinh_dang_ngoai_pdf_word_txt_md(media_dir):
+    for ten in ("anh.png", "bai.doc", "bang.csv", "khong-duoi", ""):
         with pytest.raises(LoaiFileKhongHoTro):
             doc_file_bai_viet(ten, b"abc")
 
@@ -148,7 +148,7 @@ def test_lam_sach_chu_pdf_noi_dong_bo_so_trang_va_header_lap():
     ]
     out = lam_sach_van_ban_pdf(trang)
     assert "Bản tin dinh dưỡng" not in out          # header lặp mọi trang
-    assert "## Giảm muối trong bữa ăn" in out        # dòng VIẾT HOA thành tiêu đề mục
+    assert "## GIẢM MUỐI TRONG BỮA ĂN" in out        # dòng VIẾT HOA thành tiêu đề mục
     assert "Phần lớn lượng muối chúng ta ăn không đến từ lọ muối mà từ nước mắm." in out
     assert "- Nước chấm" in out and "- Dưa cà muối, giò chả và mì gói" in out
     for so_trang in ("\n1\n", "\n2\n", "Trang 3"):
@@ -220,9 +220,70 @@ def test_api_tach_file_word_de_soan_tiep(media_dir, expert):
 
 
 @pytestmark_db
-def test_api_tu_choi_file_txt(media_dir, expert):
-    res = _client().post("/api/v1/expert/documents/extract", files={"file": ("a.txt", b"abc", "text/plain")})
-    assert res.status_code == 400
+def test_api_tach_file_txt_va_md(media_dir, expert):
+    c = _client()
+    res = c.post("/api/v1/expert/documents/extract",
+                 files={"file": ("giam-muoi.txt", "\ufeffĂn nhạt\r\n• Giảm muối".encode("utf-8"), "text/plain")})
+    assert res.status_code == 200, res.text
+    assert res.json()["content"] == "Ăn nhạt\n- Giảm muối"
+    assert res.json()["title_guess"] == "giam muoi"
+
+    md = "# Năng lượng\n\n## Bảng\n\n| Nhóm | kcal |\n| --- | --- |\n| Nam | 2500 |"
+    res = c.post("/api/v1/expert/documents/extract", files={"file": ("a.md", md.encode("utf-8"), "text/markdown")})
+    assert res.status_code == 200, res.text
+    assert res.json()["content"] == md and res.json()["title_guess"] == "Năng lượng"
+
+
+@pytestmark_db
+def test_api_tu_choi_file_sai_bang_ma_va_sai_dinh_dang(media_dir, expert):
+    c = _client()
+    for ten, du_lieu in (("a.txt", b"\xe1\xba"), ("a.csv", b"abc")):
+        res = c.post("/api/v1/expert/documents/extract", files={"file": (ten, du_lieu, "text/plain")})
+        assert res.status_code == 400
+
+
+@pytestmark_db
+def test_dang_file_md_roi_doc_lai_giu_nguyen_bang_va_so_lieu(media_dir, expert, monkeypatch):
+    """Tải .md → duyệt → đọc: bảng, số mũ, đoạn nhắc Vinmec đều còn nguyên."""
+    from app.routers import expert as expert_router
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: None)
+    md = (
+        "Vinmec Đà Nẵng phối hợp tổ chức hội thảo dinh dưỡng cho người cao tuổi tại địa phương.\n\n"
+        "| Nhóm | Mật độ |\n| --- | --- |\n| Sữa chua | 10⁵ CFU/g |\n\nBMI chuẩn 22 kg/m², dùng 1½ thìa dầu."
+    )
+    c = _client()
+    res = c.post("/api/v1/expert/documents/upload",
+                 data={"title": "Bài markdown", "source_name": "Chuyên gia"},
+                 files={"file": ("a.md", md.encode("utf-8"), "text/markdown")})
+    assert res.status_code == 201, res.text
+    doc_id = res.json()["id"]
+    assert c.patch(f"/api/v1/expert/documents/{doc_id}/review", json={"status": "APPROVED"}).status_code == 200
+    assert c.get(f"/api/v1/articles/{doc_id}").json()["content"] == md
+
+
+@pytestmark_db
+def test_bai_web_cu_xem_truoc_va_index_rag_dung_noi_dung_da_loc(expert, monkeypatch):
+    from app.models import DocChunk, Document
+    from app.services import indexer
+    monkeypatch.setattr(indexer, "get_embedding", lambda *a, **k: None)
+    db, user = expert
+    doc = Document(
+        title="Bài web cũ", source_name="Vinmec", source_url=f"https://vinmec.com/{uuid.uuid4().hex}",
+        raw_text="Trang chủ\n≡ Mục lục\nGiảm muối mỗi ngày.\nĐặt lịch qua App - MyVinmec\nTùy chỉnh cookie",
+        status="PENDING", uploaded_by=user.id,
+    )
+    db.add(doc)
+    db.commit()
+    xem = _client().get(f"/api/v1/expert/documents/{doc.id}/preview").json()
+    assert "cookie" in xem["raw_text"]          # bản gốc trong DB không đổi
+    assert "Giảm muối" in xem["estimated_chunks"][0]["content"]
+    assert "cookie" not in xem["estimated_chunks"][0]["content"]
+
+    indexer.run_indexing_pipeline(str(doc.id))
+    db.expire_all()
+    chunks = db.query(DocChunk).filter(DocChunk.document_id == doc.id).all()
+    assert len(chunks) == 1
+    assert "Giảm muối" in chunks[0].content and "cookie" not in chunks[0].content
 
 
 @pytestmark_db
