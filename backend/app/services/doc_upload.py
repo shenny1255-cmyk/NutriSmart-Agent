@@ -10,6 +10,7 @@ import io
 import logging
 import re
 import statistics
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -269,16 +270,92 @@ def html_sang_markdown(html: str) -> str:
             out.append(khoi)
     return "\n\n".join(out).strip()
 
-
 def _la_muc_ds(khoi: str) -> bool:
     return bool(re.match(r"^\s*(-|\d+\.)\s", khoi.split("\n")[-1]))
 
 
 # ---------- Làm sạch chữ từ PDF ----------
 
-_SO_TRANG = re.compile(r"^(trang|page)?\s*\d{1,4}(\s*(/|trên|of)\s*\d{1,4})?$", re.IGNORECASE)
+_SO_TRANG = re.compile(
+    r"^(?:(?:trang|page)\s*\d{1,4}(?:\s*(?:/|trên|of)\s*\d{1,4})?|-\s*\d{1,4}\s*-|\d{1,3})$",
+    re.IGNORECASE,
+)
 _DAU_DONG_DS = re.compile(r"^\s*[•●▪◦■\-–*]\s+")
+_BULLET_LA = re.compile(r"^\s*[•●▪◦■+]\s+")
+_TIEU_DE_MUC = re.compile(
+    r"^(?:#{1,6}\s+|\d+(?:\.\d+)*\.\s+|[IVXLCDM]+\.\s+|(?:Chương|Mục|Phần)\s+\w+)",
+    re.IGNORECASE,
+)
 _KET_CAU = re.compile(r"[.!?:;…\"”)]$")
+
+
+def normalize_extracted_text(raw_text: str, ext: str = ".txt") -> str:
+    """Chuẩn hóa văn bản trích xuất theo từng định dạng (.pdf, .txt, .md)."""
+    if not raw_text:
+        return ""
+    text = raw_text.replace("\ufeff", "").replace("\x00", "").replace("\ufffd", "")
+    text = unicodedata.normalize("NFKC", text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+
+    duoi = (ext or ".txt").lower()
+    if not duoi.startswith("."):
+        duoi = "." + duoi
+
+    # File Markdown: dừng sau bước chung để bảo toàn nguyên vẹn heading #, bảng |...|, danh sách, code.
+    if duoi == ".md":
+        return text
+
+    lines = text.split("\n")
+
+    if duoi == ".pdf":
+        sach: list[str] = []
+        for raw in lines:
+            d = raw.strip()
+            if d and _SO_TRANG.match(d):
+                continue
+            sach.append(d)
+
+        merged: list[str] = []
+        for d in sach:
+            if not d:
+                if merged and merged[-1] != "":
+                    merged.append("")
+                continue
+            if _BULLET_LA.match(d):
+                d = "- " + _BULLET_LA.sub("", d)
+            if (
+                merged
+                and merged[-1] != ""
+                and not _KET_CAU.search(merged[-1])
+                and not _TIEU_DE_MUC.match(d)
+                and not re.match(r"^\s*[-*•●▪+]\s+", d)
+                and not _TIEU_DE_MUC.match(merged[-1])
+            ):
+                merged[-1] = merged[-1].rstrip() + " " + d.lstrip()
+            else:
+                if _TIEU_DE_MUC.match(d) and merged and merged[-1] != "":
+                    merged.append("")
+                merged.append(d)
+
+        ket_qua = "\n".join(merged)
+        return re.sub(r"\n{3,}", "\n\n", ket_qua).strip()
+
+    # Mặc định .txt: chuẩn hóa bullet và tách thoáng trước các tiêu đề mục lớn, giữ nguyên xuống dòng có chủ đích
+    out_txt: list[str] = []
+    for raw in lines:
+        d = raw.rstrip()
+        stripped = d.strip()
+        if not stripped:
+            if out_txt and out_txt[-1] != "":
+                out_txt.append("")
+            continue
+        if _BULLET_LA.match(stripped):
+            stripped = "- " + _BULLET_LA.sub("", stripped)
+        if _TIEU_DE_MUC.match(stripped) and out_txt and out_txt[-1] != "":
+            out_txt.append("")
+        out_txt.append(stripped)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_txt)).strip()
 
 
 def _la_chu_thuong(ky_tu: str) -> bool:
@@ -360,4 +437,4 @@ def lam_sach_van_ban_pdf(cac_trang: list[str]) -> str:
             out[-1] += "\n" + k
         else:
             out.append(k)
-    return "\n\n".join(out).strip()
+    return normalize_extracted_text("\n\n".join(out).strip(), ext=".pdf")

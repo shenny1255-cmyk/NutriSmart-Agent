@@ -16,6 +16,7 @@ from app.services.audit import write_audit
 from app.services.doc_upload import (
     AnhKhongHopLe, LoaiFileKhongHoTro, KICH_THUOC_TOI_DA,
     anh_trong_bai, doc_file_bai_viet, la_anh_he_thong, loc_anh_ngoai, luu_anh_bai_viet,
+    normalize_extracted_text,
 )
 from app.services.indexer import run_indexing_pipeline, split_text
 
@@ -243,7 +244,7 @@ def luu_tai_lieu_upload(
         raise HTTPException(400, "Vui lòng nhập tên nguồn phát hành (vd: Viện Dinh Dưỡng Quốc Gia, Bộ Y Tế).")
 
     # Chỉ giữ ảnh do hệ thống lưu; ảnh trỏ link ngoài bị bỏ (không lấy nội dung từ trang khác)
-    noi_dung = loc_anh_ngoai(raw_text or "")
+    noi_dung = normalize_extracted_text(loc_anh_ngoai(raw_text or ""), ext=".md")
     if len(noi_dung) < DO_DAI_NOI_DUNG_TOI_THIEU:
         raise HTTPException(
             400,
