@@ -4,7 +4,8 @@ import {
   CheckSquare, Square, FileText, Tag
 } from 'lucide-react';
 import { api } from '../lib/api.js';
-import { Btn, Field, Select, Alert, Card, Modal } from '../components/ui.jsx';
+import { Btn, Select, Alert, Card, Modal } from '../components/ui.jsx';
+import ArticleComposer from '../components/ArticleComposer.jsx';
 
 export default function ExpertReview() {
   const [docs, setDocs] = useState([]);
@@ -150,7 +151,7 @@ export default function ExpertReview() {
         <div>
           <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Duyệt & Biên tập tài liệu dinh dưỡng</h1>
           <p className="mt-1 text-base text-ink-2">
-            Tự soạn bài viết hoặc tải tài liệu có nguồn gốc rõ ràng (.txt, .md, .pdf), xem trước Semantic Chunks và duyệt vào Kho bài viết & RAG.
+            Đăng bài từ file PDF/Word hoặc tự viết bài, xem trước như người đọc, rồi duyệt vào Kho bài viết & RAG.
           </p>
         </div>
         {isAdmin && (
@@ -173,7 +174,7 @@ export default function ExpertReview() {
             }`}
           >
             <FileText size={15} />
-            Tự soạn bài báo
+            Tự viết bài
           </button>
 
           <span className="text-paper-3 select-none font-light">|</span>
@@ -187,13 +188,14 @@ export default function ExpertReview() {
             }`}
           >
             <Upload size={15} />
-            Upload file (.txt, .md, .pdf)
+            Tải file PDF / Word
           </button>
         </div>
 
         {/* Nội dung bên trong Tab */}
         <div className="p-4">
-          <UploadTaiLieu
+          <ArticleComposer
+            key={activeTab}
             mode={activeTab}
             onDone={(m) => { setMsg(m); setErr(null); loadDocs(); loadCats(); }}
             onError={(m) => { setErr(m); setMsg(null); }}
@@ -253,7 +255,7 @@ export default function ExpertReview() {
 
       {docs.length === 0 && (
         <Card className="p-10 text-center text-base text-muted">
-          Không có tài liệu nào đang chờ duyệt. Hãy bấm nút cào hoặc tải file ở trên để thêm bài viết mới.
+          Không có tài liệu nào đang chờ duyệt. Hãy tải file PDF/Word hoặc tự viết bài ở trên để thêm bài viết mới.
         </Card>
       )}
 
@@ -466,7 +468,7 @@ export default function ExpertReview() {
           <p>
             <span className="font-semibold text-danger">Thao tác này không hoàn tác được.</span>{' '}
             Toàn bộ tài liệu sẽ bị xóa, gồm cả bài đã duyệt đang hiện trong Kho bài viết, bài chờ duyệt, bài đã
-            từ chối và mọi đoạn vector RAG. Trợ lý AI sẽ không còn tri thức để trích dẫn cho tới khi bạn cào và duyệt lại.
+            từ chối và mọi đoạn vector RAG. Trợ lý AI sẽ không còn tri thức để trích dẫn cho tới khi bạn đăng và duyệt lại bài viết.
           </p>
           <p>Lịch sử chat của người dùng và kho few-shot được giữ nguyên.</p>
         </div>
@@ -491,101 +493,9 @@ export default function ExpertReview() {
       >
         <p className="text-sm text-ink-2">
           {rejectTarget?.label} sẽ không được đưa vào Kho bài viết và RAG. Trang này chưa có mục xem lại bài đã từ
-          chối, và đường dẫn đã từ chối sẽ không cào lại được.
+          chối.
         </p>
       </Modal>
     </div>
-  );
-}
-
-function UploadTaiLieu({ mode, onDone, onError }) {
-  const [title, setTitle] = useState('');
-  const [sourceName, setSourceName] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [rawText, setRawText] = useState('');
-  const [file, setFile] = useState(null);
-  const [cats, setCats] = useState([]);
-  const [dangTai, setDangTai] = useState(false);
-
-  useEffect(() => { api.docCategories().then(setCats).catch(() => setCats([])); }, []);
-
-  const isUpload = mode === 'upload';
-  const canSubmit = !dangTai && title.trim().length >= 2 && sourceName.trim().length >= 2 && (isUpload ? Boolean(file) : Boolean(rawText.trim()));
-
-  async function submit(e) {
-    e.preventDefault();
-    setDangTai(true);
-    try {
-      const doc = await api.uploadDoc({
-        title: title.trim(),
-        source_name: sourceName.trim(),
-        category_id: categoryId || undefined,
-        raw_text: !isUpload ? rawText.trim() : undefined,
-        file: isUpload ? (file || undefined) : undefined,
-      });
-      setTitle(''); setSourceName(''); setRawText(''); setFile(null); setCategoryId('');
-      e.target.reset();
-      onDone(`Đã lưu bài viết "${doc.title}" (Nguồn: ${doc.source_name}). Tài liệu đang chờ duyệt.`);
-    } catch (err) {
-      onError(`Không thể lưu bài viết: ${err.message}`);
-    } finally {
-      setDangTai(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm font-medium text-ink-2">
-        {isUpload
-          ? 'Tải lên tệp văn bản (.txt, .md, .pdf tối đa 10MB) và khai báo nguồn phát hành gốc.'
-          : 'Tự soạn hoặc dán nội dung bài viết dinh dưỡng cùng tên cơ quan/tài liệu phát hành gốc.'}
-      </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field
-          required
-          placeholder="Tiêu đề bài báo *"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full text-sm"
-        />
-        <Field
-          required
-          placeholder="Nguồn phát hành * (vd: Viện Dinh Dưỡng Quốc Gia)"
-          value={sourceName}
-          onChange={(e) => setSourceName(e.target.value)}
-          className="w-full text-sm"
-        />
-        <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full text-sm">
-          <option value="">- Chưa phân loại -</option>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </Select>
-      </div>
-
-      {isUpload ? (
-        <div>
-          <input
-            type="file"
-            accept=".txt,.md,.pdf"
-            required
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="w-full min-h-10 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink-2 shadow-hairline file:mr-3 file:rounded-sm file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-strong"
-          />
-        </div>
-      ) : (
-        <textarea
-          rows={6}
-          required
-          placeholder="Nhập hoặc dán toàn văn nội dung bài viết (hỗ trợ định dạng Markdown, tối thiểu 100 ký tự)…"
-          value={rawText}
-          onChange={(e) => setRawText(e.target.value)}
-          className="w-full rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-        />
-      )}
-
-      <Btn type="submit" variant="primary" size="md" disabled={!canSubmit} className="text-sm font-semibold">
-        {isUpload ? <Upload size={15} /> : <FileText size={15} />}
-        {dangTai ? 'Đang lưu bài viết…' : isUpload ? 'Tải lên & Chờ duyệt' : 'Lưu bài viết & Chờ duyệt'}
-      </Btn>
-    </form>
   );
 }

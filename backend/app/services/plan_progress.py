@@ -669,6 +669,22 @@ def list_progress(db: Session, user: User, checkin: PlanCheckin) -> list[dict]:
     return [_to_dict(row) for row in rows]
 
 
+def program_days(db: Session, user: User, series_id) -> list[dict]:
+    """Tiến độ gọn của mọi ngày trong cả chương trình (mọi Đợt) cho màn hình toàn bộ lộ trình."""
+    rows = db.query(PlanDailyProgress).filter(
+        PlanDailyProgress.user_id == user.id,
+        PlanDailyProgress.series_id == series_id,
+    ).order_by(PlanDailyProgress.progress_date).all()  # type: ignore
+    return [
+        {
+            "progress_date": row.progress_date,
+            "count": len(row.checked_items or []),
+            "status": row.status,
+        }
+        for row in rows
+    ]
+
+
 def get_progress(
     db: Session,
     user: User,

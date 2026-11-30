@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = ""
     ALLOWED_EMAIL_DOMAINS: str = ""
 
+    # Thư mục lưu ảnh bài viết (ảnh bìa, ảnh tách từ file Word), phục vụ qua /api/v1/media
+    MEDIA_DIR: str = "media"
+
     # Gemini Flash AI Key
     GEMINI_API_KEY: str = ""
 

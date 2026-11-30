@@ -136,6 +136,8 @@ def active_plan(
         res["current_checkin"] = None
         res["program"] = None
         res["daily_progress"] = []
+        res["program_days"] = []
+        res["program_checkins"] = []
         return res
     series = db.query(PlanCheckinSeries).filter(
         PlanCheckinSeries.id == current.series_id  # type: ignore
@@ -147,6 +149,15 @@ def active_plan(
     res["current_checkin"] = current_data
     res["program"] = program_data
     res["daily_progress"] = plan_progress.list_progress(db, user, current)
+    # Màn hình toàn bộ lộ trình: tiến độ mọi ngày + kết quả từng Đợt của chương trình này
+    res["program_days"] = plan_progress.program_days(db, user, series.id)
+    res["program_checkins"] = [
+        plan_checkin.checkin_to_dict(row)
+        for row in db.query(PlanCheckin).filter(
+            PlanCheckin.user_id == user.id,
+            PlanCheckin.series_id == series.id,
+        ).order_by(PlanCheckin.period_number).all()  # type: ignore
+    ]
     res["program_summary"] = (
         plan_checkin.program_summary(db, user, series)
         if series.status == "COMPLETED" else None

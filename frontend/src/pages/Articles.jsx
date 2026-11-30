@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, BookOpenText, Building2, CalendarDays, Search, X, Tag } from 'lucide-react';
-import { api } from '../lib/api.js';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Search, X, Tag } from 'lucide-react';
+import { api, mediaUrl } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
-import MarkdownText from '../components/MarkdownText.jsx';
+import { CategoryCover, isSystemImage } from '../components/ArticleBody.jsx';
 
 const PAGE_SIZE = 12;
 const EMPTY_FILTERS = { q: '', category_id: '' };
@@ -28,162 +28,56 @@ function SkeletonCard() {
   );
 }
 
+// Mọi thẻ cùng một khuôn: ảnh bìa · danh mục + phút đọc · tiêu đề 2 dòng · tóm tắt 3 dòng · nguồn và ngày
 function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
   const approved = formatApprovedDate(article.approved_at);
+  const cover = isSystemImage(article.cover_image_url) ? article.cover_image_url : null;
   return (
-    <Card className="flex flex-col gap-3 p-5 transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card">
-      <div className="flex items-center justify-between gap-2">
-        {isStaff ? (
-          <div className="flex items-center gap-1.5">
-            <Tag size={13} className="text-accent-strong shrink-0" />
+    <Card className="group flex flex-col overflow-hidden p-0 transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card">
+      <Link to={`/articles/${article.id}`} tabIndex={-1} aria-hidden="true">
+        {cover
+          ? <img src={mediaUrl(cover)} alt="" loading="lazy" className="aspect-video w-full bg-paper-3 object-cover" />
+          : <CategoryCover name={article.category?.name} compact className="aspect-video w-full" />}
+      </Link>
+      <div className="flex flex-1 flex-col gap-2.5 p-5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="truncate font-bold uppercase tracking-wide text-accent-strong">
+            {article.category?.name || 'Chưa phân loại'}
+          </span>
+          <span className="shrink-0 text-ink-2">{article.reading_minutes || 1} phút đọc</span>
+        </div>
+        <h3 className="line-clamp-2 min-h-[2.6em] font-display text-lg font-bold leading-snug text-ink">
+          <Link to={`/articles/${article.id}`} className="transition-colors group-hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
+            {article.title}
+          </Link>
+        </h3>
+        <p className="line-clamp-3 min-h-[4.5em] text-sm leading-relaxed text-ink-2">{article.excerpt}</p>
+        <div className="mt-auto flex items-center gap-2 border-t border-rule-2 pt-3 text-xs text-ink-2">
+          <span className="min-w-0 flex-1 truncate font-semibold text-ink">
+            {article.display_source || article.source_name || 'Chưa rõ nguồn'}
+          </span>
+          {approved && <span className="shrink-0">{approved}</span>}
+        </div>
+        {isStaff && (
+          <label className="flex items-center gap-2 rounded-sm bg-warning-soft px-2.5 py-2 text-xs font-semibold text-warning-strong">
+            <Tag size={13} className="shrink-0" aria-hidden="true" />
+            Danh mục
             <select
               value={article.category?.id || ''}
               onChange={(e) => onUpdateCategory(article.id, e.target.value)}
-              className="rounded border border-paper-3 bg-paper px-2 py-1 text-xs font-semibold text-accent-strong transition-colors hover:border-accent-strong focus:border-accent-strong focus:outline-none"
-              title="Đổi danh mục cho bài viết này"
+              className="min-w-0 flex-1 rounded-sm bg-paper-2 px-2 py-1 text-xs font-medium text-ink shadow-hairline focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
             >
               <option value="">- Chưa phân loại -</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-          </div>
-        ) : article.category ? (
-          <span className="w-max rounded-full bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-strong">
-            {article.category.name}
-          </span>
-        ) : (
-          <span className="text-xs text-muted">Chưa phân loại</span>
+          </label>
         )}
-      </div>
-
-      <h3 className="font-display text-base font-bold leading-snug text-ink">
-        <Link to={`/articles/${article.id}`} className="hover:text-accent-strong transition-colors">
-          {article.title}
-        </Link>
-      </h3>
-      {article.excerpt && <p className="text-sm leading-relaxed text-ink-2">{article.excerpt}</p>}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span className="inline-flex items-center gap-1 rounded-full bg-paper-2 px-2.5 py-0.5 font-medium text-ink-2 shadow-hairline">
-          <Building2 size={12} className="text-accent-strong" />
-          Nguồn: {article.display_source || article.source_name || 'Chưa rõ nguồn'}
-        </span>
-        {approved && (
-          <span className="inline-flex items-center gap-1">
-            <CalendarDays size={12} />
-            Duyệt ngày {approved}
-          </span>
-        )}
-      </div>
-      <div className="mt-auto pt-1">
-        <Link
-          to={`/articles/${article.id}`}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-sm bg-paper-2 px-3 py-1.5 text-xs font-semibold text-accent-strong shadow-hairline transition-[background-color] duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          <BookOpenText size={14} />
-          Đọc bài viết
-        </Link>
       </div>
     </Card>
   );
 }
 
-function ArticleReader({ articleId }) {
-  const [article, setArticle] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    api.articleDetail(articleId)
-      .then((data) => {
-        if (active) setArticle(data);
-      })
-      .catch((e) => {
-        if (active) setError(e.status === 404 ? 'Bài viết không tồn tại hoặc chưa được phê duyệt.' : (e.message || 'Không tải được nội dung bài viết.'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [articleId]);
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <Link
-          to="/articles"
-          className="inline-flex min-h-10 items-center gap-2 rounded-md bg-paper-2 px-3.5 py-2 text-sm font-semibold text-ink-2 shadow-hairline transition-colors hover:bg-accent-soft hover:text-accent-strong"
-        >
-          <ArrowLeft size={16} />
-          Quay lại Kho bài viết
-        </Link>
-      </div>
-
-      {loading ? (
-        <Card className="animate-pulse space-y-4 p-6 sm:p-8">
-          <div className="h-5 w-32 rounded bg-paper-3" />
-          <div className="h-8 w-4/5 rounded bg-paper-3" />
-          <div className="space-y-2 pt-4">
-            <div className="h-4 w-full rounded bg-paper-3" />
-            <div className="h-4 w-full rounded bg-paper-3" />
-            <div className="h-4 w-5/6 rounded bg-paper-3" />
-          </div>
-        </Card>
-      ) : error ? (
-        <Card className="space-y-4 p-8 text-center">
-          <Alert tone="danger">{error}</Alert>
-          <Link to="/articles" className="inline-flex min-h-10 items-center gap-2 rounded-md bg-accent-strong px-4 py-2 text-sm font-semibold text-white">
-            Xem danh sách bài viết
-          </Link>
-        </Card>
-      ) : article ? (
-        <Card className="space-y-5 p-6 sm:p-8">
-          <header className="space-y-3 border-b border-rule-2 pb-5">
-            <div className="flex flex-wrap items-center gap-2">
-              {article.category && (
-                <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong">
-                  {article.category.name}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-paper-2 px-3 py-1 text-xs font-semibold text-ink-2 shadow-hairline">
-                <Building2 size={13} className="text-accent-strong" />
-                Nguồn: {article.display_source || article.source_name || 'Chưa rõ nguồn'}
-              </span>
-              {article.approved_at && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted">
-                  <CalendarDays size={13} />
-                  Duyệt ngày {formatApprovedDate(article.approved_at)}
-                </span>
-              )}
-            </div>
-            <h1 className="font-display text-2xl font-bold leading-snug text-ink sm:text-3xl">
-              {article.title}
-            </h1>
-          </header>
-
-          <div className="prose-sm sm:prose-base max-w-none leading-relaxed text-ink">
-            <MarkdownText text={article.content || ''} />
-          </div>
-        </Card>
-      ) : null}
-    </div>
-  );
-}
-
 export default function Articles() {
-  const { id: articleId } = useParams();
-  if (articleId) {
-    return <ArticleReader articleId={articleId} />;
-  }
-  return <ArticleLibrary />;
-}
-
-function ArticleLibrary() {
   const [searchParams, setSearchParams] = useSearchParams();
   const catParam = searchParams.get('category_id') || '';
   const qParam = searchParams.get('q') || '';

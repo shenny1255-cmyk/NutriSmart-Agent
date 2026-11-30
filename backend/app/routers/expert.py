@@ -8,13 +8,14 @@ from app.deps import get_db, require_role
 from app.models import User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample
 from app.schemas import (
     DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
-    DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn,
+    DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn, DocExtractOut, ImageUploadOut,
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
 )
 from app.services import few_shot
 from app.services.audit import write_audit
 from app.services.doc_upload import (
-    doc_text_tu_file, LoaiFileKhongHoTro, DUOI_FILE_HO_TRO, KICH_THUOC_TOI_DA,
+    AnhKhongHopLe, LoaiFileKhongHoTro, KICH_THUOC_TOI_DA,
+    anh_trong_bai, doc_file_bai_viet, la_anh_he_thong, loc_anh_ngoai, luu_anh_bai_viet,
 )
 from app.services.indexer import run_indexing_pipeline, split_text
 
@@ -230,6 +231,7 @@ def delete_crawl_source(
 def luu_tai_lieu_upload(
     db: Session, actor: User, title: str, raw_text: str,
     category_id: int | None = None, source_name: str | None = None,
+    summary: str | None = None, cover_image_url: str | None = None, image_credit: str | None = None,
 ) -> Document:
     """Tạo tài liệu PENDING từ nội dung tải lên. Vẫn phải qua duyệt mới vào RAG."""
     tieu_de = (title or "").strip()
@@ -240,7 +242,8 @@ def luu_tai_lieu_upload(
     if len(nguon) < 2:
         raise HTTPException(400, "Vui lòng nhập tên nguồn phát hành (vd: Viện Dinh Dưỡng Quốc Gia, Bộ Y Tế).")
 
-    noi_dung = (raw_text or "").strip()
+    # Chỉ giữ ảnh do hệ thống lưu; ảnh trỏ link ngoài bị bỏ (không lấy nội dung từ trang khác)
+    noi_dung = loc_anh_ngoai(raw_text or "")
     if len(noi_dung) < DO_DAI_NOI_DUNG_TOI_THIEU:
         raise HTTPException(
             400,
@@ -249,11 +252,24 @@ def luu_tai_lieu_upload(
             "Nếu là PDF ảnh scan thì phải OCR trước."
         )
 
+    anh_bia = (cover_image_url or "").strip() or None
+    if anh_bia and not la_anh_he_thong(anh_bia):
+        raise HTTPException(400, "Ảnh bìa phải là ảnh tải lên từ máy hoặc tách từ file Word, không dùng link ngoài.")
+    nguon_anh = (image_credit or "").strip() or None
+    if (anh_bia or anh_trong_bai(noi_dung)) and not nguon_anh:
+        raise HTTPException(400, "Bài có ảnh: vui lòng ghi nguồn ảnh (ảnh do ai chụp hoặc lấy từ đâu).")
+    tom_tat = (summary or "").strip() or None
+    if tom_tat and len(tom_tat) > 300:
+        raise HTTPException(400, "Tóm tắt tối đa 300 ký tự.")
+
     doc = Document(
         title=tieu_de,
         category_id=category_id,
         source_name=nguon[:150],
         raw_text=noi_dung,
+        summary=tom_tat,
+        cover_image_url=anh_bia,
+        image_credit=nguon_anh[:200] if nguon_anh else None,
         status="PENDING",
         uploaded_by=actor.id,
     )
@@ -279,7 +295,51 @@ def create_manual_document(
         raw_text=payload.content,
         category_id=payload.category_id,
         source_name=payload.source_name,
+        summary=payload.summary,
+        cover_image_url=payload.cover_image_url,
+        image_credit=payload.image_credit,
     )
+
+
+async def _doc_file_upload(file: UploadFile):
+    du_lieu = await file.read()
+    if len(du_lieu) > KICH_THUOC_TOI_DA:
+        raise HTTPException(413, f"File vượt quá {KICH_THUOC_TOI_DA // (1024 * 1024)} MB.")
+    try:
+        return doc_file_bai_viet(file.filename or "", du_lieu)
+    except LoaiFileKhongHoTro as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/documents/extract", response_model=DocExtractOut)
+async def extract_document(
+    file: UploadFile = File(...),
+    _: User = expert_or_admin,
+):
+    """Tách chữ, tiêu đề mục và ảnh từ file PDF/Word để Chuyên gia chỉnh trong trình soạn trước khi gửi."""
+    ket_qua = await _doc_file_upload(file)
+    tieu_de = ket_qua.title or next(
+        (dong[3:].strip() for dong in ket_qua.text.split("\n") if dong.startswith("## ")),
+        (file.filename or "").rsplit(".", 1)[0].replace("-", " ").replace("_", " ").strip(),
+    )
+    return DocExtractOut(
+        title_guess=tieu_de[:300],
+        content=ket_qua.text,
+        images=ket_qua.images,
+        word_count=len(ket_qua.text.split()),
+    )
+
+
+@router.post("/documents/images", response_model=ImageUploadOut, status_code=201)
+async def upload_article_image(
+    file: UploadFile = File(...),
+    _: User = expert_or_admin,
+):
+    """Tải ảnh bìa hoặc ảnh chèn trong bài (JPG/PNG/WEBP, tối đa 5 MB)."""
+    try:
+        return ImageUploadOut(url=luu_anh_bai_viet(await file.read()))
+    except AnhKhongHopLe as e:
+        raise HTTPException(400, str(e))
 
 
 @router.post("/documents/upload", response_model=DocumentOut, status_code=201)
@@ -288,27 +348,22 @@ async def upload_document(
     source_name: str = Form(...),
     category_id: int | None = Form(None),
     raw_text: str | None = Form(None),
+    summary: str | None = Form(None),
+    cover_image_url: str | None = Form(None),
+    image_credit: str | None = Form(None),
     file: UploadFile | None = File(None),
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Tải tài liệu lên: chọn file (.txt/.md/.pdf) hoặc tự soạn nội dung, bắt buộc có nguồn."""
+    """Đăng bài: tải file PDF/Word hoặc tự viết nội dung; bắt buộc có tác giả/nguồn."""
     noi_dung = (raw_text or "").strip()
-
     if file and file.filename:
-        du_lieu = await file.read()
-        if len(du_lieu) > KICH_THUOC_TOI_DA:
-            raise HTTPException(
-                413, f"File vượt quá {KICH_THUOC_TOI_DA // (1024 * 1024)} MB."
-            )
-        try:
-            noi_dung = doc_text_tu_file(file.filename, du_lieu)
-        except LoaiFileKhongHoTro as e:
-            raise HTTPException(400, str(e))
+        noi_dung = (await _doc_file_upload(file)).text
 
     return luu_tai_lieu_upload(
         db, actor, title=title, raw_text=noi_dung,
         category_id=category_id, source_name=source_name,
+        summary=summary, cover_image_url=cover_image_url, image_credit=image_credit,
     )
 
 

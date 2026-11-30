@@ -28,8 +28,9 @@ bcrypt==5.0.0
 python-jose[cryptography]==3.5.0
 python-multipart==0.0.32
 
-# Doc parsing (upload tai lieu PDF)
+# Doc parsing (dang bai tu file PDF / Word .docx)
 pypdf==6.14.2
+mammoth==1.13.0
 
 # Async & Utilities
 anyio==4.14.2

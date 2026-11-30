@@ -31,6 +31,7 @@ export default {
         display: 'var(--font-display)',
         body: 'var(--font-body)',
         mono: 'var(--font-mono)',
+        serif: 'var(--font-serif)',
       },
       fontSize: {
         display: 'var(--text-display)',

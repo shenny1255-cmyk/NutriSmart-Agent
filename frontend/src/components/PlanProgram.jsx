@@ -7,6 +7,7 @@ import {
   Sunrise, UserCheck, UtensilsCrossed,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
+import ProgramOverview, { programRange } from './ProgramOverview.jsx';
 import WarningList from './WarningList.jsx';
 import { Btn, Field, Modal, Select, Toast, useToast } from './ui.jsx';
 
@@ -175,7 +176,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     setDiaryByDate(diary);
     setStatusByDate(statuses);
     const dates = datesInPeriod(nextPlan.current_checkin);
+    const range = programRange(nextPlan);
     setActiveDate((current) => {
+      // Giữ ngày đang xem nếu vẫn nằm trong chương trình (kể cả Đợt khác khi xem lại)
+      if (current && range && current >= range.start && current <= range.end) return current;
       if (current && dates.includes(current)) return current;
       const today = todayKey();
       if (dates.includes(today)) return today;
@@ -331,7 +335,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const futureDate = activeDate > todayKey();
   const pastDate = Boolean(activeDate && activeDate < todayKey());
   const periodLocked = plan?.current_checkin?.status !== 'OPEN';
-  const progressLocked = futureDate || periodLocked;
+  // Ngày thuộc Đợt đã qua hoặc Đợt sắp tới: chỉ xem, không sửa được
+  const outsidePeriod = Boolean(activeDate && periodDates.length && !periodDates.includes(activeDate));
+  const progressLocked = futureDate || periodLocked || outsidePeriod;
   const programStart = plan?.program?.started_at || plan?.start_date;
   const templateIndex = activeDate && programStart
     ? ((parseDate(activeDate) - parseDate(programStart)) / 86400000) % 7
@@ -606,69 +612,50 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           />
 
           {periodDates.length > 0 && (
-            <>
-              <section>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div>
-                      <h2 className="font-display font-semibold">Theo dõi Đợt {plan.current_checkin.period_number}</h2>
-                      <p className="text-sm font-medium text-ink-2">Mẫu 7 ngày được lặp lại trong từng Đợt 14 ngày.</p>
+            <ProgramOverview
+              plan={plan}
+              today={todayKey()}
+              activeDate={activeDate}
+              onPick={setActiveDate}
+              checkedByDate={checkedByDate}
+              statusByDate={statusByDate}
+              totalItems={totalItems}
+              renderDetail={() => day && (
+                <section className="rounded-md bg-paper p-4 shadow-hairline sm:p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div>
+                        <h3 className="font-display font-semibold">{activeDate === todayKey() ? 'Hôm nay' : 'Ngày'} · {fullDateLabel(activeDate)}</h3>
+                        <p className="text-sm font-medium text-ink-2">Mẫu 7 ngày được lặp lại trong từng Đợt 14 ngày.</p>
+                      </div>
+                      {completedStreak > 0 && !outsidePeriod && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-bold text-warning-strong shadow-xs">
+                          🔥 Chuỗi {completedStreak} ngày kiên trì
+                        </span>
+                      )}
                     </div>
-                    {completedStreak > 0 && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-bold text-warning-strong shadow-xs">
-                        🔥 Chuỗi {completedStreak} ngày kiên trì
+                    {progressStatus === 'COMPLETED' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong">
+                        <CheckCircle2 size={14} /> {progressLabel(progressStatus, checkedItems.length, totalItems)}
                       </span>
                     )}
                   </div>
-                  {progressStatus === 'COMPLETED' && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong">
-                      <CheckCircle2 size={14} /> {progressLabel(progressStatus, checkedItems.length, totalItems)}
-                    </span>
-                  )}
-                </div>
-
-                <div role="tablist" aria-label="Chọn ngày trong Đợt" className="flex gap-2 overflow-x-auto pb-2">
-                  {periodDates.map((value, index) => {
-                    const active = value === activeDate;
-                    const count = checkedByDate[value]?.length || 0;
-                    const complete = statusByDate[value] === 'COMPLETED';
-                    return (
-                      <button
-                        key={value}
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setActiveDate(value)}
-                        className={[
-                          'flex min-h-16 min-w-28 shrink-0 flex-col items-center rounded-md px-3 py-2 text-sm shadow-hairline transition-colors',
-                          active ? 'bg-accent-strong text-accent-ink' : 'bg-paper-2 text-ink-2 hover:bg-paper-3',
-                        ].join(' ')}
-                      >
-                        <span className="font-semibold">Ngày {index + 1}</span>
-                        <span className={`text-xs ${active ? 'text-accent-ink/90' : 'text-ink-2'}`}>
-                          {dateLabel(value)}
-                        </span>
-                        <span className={`text-xs ${active ? 'text-accent-ink/90' : 'text-ink-2'}`}>
-                          {progressLabel(complete ? 'COMPLETED' : 'IN_PROGRESS', count, totalItems)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {day && (
-                <section className="rounded-md bg-paper-2 p-5 shadow-hairline">
-                  {futureDate && (
-                    <p className="mb-3 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning-strong">
-                      Ngày này ở tương lai nên hiện tại bạn chỉ có thể xem trước.
+                  {outsidePeriod && !futureDate && (
+                    <p className="mb-3 flex items-center gap-2 rounded-sm bg-paper-3 px-3 py-2 text-sm font-medium text-ink-2">
+                      <LockKeyhole size={15} /> Ngày này thuộc Đợt đã kết thúc nên chỉ xem lại được.
                     </p>
                   )}
-                  {pastDate && !periodLocked && (
+                  {futureDate && (
+                    <p className="mb-3 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning-strong">
+                      Ngày này ở tương lai nên hiện tại bạn chỉ có thể xem trước thực đơn dự kiến.
+                    </p>
+                  )}
+                  {pastDate && !periodLocked && !outsidePeriod && (
                     <p className="mb-3 flex items-center gap-2 rounded-sm bg-info-soft px-3 py-2 text-sm text-info">
                       <CalendarClock size={15} /> Bạn đang cập nhật tiến độ ngày {fullDateLabel(activeDate)}.
                     </p>
                   )}
-                  {periodLocked && (
+                  {periodLocked && !outsidePeriod && (
                     <p className="mb-3 flex items-center gap-2 rounded-sm bg-paper-3 px-3 py-2 text-sm font-medium text-ink-2">
                       <LockKeyhole size={15} /> Đợt này đã khóa nên không còn nhận thay đổi.
                     </p>
@@ -771,7 +758,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                   </div>
                 </section>
               )}
-            </>
+            />
           )}
 
           {plan.program?.status === 'COMPLETED' && (
