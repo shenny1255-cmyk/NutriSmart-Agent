@@ -215,10 +215,10 @@ export default function ArticleBody({ text, blocks: given, credit, coverSrc }) {
         }
         const isFirst = firstPara;
         firstPara = false;
-        if (isFirst && b.text.length > 120) {
-          // Chữ cái đầu bài lớn kiểu báo
+        if (isFirst && b.text.length > 120 && /^\p{L}/u.test(b.text)) {
+          // Chữ cái đầu bài lớn kiểu báo (chỉ áp dụng khi mở đầu bằng chữ cái, tránh cắt nhầm ký hiệu ** hoặc ")
           return (
-            <p key={i}>
+            <p key={i} className="flow-root">
               <span className="float-left mr-2.5 mt-1.5 font-display text-6xl font-extrabold leading-[0.8] text-accent-strong" aria-hidden="true">{b.text[0]}</span>
               <span className="sr-only">{b.text[0]}</span>
               {inline(b.text.slice(1), `p${i}`)}
