@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, Bot, User, BookOpenText, ChevronDown, Trash2, Sparkles } from 'lucide-react';
+import { Send, Bot, User, BookOpenText, ChevronDown, Trash2, Sparkles, Flag, CheckCircle2, Clock } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Modal, Btn } from '../components/ui.jsx';
 import WarningList from '../components/WarningList.jsx';
@@ -13,8 +13,17 @@ const QUICK_PROMPTS = [
   'Mẹo uống đủ 2 lít nước mỗi ngày',
 ];
 
+const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1';
+
+const FLAG_REASONS = [
+  { value: 'INACCURATE', label: 'Thông tin chưa chính xác' },
+  { value: 'UNSAFE_CONDITION', label: 'Chưa phù hợp bệnh nền / dị ứng' },
+  { value: 'MISSING_CITATION', label: 'Thiếu nguồn trích dẫn tin cậy' },
+  { value: 'OTHER', label: 'Lý do khác' },
+];
+
 export default function Chat() {
-  const [messages, setMessages] = useState([]);   // { role, content, citations? }
+  const [messages, setMessages] = useState([]);   // { id?, role, content, citations?, flag? }
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -22,15 +31,21 @@ export default function Chat() {
   const [clearing, setClearing] = useState(false);
   const endRef = useRef(null);
 
-  // Tải lịch sử trò chuyện khi mở trang
-  useEffect(() => {
-    api.chatHistory()
+  function loadHistory() {
+    return api.chatHistory()
       .then((rows) => setMessages(rows.map((m) => ({
+        id: m.id,
         role: m.role,
         content: m.content,
         citations: m.citations,
+        flag: m.flag || null,
       }))))
       .catch(() => { });
+  }
+
+  // Tải lịch sử trò chuyện khi mở trang
+  useEffect(() => {
+    loadHistory();
   }, []);
 
   // Tự cuộn xuống tin nhắn mới nhất
@@ -80,6 +95,17 @@ export default function Chat() {
           return next;
         });
         setSending(false);
+        // Đồng bộ lại id tin nhắn từ DB để có thể gắn cờ kiểm duyệt ngay
+        api.chatHistory()
+          .then((rows) => {
+            if (!rows?.length) return;
+            setMessages((prev) => prev.map((msg, idx) => {
+              const matched = rows[idx];
+              if (!matched || matched.role !== msg.role) return msg;
+              return { ...msg, id: matched.id, flag: matched.flag || msg.flag || null };
+            }));
+          })
+          .catch(() => { });
       },
       onError: (err) => {
         setError(err || 'Trợ lý AI chưa phản hồi được.');
@@ -172,7 +198,20 @@ export default function Chat() {
               );
             }
             if (m.role === 'assistant' && !m.content) return null;
-            return <Bubble key={i} role={m.role} content={m.content} citations={m.citations} warnings={m.warnings} />;
+            return (
+              <Bubble
+                key={m.id || i}
+                messageId={m.id}
+                role={m.role}
+                content={m.content}
+                citations={m.citations}
+                warnings={m.warnings}
+                flag={m.flag}
+                onFlagged={(nextFlag) => {
+                  setMessages((prev) => prev.map((item, idx) => (idx === i ? { ...item, flag: nextFlag } : item)));
+                }}
+              />
+            );
           })}
 
           <div ref={endRef} />
@@ -244,7 +283,7 @@ function Dot({ delay }) {
   );
 }
 
-function Bubble({ role, content, citations, warnings }) {
+function Bubble({ messageId, role, content, citations, warnings, flag, onFlagged }) {
   const isUser = role === 'user';
   return (
     <div className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
@@ -270,7 +309,120 @@ function Bubble({ role, content, citations, warnings }) {
         </div>
         {!isUser && <WarningList warnings={warnings} compact limit={3} />}
         {!isUser && citations?.length > 0 && <Citations items={citations} />}
+        {!isUser && <FlagControl messageId={messageId} flag={flag} onFlagged={onFlagged} />}
       </div>
+    </div>
+  );
+}
+
+function FlagControl({ messageId, flag, onFlagged }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('INACCURATE');
+  const [note, setNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [err, setErr] = useState(null);
+
+  if (flag?.status === 'RESOLVED' && flag?.expert_reply) {
+    return (
+      <div className="mt-2 rounded-xl border border-emerald-300 bg-emerald-50/90 p-3 text-sm text-ink shadow-whisper">
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+          <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+          Chuyên gia dinh dưỡng đã đính chính:
+        </p>
+        <div className="text-sm leading-relaxed text-ink">
+          <MarkdownText text={flag.expert_reply} />
+        </div>
+      </div>
+    );
+  }
+
+  if (flag?.status === 'PENDING') {
+    return (
+      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-medium text-warning-strong">
+        <Clock size={12} />
+        Đã gửi chuyên gia kiểm tra
+      </p>
+    );
+  }
+
+  if (!messageId) return null;
+
+  async function submitFlag(e) {
+    e.preventDefault();
+    setSubmitting(true);
+    setErr(null);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`${API_BASE}/chat/messages/${messageId}/flag`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ reason, user_note: note.trim() || null }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.detail || `Lỗi ${res.status}`);
+      onFlagged?.(data);
+      setOpen(false);
+      setNote('');
+    } catch (e2) {
+      setErr(e2.message || 'Không gửi được báo cáo.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="mt-1.5">
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-warning-soft hover:text-warning-strong"
+        >
+          <Flag size={12} />
+          Báo cáo chưa chuẩn
+        </button>
+      ) : (
+        <form onSubmit={submitFlag} className="mt-1.5 space-y-2 rounded-xl border border-paper-3 bg-white p-3 text-xs shadow-whisper">
+          <p className="font-semibold text-ink">Báo cáo câu trả lời cần chuyên gia kiểm tra</p>
+          <select
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className="w-full rounded-md border border-paper-3 bg-paper px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent-strong"
+          >
+            {FLAG_REASONS.map((r) => (
+              <option key={r.value} value={r.value}>{r.label}</option>
+            ))}
+          </select>
+          <input
+            type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Ghi chú thêm cho chuyên gia (tùy chọn)…"
+            className="w-full rounded-md border border-paper-3 bg-paper px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent-strong"
+          />
+          {err && <p className="text-danger">{err}</p>}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => { setOpen(false); setErr(null); }}
+              className="rounded-md px-2.5 py-1 font-medium text-ink-2 hover:bg-paper-3"
+              disabled={submitting}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-md bg-accent-strong px-3 py-1 font-semibold text-white hover:opacity-95 disabled:opacity-50"
+            >
+              {submitting ? 'Đang gửi…' : 'Gửi báo cáo'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

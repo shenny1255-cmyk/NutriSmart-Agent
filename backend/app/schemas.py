@@ -886,6 +886,21 @@ class CitationOut(BaseModel):
     snippet: str | None = None
 
 
+class ChatFlagIn(BaseModel):
+    reason: Literal["INACCURATE", "UNSAFE_CONDITION", "MISSING_CITATION", "OTHER"] = "INACCURATE"
+    user_note: str | None = Field(default=None, max_length=1000)
+
+
+class ChatFlagSummaryOut(BaseModel):
+    id: UUID
+    status: str
+    reason: str
+    user_note: str | None = None
+    expert_reply: str | None = None
+    created_at: datetime
+    resolved_at: datetime | None = None
+
+
 class ChatMessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -893,6 +908,41 @@ class ChatMessageOut(BaseModel):
     content: str
     created_at: datetime
     citations: list[CitationOut] = []
+    flag: ChatFlagSummaryOut | None = None
+
+
+class ExpertChatFlagOut(BaseModel):
+    id: UUID
+    message_id: int
+    user_question: str | None = None
+    ai_answer: str
+    citations: list[CitationOut] = []
+    reason: str
+    user_note: str | None = None
+    status: str
+    expert_reply: str | None = None
+    expert_note: str | None = None
+    add_to_rag: bool = True
+    user_health_summary: dict = {}
+    created_at: datetime
+    resolved_at: datetime | None = None
+
+
+class ExpertChatFlagResolveIn(BaseModel):
+    action: Literal["RESOLVE", "DISMISS"]
+    expert_reply: str | None = Field(default=None, max_length=5000)
+    expert_note: str | None = Field(default=None, max_length=1000)
+    add_to_rag: bool = True
+
+
+class ExpertChatFlagResolveOut(BaseModel):
+    id: UUID
+    status: str
+    expert_reply: str | None = None
+    expert_note: str | None = None
+    add_to_rag: bool
+    document_id: UUID | None = None
+    resolved_at: datetime | None = None
 
 
 class GuardWarningOut(BaseModel):

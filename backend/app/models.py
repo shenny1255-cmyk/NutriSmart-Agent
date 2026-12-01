@@ -425,6 +425,24 @@ class MessageCitation(Base):
     rank       = Column(SmallInteger)
 
 
+class ChatMessageFlag(Base):
+    """Gắn cờ kiểm duyệt câu trả lời AI Chat bởi người dùng để chuyên gia đính chính (HITL)."""
+    __tablename__ = "chat_message_flags"
+    id           = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    message_id   = Column(BigInteger, ForeignKey("chat_messages.id", ondelete="CASCADE"), nullable=False)
+    session_id   = Column(UUID(as_uuid=True), ForeignKey("chat_sessions.id", ondelete="CASCADE"), nullable=False)
+    user_id      = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reason       = Column(String(40), nullable=False, default="INACCURATE")
+    user_note    = Column(Text)
+    status       = Column(String(20), nullable=False, default="PENDING")
+    expert_reply = Column(Text)
+    expert_note  = Column(Text)
+    add_to_rag   = Column(Boolean, nullable=False, default=True)
+    resolved_by  = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    created_at   = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    resolved_at  = Column(DateTime(timezone=True))
+
+
 class Exercise(Base):
     __tablename__ = "exercises"
     id: int        = Column(Integer, primary_key=True)  # type: ignore

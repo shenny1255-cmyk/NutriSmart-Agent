@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -5,13 +6,17 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, File, Fo
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, require_role
-from app.models import User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample
+from app.models import (
+    User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample,
+    ChatMessageFlag, ChatMessage,
+)
 from app.schemas import (
     DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
     DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn, DocExtractOut, ImageUploadOut,
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
+    ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
 )
-from app.services import few_shot
+from app.services import few_shot, guardrails
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
 from app.services.doc_upload import (
@@ -386,3 +391,174 @@ def reset_demo_documents(
                 after={"documents_deleted": documents, "chunks_deleted": chunks})
     db.commit()
     return {"message": f"Đã xóa {documents} tài liệu và {chunks} đoạn vector."}
+
+
+# ---------- Kiểm duyệt phản hồi AI Chat (HITL Flag) ----------
+
+_logger_expert = logging.getLogger(__name__)
+
+
+def _anonymized_health_summary(user: User | None) -> dict:
+    """Chỉ trả thông tin sức khỏe ẩn danh (mục tiêu, bệnh nền, dị ứng), tuyệt đối không lộ PII."""
+    if user is None:
+        return {"goal": None, "conditions": [], "allergies": []}
+    gp = guardrails.profile_from_user(user)
+    info = getattr(user, "profile", None)
+    return {
+        "goal": getattr(info, "goal", None) if info is not None else None,
+        "conditions": list(gp.conditions),
+        "allergies": list(gp.allergens),
+    }
+
+
+def _preceding_user_question(db: Session, session_id, message_id: int) -> str | None:
+    q = (
+        db.query(ChatMessage.content)
+        .filter(
+            ChatMessage.session_id == session_id,
+            ChatMessage.role == "user",  # type: ignore[arg-type]
+            ChatMessage.id < message_id,  # type: ignore[arg-type]
+        )
+        .order_by(ChatMessage.id.desc())
+        .first()
+    )
+    return str(q[0]) if q else None
+
+
+@router.get("/chat-flags", response_model=list[ExpertChatFlagOut])
+def list_chat_flags(
+    status: str = Query("PENDING", pattern="^(PENDING|RESOLVED|DISMISSED|ALL)$"),
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Danh sách tin nhắn AI bị người dùng gắn cờ kèm ngữ cảnh hỏi-đáp và hồ sơ sức khỏe ẩn danh."""
+    from app.routers.chat import _citations_by_message
+
+    q = db.query(ChatMessageFlag, ChatMessage).join(
+        ChatMessage, ChatMessage.id == ChatMessageFlag.message_id
+    )
+    if status != "ALL":
+        q = q.filter(ChatMessageFlag.status == status)  # type: ignore[arg-type]
+    rows = q.order_by(ChatMessageFlag.created_at.desc()).limit(100).all()
+
+    msg_ids = [int(msg.id) for _, msg in rows]  # type: ignore[arg-type]
+    cites_map = _citations_by_message(db, msg_ids)
+
+    user_ids = list({flag.user_id for flag, _ in rows})
+    users_by_id = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}  # type: ignore[arg-type]
+        if user_ids else {}
+    )
+
+    out: list[ExpertChatFlagOut] = []
+    for flag, msg in rows:
+        mid = int(msg.id)  # type: ignore[arg-type]
+        owner = users_by_id.get(flag.user_id)
+        out.append(
+            ExpertChatFlagOut(
+                id=flag.id,  # type: ignore[arg-type]
+                message_id=mid,
+                user_question=_preceding_user_question(db, flag.session_id, mid),
+                ai_answer=str(msg.content),
+                citations=cites_map.get(mid, []),
+                reason=str(flag.reason),
+                user_note=flag.user_note,  # type: ignore[arg-type]
+                status=str(flag.status),
+                expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+                expert_note=flag.expert_note,  # type: ignore[arg-type]
+                add_to_rag=bool(flag.add_to_rag),
+                user_health_summary=_anonymized_health_summary(owner),
+                created_at=flag.created_at,  # type: ignore[arg-type]
+                resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+            )
+        )
+    return out
+
+
+@router.patch("/chat-flags/{flag_id}/resolve", response_model=ExpertChatFlagResolveOut)
+def resolve_chat_flag(
+    flag_id: UUID,
+    payload: ExpertChatFlagResolveIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Chuyên gia đính chính (RESOLVE -> lưu & index RAG nếu chọn) hoặc bỏ qua (DISMISS) flag."""
+    row = (
+        db.query(ChatMessageFlag, ChatMessage)
+        .join(ChatMessage, ChatMessage.id == ChatMessageFlag.message_id)
+        .filter(ChatMessageFlag.id == flag_id)  # type: ignore[arg-type]
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Không tìm thấy báo cáo phản hồi AI này.")
+    flag, ai_msg = row
+
+    now = datetime.now(timezone.utc)
+    note_clean = (payload.expert_note or "").strip() or None
+    doc_id = None
+
+    if payload.action == "RESOLVE":
+        reply_clean = (payload.expert_reply or "").strip()
+        if not reply_clean:
+            raise HTTPException(400, "Vui lòng nhập câu trả lời đính chính chuyên môn.")
+
+        flag.status = "RESOLVED"  # type: ignore
+        flag.expert_reply = reply_clean  # type: ignore
+        flag.expert_note = note_clean  # type: ignore
+        flag.add_to_rag = bool(payload.add_to_rag)  # type: ignore
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+
+        if payload.add_to_rag:
+            question = _preceding_user_question(db, flag.session_id, int(ai_msg.id))  # type: ignore[arg-type]
+            title_base = (question or str(ai_msg.content)).strip().replace("\n", " ")
+            doc = Document(
+                title=f"Đính chính chuyên gia: {title_base[:120]}",
+                source_name="Chuyên gia dinh dưỡng NutriSmart (Đính chính hội thoại)",
+                raw_text=(
+                    f"## Câu hỏi của người dùng\n{question or '(Không có câu hỏi liền trước)'}\n\n"
+                    f"## Giải đáp chuẩn chuyên môn\n{reply_clean}"
+                ),
+                status="APPROVED",
+                uploaded_by=actor.id,
+                approved_by=actor.id,
+                approved_at=now,
+            )
+            db.add(doc)
+            db.flush()
+            doc_id = doc.id
+
+        write_audit(
+            db, actor.id, "RESOLVE", "chat_message_flags", str(flag.id),
+            after={"status": "RESOLVED", "add_to_rag": bool(payload.add_to_rag), "document_id": str(doc_id) if doc_id else None},
+        )
+        db.commit()
+        db.refresh(flag)
+
+        if doc_id is not None:
+            try:
+                run_indexing_pipeline(str(doc_id))
+            except Exception as exc:  # noqa: BLE001
+                _logger_expert.warning("Index RAG sau khi đính chính flag %s thất bại (Ollama có thể offline): %s", flag.id, exc)
+    else:
+        flag.status = "DISMISSED"  # type: ignore
+        flag.expert_note = note_clean  # type: ignore
+        flag.add_to_rag = False  # type: ignore
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+        write_audit(
+            db, actor.id, "DISMISS", "chat_message_flags", str(flag.id),
+            after={"status": "DISMISSED"},
+        )
+        db.commit()
+        db.refresh(flag)
+
+    return ExpertChatFlagResolveOut(
+        id=flag.id,  # type: ignore[arg-type]
+        status=str(flag.status),
+        expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+        expert_note=flag.expert_note,  # type: ignore[arg-type]
+        add_to_rag=bool(flag.add_to_rag),
+        document_id=doc_id,  # type: ignore[arg-type]
+        resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+    )

@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.deps import get_db, get_current_user
-from app.models import User, ChatSession, ChatMessage
-from app.schemas import ChatIn, ChatMessageOut, ChatReplyOut, CitationOut
+from app.models import User, ChatSession, ChatMessage, ChatMessageFlag
+from app.schemas import ChatIn, ChatMessageOut, ChatReplyOut, CitationOut, ChatFlagIn, ChatFlagSummaryOut
 from app.services import llm
 from app.services import retrieval
 from app.services import guardrails
@@ -83,6 +83,32 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
     return out
 
 
+def _flags_by_message(db: Session, message_ids: list[int]) -> dict[int, ChatFlagSummaryOut]:
+    """Nạp trạng thái flag mới nhất cho các tin nhắn trong lịch sử chat."""
+    if not message_ids:
+        return {}
+    rows = (
+        db.query(ChatMessageFlag)
+        .filter(ChatMessageFlag.message_id.in_(message_ids))  # type: ignore[arg-type]
+        .order_by(ChatMessageFlag.created_at.desc())
+        .all()
+    )
+    out: dict[int, ChatFlagSummaryOut] = {}
+    for f in rows:
+        mid = int(f.message_id)  # type: ignore[arg-type]
+        if mid not in out:
+            out[mid] = ChatFlagSummaryOut(
+                id=f.id,  # type: ignore[arg-type]
+                status=str(f.status),
+                reason=str(f.reason),
+                user_note=f.user_note,  # type: ignore[arg-type]
+                expert_reply=f.expert_reply,  # type: ignore[arg-type]
+                created_at=f.created_at,  # type: ignore[arg-type]
+                resolved_at=f.resolved_at,  # type: ignore[arg-type]
+            )
+    return out
+
+
 @router.get("/messages", response_model=list[ChatMessageOut])
 def history(
     db: Session = Depends(get_db),
@@ -103,15 +129,73 @@ def history(
         .order_by(ChatMessage.id.asc())
         .all()
     )
-    # Trả kèm nguồn trích dẫn để tải lại trang vẫn thấy nguồn
-    cites = _citations_by_message(db, [int(m.id) for m in msgs])  # type: ignore
+    msg_ids = [int(m.id) for m in msgs]  # type: ignore
+    # Trả kèm nguồn trích dẫn và trạng thái đính chính của chuyên gia (nếu có)
+    cites = _citations_by_message(db, msg_ids)
+    flags = _flags_by_message(db, msg_ids)
     return [
         ChatMessageOut(
             id=int(m.id), role=str(m.role), content=str(m.content), created_at=m.created_at,  # type: ignore
             citations=cites.get(int(m.id), []),  # type: ignore
+            flag=flags.get(int(m.id)),  # type: ignore
         )
         for m in msgs
     ]
+
+
+@router.post("/messages/{message_id}/flag", response_model=ChatFlagSummaryOut, status_code=201)
+def flag_message(
+    message_id: int,
+    payload: ChatFlagIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Người dùng gắn cờ câu trả lời AI chưa chuẩn để chuyên gia kiểm duyệt (HITL)."""
+    row = (
+        db.query(ChatMessage, ChatSession)
+        .join(ChatSession, ChatSession.id == ChatMessage.session_id)
+        .filter(ChatMessage.id == message_id, ChatSession.user_id == user.id)  # type: ignore[arg-type]
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Không tìm thấy tin nhắn trong phiên trò chuyện của bạn.")
+    msg, session = row
+    if str(msg.role) != "assistant":
+        raise HTTPException(400, "Chỉ có thể báo cáo câu trả lời của Trợ lý AI.")
+
+    existing = (
+        db.query(ChatMessageFlag)
+        .filter(
+            ChatMessageFlag.message_id == message_id,  # type: ignore[arg-type]
+            ChatMessageFlag.status.in_(("PENDING", "RESOLVED")),  # type: ignore[arg-type]
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(409, "Câu trả lời này đã được gửi chuyên gia kiểm tra hoặc đã đính chính.")
+
+    note = (payload.user_note or "").strip() or None
+    flag = ChatMessageFlag(
+        message_id=int(msg.id),  # type: ignore[arg-type]
+        session_id=session.id,
+        user_id=user.id,
+        reason=payload.reason,
+        user_note=note,
+        status="PENDING",
+    )
+    msg.flagged = True  # type: ignore
+    db.add(flag)
+    db.commit()
+    db.refresh(flag)
+    return ChatFlagSummaryOut(
+        id=flag.id,  # type: ignore[arg-type]
+        status=str(flag.status),
+        reason=str(flag.reason),
+        user_note=flag.user_note,  # type: ignore[arg-type]
+        expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+        created_at=flag.created_at,  # type: ignore[arg-type]
+        resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+    )
 
 
 @router.post("/messages", response_model=ChatReplyOut)

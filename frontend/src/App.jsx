@@ -14,7 +14,7 @@ import AdminDrugs from './pages/AdminDrugs.jsx';
 import AdminAudit from './pages/AdminAudit.jsx';
 import AdminCategories from './pages/AdminCategories.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
-import ExpertCorrections from './pages/ExpertCorrections.jsx';
+import ExpertChatFlags from './pages/ExpertChatFlags.jsx';
 import Articles from './pages/Articles.jsx';
 import ArticleDetail from './pages/ArticleDetail.jsx';
 import Profile from './pages/Profile.jsx';
@@ -33,7 +33,7 @@ const baseNav = [
   { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER', 'EXPERT', 'ADMIN'], badge: 'AI' },
   { to: '/articles', label: 'Kho bài viết', icon: BookOpen, roles: ['USER', 'EXPERT', 'ADMIN'] },
   { to: '/expert/review', label: 'Duyệt tài liệu', icon: FileCheck, roles: ['EXPERT', 'ADMIN'] },
-  { to: '/expert/corrections', label: 'Duyệt ca sửa', icon: ClipboardCheck, roles: ['EXPERT', 'ADMIN'] },
+  { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT', 'ADMIN'] },
   { to: '/admin/users', label: 'Người dùng', icon: Shield, roles: ['ADMIN'] },
   { to: '/admin/categories', label: 'Danh mục', icon: FolderTree, roles: ['ADMIN'] },
   { to: '/admin/audit', label: 'Nhật ký hệ thống', icon: Shield, roles: ['ADMIN'] },
@@ -247,7 +247,8 @@ export default function App() {
           <Route path="/articles/:id" element={<ArticleDetail />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/expert/review" element={<ExpertReview />} />
-          <Route path="/expert/corrections" element={<ExpertCorrections />} />
+          <Route path="/expert/chat-flags" element={<ExpertChatFlags />} />
+          <Route path="/expert/corrections" element={<Navigate to="/expert/chat-flags" replace />} />
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/categories" element={<AdminCategories />} />
           <Route path="/admin/audit" element={<AdminAudit />} />
