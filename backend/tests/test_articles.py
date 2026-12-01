@@ -508,3 +508,75 @@ def test_loc_rac_bai_bao_web_cu():
     assert "Bài viết được viết bởi ThS.BS Nguyễn Văn A" in cleaned
     assert "- Uống đủ nước giúp trao đổi chất tốt hơn." in cleaned
     assert "Trang chủ" not in make_excerpt(cleaned)
+
+
+def test_indexer_loc_rac_footer_cookie_truoc_khi_cat_chunk(monkeypatch):
+    """Indexer loại bỏ rác breadcrumb/footer/cookie trước khi cắt chunk, giữ nguyên nội dung y khoa và raw_text gốc."""
+    from types import SimpleNamespace
+    from app.services import indexer
+
+    raw_goc = (
+        "Trang chủ\n"
+        "Chuyên trang sức khoẻ\n"
+        "Mục lục\n"
+        "Vitamin D giúp hấp thu canxi và duy trì mật độ xương ổn định.\n\n"
+        "Đặt lịch qua App - MyVinmec\n"
+        "Cổng dịch vụ CSKH 24/7\n"
+        "Vinmec Đà Nẵng - 0236 3711 111\n"
+        "Tùy chỉnh cookie\n"
+        "Chấp nhận tất cả"
+    )
+    doc = SimpleNamespace(
+        id=uuid.uuid4(),
+        title="Vai trò của Vitamin D",
+        source_name="Vinmec",
+        source_url="https://www.vinmec.com/vi/tin-tuc/vitamin-d",
+        raw_text=raw_goc,
+    )
+    saved_chunks = []
+
+    class _Query:
+        def __init__(self, model):
+            self.model = model
+
+        def filter(self, *args, **kwargs):
+            return self
+
+        def first(self):
+            return doc
+
+        def delete(self):
+            return 0
+
+    class _FakeSession:
+        def query(self, model):
+            return _Query(model)
+
+        def flush(self):
+            pass
+
+        def add_all(self, items):
+            saved_chunks.extend(items)
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(indexer, "SessionLocal", lambda: _FakeSession())
+    monkeypatch.setattr(indexer, "get_embedding", lambda text, timeout=300.0: [0.1] * 4)
+
+    indexer._index_mot_tai_lieu(str(doc.id))
+
+    assert len(saved_chunks) >= 1
+    combined = "\n".join(c.content for c in saved_chunks)
+    assert "Vitamin D giúp hấp thu canxi và duy trì mật độ xương ổn định." in combined
+    assert "Đặt lịch qua App" not in combined
+    assert "Tùy chỉnh cookie" not in combined
+    assert "Vinmec Đà Nẵng" not in combined
+    assert "Trang chủ" not in combined
+    assert doc.raw_text == raw_goc
