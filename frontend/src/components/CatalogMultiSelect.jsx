@@ -7,12 +7,12 @@ function normalizeSearch(value) {
 }
 
 // hideEmpty: còn mục tự khai báo hiển thị bên dưới → không ghi "Chưa ghi nhận" gây hiểu lầm
-export default function CatalogMultiSelect({ kind, items, selected, onChange, hideEmpty = false }) {
+export default function CatalogMultiSelect({ kind, items, selected, onChange, hideEmpty = false, label: customLabel }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState(new Set());
   const isCondition = kind === 'condition';
-  const label = isCondition ? 'bệnh nền' : 'dị ứng';
+  const label = customLabel || (isCondition ? 'bệnh nền' : 'dị ứng');
   const selectedItems = items.filter((item) => selected.includes(item.id));
   const visibleItems = selectedItems.slice(0, 4);
   const hiddenCount = Math.max(0, selectedItems.length - visibleItems.length);

@@ -162,10 +162,25 @@ EXERCISE_PREFERENCE_LABELS: dict[str, str] = {
     "GYM": "Gym, tập tạ",
     "HOME_WORKOUT": "Tập tại nhà",
     "TEAM_SPORTS": "Thể thao đồng đội (bóng đá, cầu lông...)",
+    "FOOTBALL": "Bóng đá",
+    "BADMINTON": "Cầu lông",
+    "PICKLEBALL": "Pickleball",
+    "TENNIS": "Quần vợt (tennis)",
+    "TABLE_TENNIS": "Bóng bàn",
+    "BASKETBALL": "Bóng rổ",
+    "VOLLEYBALL": "Bóng chuyền",
+    "AEROBICS": "Aerobic, Zumba, nhảy",
+    "PILATES": "Pilates",
+    "HIIT": "HIIT cường độ cao",
+    "MARTIAL_ARTS": "Võ thuật, boxing",
+    "HIKING": "Leo núi, trekking",
+    "JUMP_ROPE": "Nhảy dây",
+    "STAIRS": "Leo cầu thang",
+    "TAI_CHI": "Thái cực quyền, dưỡng sinh",
 }
-ExercisePreference = Literal[
-    "WALKING", "RUNNING", "CYCLING", "SWIMMING", "YOGA", "GYM", "HOME_WORKOUT", "TEAM_SPORTS",
-]
+# Tạo Literal từ chính danh sách trên để không phải viết mã 2 lần
+ExercisePreference = Literal[tuple(EXERCISE_PREFERENCE_LABELS)]  # type: ignore[valid-type]
+MAX_EXERCISE_PREFERENCES = len(EXERCISE_PREFERENCE_LABELS)
 
 
 def _unique_preferences(values: list[str] | None) -> list[str] | None:
@@ -207,7 +222,7 @@ class ProfileIn(BaseModel):
     allergen_ids: list[int] = []
     custom_conditions: list[CustomHealthTerm] = Field(default_factory=list, max_length=10)
     custom_allergens: list[CustomAllergen] = Field(default_factory=list, max_length=10)
-    exercise_preferences: list[ExercisePreference] = Field(default_factory=list, max_length=8)
+    exercise_preferences: list[ExercisePreference] = Field(default_factory=list, max_length=MAX_EXERCISE_PREFERENCES)
 
     @field_validator("exercise_preferences")
     @classmethod
@@ -390,7 +405,7 @@ class UserProfileUpdateIn(BaseModel):
     allergen_ids: list[int] | None = None
     custom_conditions: list[CustomHealthTerm] | None = Field(default=None, max_length=10)
     custom_allergens: list[CustomAllergen] | None = Field(default=None, max_length=10)
-    exercise_preferences: list[ExercisePreference] | None = Field(default=None, max_length=8)
+    exercise_preferences: list[ExercisePreference] | None = Field(default=None, max_length=MAX_EXERCISE_PREFERENCES)
     # Quyền riêng tư: chỉ xử lý bằng AI nội bộ (không gửi dữ liệu ra cloud)
     ai_local_only: bool | None = None
 
