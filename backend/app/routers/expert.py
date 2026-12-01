@@ -404,9 +404,14 @@ _logger_expert = logging.getLogger(__name__)
 # Từ đứng trước tên gọi. Tên một chữ chỉ bị che khi đứng sau các từ này và viết hoa,
 # vì nhiều tên trùng từ thường gặp (Mật, Cam, An...).
 _TRUOC_TEN = (
-    r"(?i:chào|chao|bạn|ban|anh|chị|chi|em|cô|chú|bác|ông|bà|tên|ten|"
+    r"(?i:chào|chao|bạn|ban|anh/chị|anh|chị|chi|em|cô|chú|bác|ông|bà|cảm\s+ơn|cam\s+on|"
+    r"tên\s+tôi\s*:|ten\s+toi\s*:|tên|ten|"
     r"(?:tên|ten|tôi|toi|mình|minh|em)\s+(?:là|la))"
 )
+_GIOI_THIEU_TEN = (
+    r"(?i:(?:tôi|toi|mình|minh|em)\s+(?:là|la)|tên\s+(?:tôi\s+)?(?:là|:)|ten\s+(?:toi\s+)?(?:la|:))"
+)
+_SAU_TEN = r"(?i:ơi|oi|thân\s+mến|than\s+men|nhé|nhe)"
 
 
 def _bo_dau(text: str) -> str:
@@ -414,19 +419,47 @@ def _bo_dau(text: str) -> str:
     return "".join(c for c in tach if not unicodedata.combining(c))
 
 
-def _mask_name(text: str, full_name: str | None) -> str:
-    """Che họ tên, phần cuối của tên ("Bí Mật") và tên gọi sau từ xưng hô ("Chào Mật")."""
+def _name_variants(full_name: str | None) -> tuple[list[str], list[str]]:
     ten = unicodedata.normalize("NFC", full_name or "").split()
     if not ten:
-        return text
+        return [], []
     ten = [t[:1].upper() + t[1:] for t in ten]
     khong_dau = [_bo_dau(t) for t in ten]
+    return ten, khong_dau
+
+
+def _mask_name(text: str, full_name: str | None) -> str:
+    """Che họ tên trong hội thoại:
+    - Họ tên >= 3 từ (hoặc đứng sau cụm giới thiệu): không phân biệt hoa/thường.
+    - Họ tên 2 từ (Thanh Long, Kim Chi...): chỉ che khi viết hoa chữ cái đầu để giữ tên thực phẩm.
+    - Tên cuối đứng sau từ xưng hô/cảm ơn/tên tôi: hoặc trước 'ơi'/'thân mến': che khi viết hoa chữ cái đầu.
+    """
+    ten, khong_dau = _name_variants(full_name)
+    if not ten:
+        return text
+    text = unicodedata.normalize("NFC", text)
 
     for tu in (ten, khong_dau):
-        # Dài trước, ngắn sau; chỉ họ tên đầy đủ mới bỏ qua hoa/thường ("Kim Chi" khác "kim chi")
+        # Sau cụm giới thiệu ("tôi là thanh long", "tên tôi: kim chi") -> che cả chữ thường
+        if len(tu) >= 2:
+            full_pat = r"\s+".join(re.escape(t) for t in tu)
+            text = re.sub(
+                rf"(?<!\w)({_GIOI_THIEU_TEN}\s+){full_pat}(?!\w)",
+                lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+                text,
+                flags=re.IGNORECASE,
+            )
+            # "Chào Nguyễn Mật" (họ + tên cuối)
+            if len(tu) >= 3:
+                ho_ten = rf"{re.escape(tu[0])}\s+{re.escape(tu[-1])}"
+                text = re.sub(
+                    rf"(?<!\w)((?i:chào|chao|cảm\s+ơn|cam\s+on)\s+){ho_ten}(?!\w)",
+                    lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+                    text,
+                )
         for dau in range(len(tu) - 1):
             mau = r"\s+".join(re.escape(t) for t in tu[dau:])
-            co = re.IGNORECASE if dau == 0 else 0
+            co = re.IGNORECASE if (dau == 0 and len(tu) >= 3) else 0
             text = re.sub(rf"(?<!\w){mau}(?!\w)", privacy.NAME_PLACEHOLDER, text, flags=co)
 
     for goi in dict.fromkeys((ten[-1], ten[-1].upper(), khong_dau[-1], khong_dau[-1].upper())):
@@ -435,16 +468,39 @@ def _mask_name(text: str, full_name: str | None) -> str:
             lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
             text,
         )
+        text = re.sub(
+            rf"(?<!\w){re.escape(goi)}(\s+{_SAU_TEN})(?!\w)",
+            lambda m: privacy.NAME_PLACEHOLDER + m.group(1),
+            text,
+        )
     return text
 
 
-def _mask_identity(text: str, full_name: str | None = None) -> str:
-    """Che họ tên, email, SĐT nhưng GIỮ tuổi.
+def _contains_user_name(text: str, full_name: str | None) -> bool:
+    """Kiểm tra văn bản chuyên gia viết có còn tên người dùng viết hoa hay xưng hô trực tiếp không."""
+    ten, khong_dau = _name_variants(full_name)
+    if not ten:
+        return False
+    norm = unicodedata.normalize("NFC", text)
+    for tu in (ten, khong_dau):
+        for dau in range(len(tu) - 1):
+            mau = r"\s+".join(re.escape(t) for t in tu[dau:])
+            if re.search(rf"(?<!\w){mau}(?!\w)", norm):
+                return True
+        if len(tu) >= 3:
+            if re.search(rf"(?<!\w){re.escape(tu[0])}\s+{re.escape(tu[-1])}(?!\w)", norm):
+                return True
+    for goi in dict.fromkeys((ten[-1], ten[-1].upper(), khong_dau[-1], khong_dau[-1].upper())):
+        if re.search(rf"(?<!\w){_TRUOC_TEN}\s+{re.escape(goi)}(?!\w)", norm):
+            return True
+        if re.search(rf"(?<!\w){re.escape(goi)}\s+{_SAU_TEN}(?!\w)", norm):
+            return True
+    return False
 
-    Dùng cho nội dung chuyên gia biên tập vào RAG: mốc tuổi là kiến thức y khoa
-    ("trẻ dưới 1 tuổi không dùng mật ong"), đổi thành khoảng tuổi sẽ sai chuyên môn.
-    """
-    text = _mask_name(unicodedata.normalize("NFC", text), full_name)
+
+def _mask_contacts(text: str) -> str:
+    """Chỉ che email và SĐT trong văn bản chuyên gia lưu RAG, tuyệt đối không đổi từ ngữ y khoa."""
+    text = unicodedata.normalize("NFC", text)
     text = privacy._EMAIL.sub("[email]", text)
     return privacy._PHONE.sub("[số điện thoại]", text)
 
@@ -453,7 +509,8 @@ def _anonymize_text(text: str | None, full_name: str | None = None) -> str | Non
     """Ẩn danh nội dung hội thoại trước khi chuyên gia xem: tên, email, SĐT và tuổi cụ thể."""
     if text is None:
         return None
-    cleaned, _ = privacy.anonymize_messages([{"content": _mask_identity(text, full_name)}])
+    masked = _mask_contacts(_mask_name(text, full_name))
+    cleaned, _ = privacy.anonymize_messages([{"content": masked}])
     return str(cleaned[0]["content"])
 
 
@@ -603,8 +660,13 @@ def resolve_chat_flag(
         if payload.add_to_rag:
             owner = db.query(User).filter(User.id == flag.user_id).first()  # type: ignore[arg-type]
             owner_name = _owner_full_name(owner)
-            safe_q = _mask_identity(rag_question_clean, owner_name)
-            safe_a = _mask_identity(reply_clean, owner_name)
+            if _contains_user_name(rag_question_clean, owner_name) or _contains_user_name(reply_clean, owner_name):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Nội dung lưu kho tri thức vẫn còn chứa tên người dùng, vui lòng viết lại ở dạng tổng quát trước khi lưu.",
+                )
+            safe_q = _mask_contacts(rag_question_clean)
+            safe_a = _mask_contacts(reply_clean)
             doc = Document(
                 title=f"Đính chính chuyên môn: {safe_q[:120]}",
                 source_name=EXPERT_CORRECTION_SOURCE,

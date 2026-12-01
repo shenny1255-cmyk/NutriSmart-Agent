@@ -535,21 +535,31 @@ def test_resolve_khong_luu_rag_thi_khong_co_trang_thai_index(ctx):
 
 
 def test_moc_tuoi_chuyen_gia_viet_khong_bi_doi_trong_rag(ctx, monkeypatch):
-    """Ẩn danh không được đổi mốc tuổi y khoa, nhưng vẫn phải che định danh lọt vào nội dung."""
+    """Ẩn danh không được đổi mốc tuổi y khoa, che email/SĐT, và chặn tên người dùng bằng 400."""
     from app.routers import expert as expert_router
 
     monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda _id: None)
     client = TestClient(app)
+    flag_id = _flag(client, ctx)
+
+    # Nếu chuyên gia lỡ gõ tên người dùng ("Chào Mật") -> trả 400 để tự sửa, không tự thay từ
+    r_bad = _resolve(
+        client, ctx, flag_id, action="RESOLVE", add_to_rag=True,
+        expert_reply="Chào Mật, trẻ dưới 1 tuổi không dùng mật ong.",
+        rag_question="Trẻ dưới 1 tuổi có dùng mật ong được không?",
+    )
+    assert r_bad.status_code == 400
+
     r = _resolve(
-        client, ctx, _flag(client, ctx), action="RESOLVE", add_to_rag=True,
-        expert_reply="Chào Mật, trẻ dưới 1 tuổi không dùng mật ong. Gọi 0901234567 hoặc a@example.com.",
+        client, ctx, flag_id, action="RESOLVE", add_to_rag=True,
+        expert_reply="Trẻ dưới 1 tuổi không dùng mật ong. Gọi 0901234567 hoặc a@example.com.",
         rag_question="Người trên 60 tuổi và trẻ dưới 1 tuổi có dùng mật ong được không?",
     )
     assert r.status_code == 200, r.text
     doc = ctx["db"].query(Document).filter(Document.id == uuid.UUID(r.json()["document_id"])).one()
-    assert "trẻ dưới 1 tuổi không dùng mật ong" in doc.raw_text
+    assert "Trẻ dưới 1 tuổi không dùng mật ong" in doc.raw_text
     assert "Người trên 60 tuổi và trẻ dưới 1 tuổi" in doc.title
-    for lo in ("Chào Mật", "0901234567", "a@example.com"):
+    for lo in ("0901234567", "a@example.com"):
         assert lo not in doc.raw_text
 
 
@@ -557,3 +567,58 @@ def test_noi_dung_hoi_thoai_van_doi_tuoi_thanh_khoang():
     from app.routers.expert import _anonymize_text
 
     assert _anonymize_text("Tôi 22 tuổi", None) == "Tôi 18-24 tuổi"
+
+
+@pytest.mark.parametrize("ten_user, cau_chuan, tu_thuong, ten_hoa", [
+    ("Thanh Long", "nên hạn chế thanh long, mỗi lần khoảng 100 g", "thanh long", "Thanh Long"),
+    ("Kim Chi", "người tăng huyết áp nên hạn chế kim chi vì nhiều muối", "kim chi", "Kim Chi"),
+    ("Hồng Sâm", "người cao huyết áp cần thận trọng khi dùng hồng sâm", "hồng sâm", "Hồng Sâm"),
+    ("Nguyễn Thị Bé", "trẻ em và em bé dưới 1 tuổi không nên dùng mật ong", "em bé", "Nguyễn Thị Bé"),
+])
+def test_ten_trung_thuc_pham_khong_lam_hong_kien_thuc_rag(ctx, monkeypatch, ten_user, cau_chuan, tu_thuong, ten_hoa):
+    """Tên trùng thực phẩm viết thường được giữ nguyên 100% trong Document; viết hoa tên user bị chặn 400."""
+    from app.routers import expert as expert_router
+
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda _id: None)
+    ctx["u1"].full_name = ten_user
+    ctx["db"].commit()
+
+    client = TestClient(app)
+    flag_id = _flag(client, ctx)
+
+    # Chuyên gia viết nhầm tên hoa của user -> trả 400
+    r_bad = _resolve(
+        client, ctx, flag_id, action="RESOLVE", add_to_rag=True,
+        expert_reply=f"Chào {ten_hoa}, {cau_chuan}.",
+        rag_question="Chế độ ăn cho người bệnh nền?",
+    )
+    assert r_bad.status_code == 400
+
+    # Chuyên gia viết kiến thức chuẩn dùng từ thường ("thanh long", "kim chi"...) -> lưu nguyên vẹn
+    r_ok = _resolve(
+        client, ctx, flag_id, action="RESOLVE", add_to_rag=True,
+        expert_reply=cau_chuan,
+        rag_question=f"Có nên ăn {tu_thuong} khi có bệnh nền không?",
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    doc = ctx["db"].query(Document).filter(Document.id == uuid.UUID(r_ok.json()["document_id"])).one()
+    assert cau_chuan in (doc.raw_text or "")
+    assert "người dùng" not in (doc.raw_text or "")
+
+
+def test_get_expert_chat_flags_che_cac_mau_goi_ten_moi(ctx):
+    """GET /expert/chat-flags che được 'Mật ơi', 'Mật thân mến', 'Cảm ơn Mật', 'Tên tôi: Mật', 'Chào Nguyễn Mật'."""
+    from app.services import privacy
+
+    ctx["q_msg"].content = "Mật ơi, Tên tôi: Mật, Chào Nguyễn Mật."
+    ctx["a_msg"].content = "Mật thân mến, Cảm ơn Mật đã chia sẻ."
+    ctx["db"].commit()
+
+    client = TestClient(app)
+    flag_id = _flag(client, ctx)
+    r = client.get("/api/v1/expert/chat-flags?status=PENDING", headers={"Authorization": f"Bearer {ctx['tok_exp']}"})
+    assert r.status_code == 200, r.text
+    item = next(x for x in r.json() if x["id"] == flag_id)
+    for text_field in (item["user_question"], item["ai_answer"]):
+        assert "Mật" not in text_field
+        assert privacy.NAME_PLACEHOLDER in text_field
