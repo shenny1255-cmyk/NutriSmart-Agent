@@ -3,12 +3,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.deps import get_db, get_current_user
-from app.models import User, ChatSession, ChatMessage
-from app.schemas import ChatIn, ChatMessageOut, ChatReplyOut, CitationOut
+from app.models import User, ChatSession, ChatMessage, ChatMessageFlag, Document
+from app.routers.articles import EXPERT_CORRECTION_SOURCES
+from app.schemas import ChatIn, ChatMessageOut, ChatReplyOut, CitationOut, ChatFlagIn, ChatFlagSummaryOut
 from app.services import llm
 from app.services import retrieval
 from app.services import guardrails
@@ -62,15 +64,21 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
         return {}
     rows = db.execute(text("""
         SELECT mc.message_id,
-               -- Bài đã gỡ/xóa sau khi trích dẫn thì không trả id để UI khỏi mở trang 404
-               CASE WHEN d.status = 'APPROVED' AND d.deleted_at IS NULL THEN d.id END AS document_id,
+               -- Bài đã gỡ/xóa hoặc bản đính chính (không có trang đọc) thì không trả id
+               -- để UI khỏi mở trang 404
+               CASE WHEN d.status = 'APPROVED' AND d.deleted_at IS NULL
+                     AND (d.source_name IS NULL OR d.source_name <> ALL(:correction_sources))
+                    THEN d.id END AS document_id,
                d.title, d.source_url, c.content
         FROM message_citations mc
         JOIN doc_chunks c ON c.id = mc.chunk_id
         JOIN documents  d ON d.id = c.document_id
         WHERE mc.message_id = ANY(:ids)
         ORDER BY mc.message_id, mc.rank
-    """), {"ids": message_ids}).mappings().all()
+    """), {
+        "ids": message_ids,
+        "correction_sources": list(EXPERT_CORRECTION_SOURCES),
+    }).mappings().all()
 
     out: dict[int, list[CitationOut]] = {}
     for r in rows:
@@ -80,6 +88,48 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
         out.setdefault(r["message_id"], []).append(
             CitationOut(document_id=r["document_id"], title=r["title"], url=r["source_url"], snippet=snippet)
         )
+    return out
+
+
+def _citations_for_hits(db: Session, hits: list) -> list[dict]:
+    """Trích dẫn trả ngay sau khi chat; bỏ id của bản đính chính vì không có trang đọc."""
+    cites = [retrieval.to_citation(h) for h in hits]
+    ids = [h.document_id for h in hits if h.document_id]
+    if not ids:
+        return cites
+    an = {
+        str(row[0])
+        for row in db.query(Document.id).filter(
+            Document.id.in_(ids),  # type: ignore[attr-defined]
+            Document.source_name.in_(EXPERT_CORRECTION_SOURCES),  # type: ignore[union-attr]
+        )
+    }
+    return [{**c, "document_id": None} if c["document_id"] in an else c for c in cites]
+
+
+def _flags_by_message(db: Session, message_ids: list[int]) -> dict[int, ChatFlagSummaryOut]:
+    """Nạp trạng thái flag mới nhất cho các tin nhắn trong lịch sử chat."""
+    if not message_ids:
+        return {}
+    rows = (
+        db.query(ChatMessageFlag)
+        .filter(ChatMessageFlag.message_id.in_(message_ids))  # type: ignore[arg-type]
+        .order_by(ChatMessageFlag.created_at.desc())
+        .all()
+    )
+    out: dict[int, ChatFlagSummaryOut] = {}
+    for f in rows:
+        mid = int(f.message_id)  # type: ignore[arg-type]
+        if mid not in out:
+            out[mid] = ChatFlagSummaryOut(
+                id=f.id,  # type: ignore[arg-type]
+                status=str(f.status),
+                reason=str(f.reason),
+                user_note=f.user_note,  # type: ignore[arg-type]
+                expert_reply=f.expert_reply,  # type: ignore[arg-type]
+                created_at=f.created_at,  # type: ignore[arg-type]
+                resolved_at=f.resolved_at,  # type: ignore[arg-type]
+            )
     return out
 
 
@@ -103,15 +153,77 @@ def history(
         .order_by(ChatMessage.id.asc())
         .all()
     )
-    # Trả kèm nguồn trích dẫn để tải lại trang vẫn thấy nguồn
-    cites = _citations_by_message(db, [int(m.id) for m in msgs])  # type: ignore
+    msg_ids = [int(m.id) for m in msgs]  # type: ignore
+    # Trả kèm nguồn trích dẫn và trạng thái đính chính của chuyên gia (nếu có)
+    cites = _citations_by_message(db, msg_ids)
+    flags = _flags_by_message(db, msg_ids)
     return [
         ChatMessageOut(
             id=int(m.id), role=str(m.role), content=str(m.content), created_at=m.created_at,  # type: ignore
             citations=cites.get(int(m.id), []),  # type: ignore
+            flag=flags.get(int(m.id)),  # type: ignore
         )
         for m in msgs
     ]
+
+
+@router.post("/messages/{message_id}/flag", response_model=ChatFlagSummaryOut, status_code=201)
+def flag_message(
+    message_id: int,
+    payload: ChatFlagIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Người dùng gắn cờ câu trả lời AI chưa chuẩn để chuyên gia kiểm duyệt (HITL)."""
+    row = (
+        db.query(ChatMessage, ChatSession)
+        .join(ChatSession, ChatSession.id == ChatMessage.session_id)
+        .filter(ChatMessage.id == message_id, ChatSession.user_id == user.id)  # type: ignore[arg-type]
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Không tìm thấy tin nhắn trong phiên trò chuyện của bạn.")
+    msg, session = row
+    if str(msg.role) != "assistant":
+        raise HTTPException(400, "Chỉ có thể báo cáo câu trả lời của Trợ lý AI.")
+
+    existing = (
+        db.query(ChatMessageFlag)
+        .filter(
+            ChatMessageFlag.message_id == message_id,  # type: ignore[arg-type]
+            ChatMessageFlag.status.in_(("PENDING", "RESOLVED")),  # type: ignore[arg-type]
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(409, "Câu trả lời này đã được gửi chuyên gia kiểm tra hoặc đã đính chính.")
+
+    note = (payload.user_note or "").strip() or None
+    flag = ChatMessageFlag(
+        message_id=int(msg.id),  # type: ignore[arg-type]
+        session_id=session.id,
+        user_id=user.id,
+        reason=payload.reason,
+        user_note=note,
+        status="PENDING",
+    )
+    msg.flagged = True  # type: ignore
+    db.add(flag)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Câu trả lời này đã được gửi chuyên gia kiểm tra hoặc đã đính chính.")
+    db.refresh(flag)
+    return ChatFlagSummaryOut(
+        id=flag.id,  # type: ignore[arg-type]
+        status=str(flag.status),
+        reason=str(flag.reason),
+        user_note=flag.user_note,  # type: ignore[arg-type]
+        expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+        created_at=flag.created_at,  # type: ignore[arg-type]
+        resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+    )
 
 
 @router.post("/messages", response_model=ChatReplyOut)
@@ -180,7 +292,7 @@ def send_message(
 
     return ChatReplyOut(
         reply=reply,
-        citations=[CitationOut(**retrieval.to_citation(h)) for h in hits],
+        citations=[CitationOut(**c) for c in _citations_for_hits(db, hits)],
         warnings=warnings,
     )
 
@@ -203,15 +315,19 @@ def stream_message(
     hits = retrieval.search_chunks(db, payload.message, k=TOP_K)
 
     if not _in_scope(db, session, payload.message, hits):
-        db.add(ChatMessage(session_id=session.id, role="assistant", content=topic_guard.REFUSAL))
+        refusal_msg = ChatMessage(session_id=session.id, role="assistant", content=topic_guard.REFUSAL)
+        db.add(refusal_msg)
         db.commit()
+        db.refresh(refusal_msg)
+        refusal_id = int(refusal_msg.id)  # type: ignore[arg-type]
 
         def refusal_events():
             yield f"data: {json.dumps({'token': topic_guard.REFUSAL}, ensure_ascii=False)}\n\n"
-            yield f"data: {json.dumps({'done': True, 'citations': [], 'warnings': []}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'done': True, 'message_id': refusal_id, 'citations': [], 'warnings': []}, ensure_ascii=False)}\n\n"
         return StreamingResponse(refusal_events(), media_type="text/event-stream")
 
     guard_profile = guardrails.profile_from_user(user)
+    cites = _citations_for_hits(db, hits)
     rag_block = retrieval.render_context_block(hits)
     system_prompt = render_system_prompt(ctx) + rag_block
 
@@ -241,11 +357,13 @@ def stream_message(
             yield f"data: {json.dumps({'error': 'Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.'}, ensure_ascii=False)}\n\n"
             return
 
+        answer_id = None
         full_text = "".join(full_reply).strip()
         if full_text:
             answer = ChatMessage(session_id=session.id, role="assistant", content=full_text)
             db.add(answer)
             db.flush()
+            answer_id = int(answer.id)  # type: ignore[arg-type]
             for rank, hit in enumerate(hits, start=1):
                 db.execute(text("""
                     INSERT INTO message_citations (message_id, chunk_id, score, rank)
@@ -254,10 +372,9 @@ def stream_message(
                 """), {"mid": answer.id, "cid": hit.chunk_id, "score": round(hit.score, 4), "rank": rank})
             db.commit()
 
-        cites = [retrieval.to_citation(h) for h in hits]
         # Guardrail chạy SAU LLM, gửi kèm sự kiện kết thúc
         warnings = guardrails.check_chat_reply(full_text, guard_profile, len(hits))
-        done = {"done": True, "citations": cites, "warnings": warnings}
+        done = {"done": True, "message_id": answer_id, "citations": cites, "warnings": warnings}
         yield f"data: {json.dumps(done, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

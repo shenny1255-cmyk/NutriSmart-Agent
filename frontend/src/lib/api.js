@@ -130,7 +130,7 @@ export const api = {
                 onToken?.(parsed.token);
               }
               if (parsed.done) {
-                onDone?.(parsed.citations || [], parsed.warnings || []);
+                onDone?.(parsed.citations || [], parsed.warnings || [], parsed.message_id ?? null);
               }
             } catch (e) {
               console.error('Lỗi parse SSE token:', e);
@@ -144,6 +144,10 @@ export const api = {
   },
   chatHistory: () => request('/chat/messages'),
   clearChatHistory: () => request('/chat/messages', { method: 'DELETE' }),
+  flagChatMessage: (messageId, payload) => request(`/chat/messages/${messageId}/flag`, {
+    method: 'POST',
+    body: payload,
+  }),
   analyzeMeal: (file) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -184,6 +188,11 @@ export const api = {
   updateDocCategory: (id, payload) => request(`/admin/doc-categories/${id}`, { method: 'PATCH', body: payload }),
   deleteDocCategory: (id) => request(`/admin/doc-categories/${id}`, { method: 'DELETE' }),
   // Expert
+  expertChatFlags: (status = 'PENDING') => request(`/expert/chat-flags?status=${encodeURIComponent(status)}`),
+  resolveExpertChatFlag: (flagId, payload) => request(`/expert/chat-flags/${flagId}/resolve`, {
+    method: 'PATCH',
+    body: payload,
+  }),
   visionFeedbackQueue: () => request('/expert/vision-feedback'),
   reviewVisionFeedback: (id, payload) => request(`/expert/vision-feedback/${id}/review`, { method: 'PATCH', body: payload }),
   fewShotExamples: () => request('/expert/few-shot'),

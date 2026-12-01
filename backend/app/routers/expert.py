@@ -1,17 +1,26 @@
+import logging
+import re
+import unicodedata
 from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, File, Form, Query, UploadFile
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, require_role
-from app.models import User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample
+from app.models import (
+    User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample,
+    ChatMessageFlag, ChatMessage,
+)
 from app.schemas import (
     DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
     DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn, DocExtractOut, ImageUploadOut,
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
+    ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
 )
-from app.services import few_shot
+from app.routers.articles import EXPERT_CORRECTION_SOURCE
+from app.services import few_shot, guardrails, privacy
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
 from app.services.doc_upload import (
@@ -386,3 +395,330 @@ def reset_demo_documents(
                 after={"documents_deleted": documents, "chunks_deleted": chunks})
     db.commit()
     return {"message": f"Đã xóa {documents} tài liệu và {chunks} đoạn vector."}
+
+
+# ---------- Kiểm duyệt phản hồi AI Chat (HITL Flag) ----------
+
+_logger_expert = logging.getLogger(__name__)
+
+# Từ đứng trước tên gọi. Tên một chữ chỉ bị che khi đứng sau các từ này và viết hoa,
+# vì nhiều tên trùng từ thường gặp (Mật, Cam, An...).
+_TRUOC_TEN = (
+    r"(?i:chào|chao|bạn|ban|anh/chị|anh|chị|chi|em|cô|chú|bác|ông|bà|cảm\s+ơn|cam\s+on|"
+    r"tên\s+tôi\s*:|ten\s+toi\s*:|tên|ten|"
+    r"(?:tên|ten|tôi|toi|mình|minh|em)\s+(?:là|la))"
+)
+_GIOI_THIEU_TEN = (
+    r"(?i:(?:tôi|toi|mình|minh|em)\s+(?:là|la)|tên\s+(?:tôi\s+)?(?:là|:)|ten\s+(?:toi\s+)?(?:la|:))"
+)
+_SAU_TEN = r"(?i:ơi|oi|thân\s+mến|than\s+men|nhé|nhe)"
+
+
+def _bo_dau(text: str) -> str:
+    tach = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in tach if not unicodedata.combining(c))
+
+
+def _name_variants(full_name: str | None) -> tuple[list[str], list[str]]:
+    ten = unicodedata.normalize("NFC", full_name or "").split()
+    if not ten:
+        return [], []
+    ten = [t[:1].upper() + t[1:] for t in ten]
+    khong_dau = [_bo_dau(t) for t in ten]
+    return ten, khong_dau
+
+
+def _mask_name(text: str, full_name: str | None) -> str:
+    """Che họ tên trong hội thoại:
+    - Họ tên >= 3 từ (hoặc đứng sau cụm giới thiệu): không phân biệt hoa/thường.
+    - Họ tên 2 từ (Thanh Long, Kim Chi...): chỉ che khi viết hoa chữ cái đầu để giữ tên thực phẩm.
+    - Tên cuối đứng sau từ xưng hô/cảm ơn/tên tôi: hoặc trước 'ơi'/'thân mến': che khi viết hoa chữ cái đầu.
+    """
+    ten, khong_dau = _name_variants(full_name)
+    if not ten:
+        return text
+    text = unicodedata.normalize("NFC", text)
+
+    for tu in (ten, khong_dau):
+        # Sau cụm giới thiệu ("tôi là thanh long", "tên tôi: kim chi") -> che cả chữ thường
+        if len(tu) >= 2:
+            full_pat = r"\s+".join(re.escape(t) for t in tu)
+            text = re.sub(
+                rf"(?<!\w)({_GIOI_THIEU_TEN}\s+){full_pat}(?!\w)",
+                lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+                text,
+                flags=re.IGNORECASE,
+            )
+            # "Chào Nguyễn Mật" (họ + tên cuối)
+            if len(tu) >= 3:
+                ho_ten = rf"{re.escape(tu[0])}\s+{re.escape(tu[-1])}"
+                text = re.sub(
+                    rf"(?<!\w)((?i:chào|chao|cảm\s+ơn|cam\s+on)\s+){ho_ten}(?!\w)",
+                    lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+                    text,
+                )
+        for dau in range(len(tu) - 1):
+            mau = r"\s+".join(re.escape(t) for t in tu[dau:])
+            co = re.IGNORECASE if (dau == 0 and len(tu) >= 3) else 0
+            text = re.sub(rf"(?<!\w){mau}(?!\w)", privacy.NAME_PLACEHOLDER, text, flags=co)
+
+    for goi in dict.fromkeys((ten[-1], ten[-1].upper(), khong_dau[-1], khong_dau[-1].upper())):
+        text = re.sub(
+            rf"(?<!\w)({_TRUOC_TEN}\s+){re.escape(goi)}(?!\w)",
+            lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+            text,
+        )
+        text = re.sub(
+            rf"(?<!\w){re.escape(goi)}(\s+{_SAU_TEN})(?!\w)",
+            lambda m: privacy.NAME_PLACEHOLDER + m.group(1),
+            text,
+        )
+    return text
+
+
+def _contains_user_name(text: str, full_name: str | None) -> bool:
+    """Kiểm tra văn bản chuyên gia viết có còn tên người dùng viết hoa hay xưng hô trực tiếp không."""
+    ten, khong_dau = _name_variants(full_name)
+    if not ten:
+        return False
+    norm = unicodedata.normalize("NFC", text)
+    for tu in (ten, khong_dau):
+        for dau in range(len(tu) - 1):
+            mau = r"\s+".join(re.escape(t) for t in tu[dau:])
+            if re.search(rf"(?<!\w){mau}(?!\w)", norm):
+                return True
+        if len(tu) >= 3:
+            if re.search(rf"(?<!\w){re.escape(tu[0])}\s+{re.escape(tu[-1])}(?!\w)", norm):
+                return True
+    for goi in dict.fromkeys((ten[-1], ten[-1].upper(), khong_dau[-1], khong_dau[-1].upper())):
+        if re.search(rf"(?<!\w){_TRUOC_TEN}\s+{re.escape(goi)}(?!\w)", norm):
+            return True
+        if re.search(rf"(?<!\w){re.escape(goi)}\s+{_SAU_TEN}(?!\w)", norm):
+            return True
+    return False
+
+
+def _mask_contacts(text: str) -> str:
+    """Chỉ che email và SĐT trong văn bản chuyên gia lưu RAG, tuyệt đối không đổi từ ngữ y khoa."""
+    text = unicodedata.normalize("NFC", text)
+    text = privacy._EMAIL.sub("[email]", text)
+    return privacy._PHONE.sub("[số điện thoại]", text)
+
+
+def _anonymize_text(text: str | None, full_name: str | None = None) -> str | None:
+    """Ẩn danh nội dung hội thoại trước khi chuyên gia xem: tên, email, SĐT và tuổi cụ thể."""
+    if text is None:
+        return None
+    masked = _mask_contacts(_mask_name(text, full_name))
+    cleaned, _ = privacy.anonymize_messages([{"content": masked}])
+    return str(cleaned[0]["content"])
+
+
+def _owner_full_name(owner: User | None) -> str | None:
+    if owner is None:
+        return None
+    prof_name = getattr(getattr(owner, "profile", None), "full_name", None)
+    return getattr(owner, "full_name", None) or prof_name
+
+
+def _anonymized_health_summary(user: User | None) -> dict:
+    """Chỉ trả thông tin sức khỏe ẩn danh (mục tiêu, bệnh nền, dị ứng), tuyệt đối không lộ PII."""
+    if user is None:
+        return {"goal": None, "conditions": [], "allergies": []}
+    gp = guardrails.profile_from_user(user)
+    info = getattr(user, "profile", None)
+    ten = _owner_full_name(user)
+    return {
+        "goal": getattr(info, "goal", None) if info is not None else None,
+        # Ô tự khai báo là chữ tự do nên cũng có thể chứa thông tin định danh
+        "conditions": [_anonymize_text(c, ten) for c in gp.conditions],
+        "allergies": [_anonymize_text(a, ten) for a in gp.allergens],
+    }
+
+
+def _rag_ready(db: Session, doc_id: UUID) -> bool:
+    """Tài liệu chỉ tìm được qua RAG khi có đoạn và mọi đoạn đều có embedding."""
+    tong, co_vector = (
+        db.query(func.count(DocChunk.id), func.count(DocChunk.embedding))
+        .filter(DocChunk.document_id == doc_id)  # type: ignore[arg-type]
+        .one()
+    )
+    return tong > 0 and tong == co_vector
+
+
+def _preceding_user_question(db: Session, session_id, message_id: int) -> str | None:
+    q = (
+        db.query(ChatMessage.content)
+        .filter(
+            ChatMessage.session_id == session_id,
+            ChatMessage.role == "user",  # type: ignore[arg-type]
+            ChatMessage.id < message_id,  # type: ignore[arg-type]
+        )
+        .order_by(ChatMessage.id.desc())
+        .first()
+    )
+    return str(q[0]) if q else None
+
+
+@router.get("/chat-flags", response_model=list[ExpertChatFlagOut])
+def list_chat_flags(
+    status: str = Query("PENDING", pattern="^(PENDING|RESOLVED|DISMISSED|ALL)$"),
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Danh sách tin nhắn AI bị người dùng gắn cờ kèm ngữ cảnh hỏi-đáp đã ẩn danh PII."""
+    from app.routers.chat import _citations_by_message
+
+    q = db.query(ChatMessageFlag, ChatMessage).join(
+        ChatMessage, ChatMessage.id == ChatMessageFlag.message_id
+    )
+    if status != "ALL":
+        q = q.filter(ChatMessageFlag.status == status)  # type: ignore[arg-type]
+    rows = q.order_by(ChatMessageFlag.created_at.desc()).limit(100).all()
+
+    msg_ids = [int(msg.id) for _, msg in rows]  # type: ignore[arg-type]
+    cites_map = _citations_by_message(db, msg_ids)
+
+    user_ids = list({flag.user_id for flag, _ in rows})
+    users_by_id = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}  # type: ignore[arg-type]
+        if user_ids else {}
+    )
+
+    out: list[ExpertChatFlagOut] = []
+    for flag, msg in rows:
+        mid = int(msg.id)  # type: ignore[arg-type]
+        owner = users_by_id.get(flag.user_id)
+        owner_name = _owner_full_name(owner)
+        raw_question = _preceding_user_question(db, flag.session_id, mid)
+        out.append(
+            ExpertChatFlagOut(
+                id=flag.id,  # type: ignore[arg-type]
+                message_id=mid,
+                user_question=_anonymize_text(raw_question, owner_name),
+                ai_answer=_anonymize_text(str(msg.content), owner_name) or "",
+                citations=cites_map.get(mid, []),
+                reason=str(flag.reason),
+                user_note=_anonymize_text(flag.user_note, owner_name),  # type: ignore[arg-type]
+                status=str(flag.status),
+                expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+                expert_note=flag.expert_note,  # type: ignore[arg-type]
+                add_to_rag=bool(flag.add_to_rag),
+                user_health_summary=_anonymized_health_summary(owner),
+                created_at=flag.created_at,  # type: ignore[arg-type]
+                resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+            )
+        )
+    return out
+
+
+@router.patch("/chat-flags/{flag_id}/resolve", response_model=ExpertChatFlagResolveOut)
+def resolve_chat_flag(
+    flag_id: UUID,
+    payload: ExpertChatFlagResolveIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Chuyên gia đính chính (RESOLVE -> lưu & index RAG từ rag_question phi định danh) hoặc bỏ qua (DISMISS)."""
+    row = (
+        db.query(ChatMessageFlag, ChatMessage)
+        .join(ChatMessage, ChatMessage.id == ChatMessageFlag.message_id)
+        .filter(ChatMessageFlag.id == flag_id)  # type: ignore[arg-type]
+        .with_for_update(of=ChatMessageFlag)
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Không tìm thấy báo cáo phản hồi AI này.")
+    flag, _ai_msg = row
+    if str(flag.status) != "PENDING":
+        raise HTTPException(status_code=409, detail="Báo cáo này đã được xử lý trước đó.")
+
+    now = datetime.now(timezone.utc)
+    note_clean = (payload.expert_note or "").strip() or None
+    doc_id = None
+    rag_indexed = None
+
+    if payload.action == "RESOLVE":
+        reply_clean = (payload.expert_reply or "").strip()
+        if not reply_clean:
+            raise HTTPException(400, "Vui lòng nhập câu trả lời đính chính chuyên môn.")
+
+        rag_question_clean = (payload.rag_question or "").strip()
+        if payload.add_to_rag and not rag_question_clean:
+            raise HTTPException(
+                400,
+                "Vui lòng nhập câu hỏi tổng quát phi định danh (rag_question) để lưu vào kho tri thức RAG.",
+            )
+
+        flag.status = "RESOLVED"  # type: ignore
+        flag.expert_reply = reply_clean  # type: ignore
+        flag.expert_note = note_clean  # type: ignore
+        flag.add_to_rag = bool(payload.add_to_rag)  # type: ignore
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+
+        if payload.add_to_rag:
+            owner = db.query(User).filter(User.id == flag.user_id).first()  # type: ignore[arg-type]
+            owner_name = _owner_full_name(owner)
+            if _contains_user_name(rag_question_clean, owner_name) or _contains_user_name(reply_clean, owner_name):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Nội dung lưu kho tri thức vẫn còn chứa tên người dùng, vui lòng viết lại ở dạng tổng quát trước khi lưu.",
+                )
+            safe_q = _mask_contacts(rag_question_clean)
+            safe_a = _mask_contacts(reply_clean)
+            doc = Document(
+                title=f"Đính chính chuyên môn: {safe_q[:120]}",
+                source_name=EXPERT_CORRECTION_SOURCE,
+                raw_text=(
+                    f"## Câu hỏi tổng quát\n{safe_q}\n\n"
+                    f"## Giải đáp chuẩn chuyên môn\n{safe_a}"
+                ),
+                status="APPROVED",
+                uploaded_by=actor.id,
+                approved_by=actor.id,
+                approved_at=now,
+            )
+            db.add(doc)
+            db.flush()
+            doc_id = doc.id
+
+        write_audit(
+            db, actor.id, "RESOLVE", "chat_message_flags", str(flag.id),
+            after={"status": "RESOLVED", "add_to_rag": bool(payload.add_to_rag), "document_id": str(doc_id) if doc_id else None},
+        )
+        db.commit()
+        db.refresh(flag)
+
+        if doc_id is not None:
+            rag_indexed = False
+            try:
+                # Pipeline tự nuốt lỗi Ollama (lưu chunk không có embedding) nên phải kiểm tra lại
+                run_indexing_pipeline(str(doc_id))
+                rag_indexed = _rag_ready(db, doc_id)
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()   # phần cập nhật flag đã commit ở trên, không bị ảnh hưởng
+                _logger_expert.warning("Index RAG sau khi đính chính flag %s thất bại (Ollama có thể offline): %s", flag.id, exc)
+    else:
+        flag.status = "DISMISSED"  # type: ignore
+        flag.expert_note = note_clean  # type: ignore
+        flag.add_to_rag = False  # type: ignore
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+        write_audit(
+            db, actor.id, "DISMISS", "chat_message_flags", str(flag.id),
+            after={"status": "DISMISSED"},
+        )
+        db.commit()
+        db.refresh(flag)
+
+    return ExpertChatFlagResolveOut(
+        id=flag.id,  # type: ignore[arg-type]
+        status=str(flag.status),
+        expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+        expert_note=flag.expert_note,  # type: ignore[arg-type]
+        add_to_rag=bool(flag.add_to_rag),
+        document_id=doc_id,  # type: ignore[arg-type]
+        rag_indexed=rag_indexed,
+        resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+    )

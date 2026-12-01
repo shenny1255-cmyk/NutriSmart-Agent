@@ -4,8 +4,8 @@ import { LogoMark } from '../components/Logo.jsx';
 
 // Phiên bản chính sách - phải khớp CONSENT_VERSION ở backend/app/services/consent.py.
 // Đổi nội dung (thêm mục đích xử lý, thêm bên nhận dữ liệu...) → tăng phiên bản.
-export const POLICY_VERSION = '1.2';
-export const POLICY_DATE = '18/11/2026';
+export const POLICY_VERSION = '1.3';
+export const POLICY_DATE = '02/12/2026';
 
 const SECTIONS = [
   {
@@ -32,6 +32,7 @@ const SECTIONS = [
       'Cảnh báo an toàn: món có chất bạn dị ứng, món không phù hợp bệnh nền, khẩu phần quá thấp hoặc quá cao.',
       'Ước lượng dinh dưỡng từ ảnh món ăn.',
       'Đo sai số và cải thiện ước lượng khẩu phần: hệ thống lưu tên món, gram AI dự đoán và gram bạn chốt. Ảnh món ăn không được lưu lại. Chuyên gia có thể duyệt ca sửa ở dạng không kèm danh tính; ca đã duyệt chỉ gồm tên món, tên thành phần và gram, và có thể được gửi tới AI đám mây làm ví dụ khi người dùng khác quét món tương tự.',
+      'Kiểm duyệt & đính chính phản hồi AI Chat: khi bạn báo cáo một câu trả lời của Trợ lý AI chưa chuẩn, chuyên gia dinh dưỡng sẽ xem câu hỏi, câu trả lời bị báo cáo, ghi chú, mục tiêu, bệnh nền và dị ứng của bạn. Hệ thống tự động che họ tên, email, số điện thoại và đổi tuổi thành khoảng tuổi trước khi hiển thị; việc che tự động có thể bỏ sót, nên bạn không nên ghi thông tin định danh vào tin nhắn hoặc ghi chú. Nếu chuyên gia chọn lưu đính chính vào kho tri thức RAG, hệ thống lưu câu hỏi tổng quát và câu trả lời do chuyên gia biên tập, không tự động sao chép câu hỏi gốc của bạn. Nội dung này được dùng để trả lời người dùng khác, có thể được gửi tới AI đám mây, và không tự động bị xóa khi bạn xóa tài khoản.',
     ],
     after: 'Chúng tôi không bán dữ liệu, không dùng cho quảng cáo và không chia sẻ cho bên thứ ba nào ngoài nhà cung cấp AI nêu ở mục 4 (chỉ khi bạn đồng ý).',
   },
