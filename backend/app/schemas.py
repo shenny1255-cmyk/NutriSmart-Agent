@@ -943,6 +943,8 @@ class ExpertChatFlagResolveOut(BaseModel):
     expert_note: str | None = None
     add_to_rag: bool
     document_id: UUID | None = None
+    # None = không lưu RAG; False = đã lưu tài liệu nhưng chưa có đủ embedding nên AI chưa tìm thấy
+    rag_indexed: bool | None = None
     resolved_at: datetime | None = None
 
 

@@ -1,8 +1,11 @@
 import logging
+import re
+import unicodedata
 from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, File, Form, Query, UploadFile
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, require_role
@@ -16,8 +19,8 @@ from app.schemas import (
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
     ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
 )
-from app.services import few_shot, guardrails
-from app.services.privacy import anonymize_messages
+from app.routers.articles import EXPERT_CORRECTION_SOURCE
+from app.services import few_shot, guardrails, privacy
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
 from app.services.doc_upload import (
@@ -397,14 +400,60 @@ def reset_demo_documents(
 # ---------- Kiểm duyệt phản hồi AI Chat (HITL Flag) ----------
 
 _logger_expert = logging.getLogger(__name__)
-EXPERT_CORRECTION_SOURCE = "Đính chính chuyên môn NutriSmart"
+
+# Từ đứng trước tên gọi. Tên một chữ chỉ bị che khi đứng sau các từ này và viết hoa,
+# vì nhiều tên trùng từ thường gặp (Mật, Cam, An...).
+_TRUOC_TEN = (
+    r"(?i:chào|chao|bạn|ban|anh|chị|chi|em|cô|chú|bác|ông|bà|tên|ten|"
+    r"(?:tên|ten|tôi|toi|mình|minh|em)\s+(?:là|la))"
+)
+
+
+def _bo_dau(text: str) -> str:
+    tach = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in tach if not unicodedata.combining(c))
+
+
+def _mask_name(text: str, full_name: str | None) -> str:
+    """Che họ tên, phần cuối của tên ("Bí Mật") và tên gọi sau từ xưng hô ("Chào Mật")."""
+    ten = unicodedata.normalize("NFC", full_name or "").split()
+    if not ten:
+        return text
+    ten = [t[:1].upper() + t[1:] for t in ten]
+    khong_dau = [_bo_dau(t) for t in ten]
+
+    for tu in (ten, khong_dau):
+        # Dài trước, ngắn sau; chỉ họ tên đầy đủ mới bỏ qua hoa/thường ("Kim Chi" khác "kim chi")
+        for dau in range(len(tu) - 1):
+            mau = r"\s+".join(re.escape(t) for t in tu[dau:])
+            co = re.IGNORECASE if dau == 0 else 0
+            text = re.sub(rf"(?<!\w){mau}(?!\w)", privacy.NAME_PLACEHOLDER, text, flags=co)
+
+    for goi in dict.fromkeys((ten[-1], ten[-1].upper(), khong_dau[-1], khong_dau[-1].upper())):
+        text = re.sub(
+            rf"(?<!\w)({_TRUOC_TEN}\s+){re.escape(goi)}(?!\w)",
+            lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+            text,
+        )
+    return text
+
+
+def _mask_identity(text: str, full_name: str | None = None) -> str:
+    """Che họ tên, email, SĐT nhưng GIỮ tuổi.
+
+    Dùng cho nội dung chuyên gia biên tập vào RAG: mốc tuổi là kiến thức y khoa
+    ("trẻ dưới 1 tuổi không dùng mật ong"), đổi thành khoảng tuổi sẽ sai chuyên môn.
+    """
+    text = _mask_name(unicodedata.normalize("NFC", text), full_name)
+    text = privacy._EMAIL.sub("[email]", text)
+    return privacy._PHONE.sub("[số điện thoại]", text)
 
 
 def _anonymize_text(text: str | None, full_name: str | None = None) -> str | None:
-    """Ẩn danh hóa họ tên, email, SĐT, tuổi trong nội dung văn bản (Nghị định 13)."""
+    """Ẩn danh nội dung hội thoại trước khi chuyên gia xem: tên, email, SĐT và tuổi cụ thể."""
     if text is None:
         return None
-    cleaned, _ = anonymize_messages([{"content": text}], full_name=full_name)
+    cleaned, _ = privacy.anonymize_messages([{"content": _mask_identity(text, full_name)}])
     return str(cleaned[0]["content"])
 
 
@@ -421,11 +470,23 @@ def _anonymized_health_summary(user: User | None) -> dict:
         return {"goal": None, "conditions": [], "allergies": []}
     gp = guardrails.profile_from_user(user)
     info = getattr(user, "profile", None)
+    ten = _owner_full_name(user)
     return {
         "goal": getattr(info, "goal", None) if info is not None else None,
-        "conditions": list(gp.conditions),
-        "allergies": list(gp.allergens),
+        # Ô tự khai báo là chữ tự do nên cũng có thể chứa thông tin định danh
+        "conditions": [_anonymize_text(c, ten) for c in gp.conditions],
+        "allergies": [_anonymize_text(a, ten) for a in gp.allergens],
     }
+
+
+def _rag_ready(db: Session, doc_id: UUID) -> bool:
+    """Tài liệu chỉ tìm được qua RAG khi có đoạn và mọi đoạn đều có embedding."""
+    tong, co_vector = (
+        db.query(func.count(DocChunk.id), func.count(DocChunk.embedding))
+        .filter(DocChunk.document_id == doc_id)  # type: ignore[arg-type]
+        .one()
+    )
+    return tong > 0 and tong == co_vector
 
 
 def _preceding_user_question(db: Session, session_id, message_id: int) -> str | None:
@@ -518,6 +579,7 @@ def resolve_chat_flag(
     now = datetime.now(timezone.utc)
     note_clean = (payload.expert_note or "").strip() or None
     doc_id = None
+    rag_indexed = None
 
     if payload.action == "RESOLVE":
         reply_clean = (payload.expert_reply or "").strip()
@@ -541,8 +603,8 @@ def resolve_chat_flag(
         if payload.add_to_rag:
             owner = db.query(User).filter(User.id == flag.user_id).first()  # type: ignore[arg-type]
             owner_name = _owner_full_name(owner)
-            safe_q = _anonymize_text(rag_question_clean, owner_name) or rag_question_clean
-            safe_a = _anonymize_text(reply_clean, owner_name) or reply_clean
+            safe_q = _mask_identity(rag_question_clean, owner_name)
+            safe_a = _mask_identity(reply_clean, owner_name)
             doc = Document(
                 title=f"Đính chính chuyên môn: {safe_q[:120]}",
                 source_name=EXPERT_CORRECTION_SOURCE,
@@ -567,9 +629,13 @@ def resolve_chat_flag(
         db.refresh(flag)
 
         if doc_id is not None:
+            rag_indexed = False
             try:
+                # Pipeline tự nuốt lỗi Ollama (lưu chunk không có embedding) nên phải kiểm tra lại
                 run_indexing_pipeline(str(doc_id))
+                rag_indexed = _rag_ready(db, doc_id)
             except Exception as exc:  # noqa: BLE001
+                db.rollback()   # phần cập nhật flag đã commit ở trên, không bị ảnh hưởng
                 _logger_expert.warning("Index RAG sau khi đính chính flag %s thất bại (Ollama có thể offline): %s", flag.id, exc)
     else:
         flag.status = "DISMISSED"  # type: ignore
@@ -591,5 +657,6 @@ def resolve_chat_flag(
         expert_note=flag.expert_note,  # type: ignore[arg-type]
         add_to_rag=bool(flag.add_to_rag),
         document_id=doc_id,  # type: ignore[arg-type]
+        rag_indexed=rag_indexed,
         resolved_at=flag.resolved_at,  # type: ignore[arg-type]
     )

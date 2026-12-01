@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.deps import get_db, get_current_user
-from app.models import User, ChatSession, ChatMessage, ChatMessageFlag
+from app.models import User, ChatSession, ChatMessage, ChatMessageFlag, Document
+from app.routers.articles import EXPERT_CORRECTION_SOURCES
 from app.schemas import ChatIn, ChatMessageOut, ChatReplyOut, CitationOut, ChatFlagIn, ChatFlagSummaryOut
 from app.services import llm
 from app.services import retrieval
@@ -63,15 +64,21 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
         return {}
     rows = db.execute(text("""
         SELECT mc.message_id,
-               -- Bài đã gỡ/xóa sau khi trích dẫn thì không trả id để UI khỏi mở trang 404
-               CASE WHEN d.status = 'APPROVED' AND d.deleted_at IS NULL THEN d.id END AS document_id,
+               -- Bài đã gỡ/xóa hoặc bản đính chính (không có trang đọc) thì không trả id
+               -- để UI khỏi mở trang 404
+               CASE WHEN d.status = 'APPROVED' AND d.deleted_at IS NULL
+                     AND (d.source_name IS NULL OR d.source_name <> ALL(:correction_sources))
+                    THEN d.id END AS document_id,
                d.title, d.source_url, c.content
         FROM message_citations mc
         JOIN doc_chunks c ON c.id = mc.chunk_id
         JOIN documents  d ON d.id = c.document_id
         WHERE mc.message_id = ANY(:ids)
         ORDER BY mc.message_id, mc.rank
-    """), {"ids": message_ids}).mappings().all()
+    """), {
+        "ids": message_ids,
+        "correction_sources": list(EXPERT_CORRECTION_SOURCES),
+    }).mappings().all()
 
     out: dict[int, list[CitationOut]] = {}
     for r in rows:
@@ -82,6 +89,22 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
             CitationOut(document_id=r["document_id"], title=r["title"], url=r["source_url"], snippet=snippet)
         )
     return out
+
+
+def _citations_for_hits(db: Session, hits: list) -> list[dict]:
+    """Trích dẫn trả ngay sau khi chat; bỏ id của bản đính chính vì không có trang đọc."""
+    cites = [retrieval.to_citation(h) for h in hits]
+    ids = [h.document_id for h in hits if h.document_id]
+    if not ids:
+        return cites
+    an = {
+        str(row[0])
+        for row in db.query(Document.id).filter(
+            Document.id.in_(ids),  # type: ignore[attr-defined]
+            Document.source_name.in_(EXPERT_CORRECTION_SOURCES),  # type: ignore[union-attr]
+        )
+    }
+    return [{**c, "document_id": None} if c["document_id"] in an else c for c in cites]
 
 
 def _flags_by_message(db: Session, message_ids: list[int]) -> dict[int, ChatFlagSummaryOut]:
@@ -269,7 +292,7 @@ def send_message(
 
     return ChatReplyOut(
         reply=reply,
-        citations=[CitationOut(**retrieval.to_citation(h)) for h in hits],
+        citations=[CitationOut(**c) for c in _citations_for_hits(db, hits)],
         warnings=warnings,
     )
 
@@ -304,6 +327,7 @@ def stream_message(
         return StreamingResponse(refusal_events(), media_type="text/event-stream")
 
     guard_profile = guardrails.profile_from_user(user)
+    cites = _citations_for_hits(db, hits)
     rag_block = retrieval.render_context_block(hits)
     system_prompt = render_system_prompt(ctx) + rag_block
 
@@ -348,7 +372,6 @@ def stream_message(
                 """), {"mid": answer.id, "cid": hit.chunk_id, "score": round(hit.score, 4), "rank": rank})
             db.commit()
 
-        cites = [retrieval.to_citation(h) for h in hits]
         # Guardrail chạy SAU LLM, gửi kèm sự kiện kết thúc
         warnings = guardrails.check_chat_reply(full_text, guard_profile, len(hits))
         done = {"done": True, "message_id": answer_id, "citations": cites, "warnings": warnings}

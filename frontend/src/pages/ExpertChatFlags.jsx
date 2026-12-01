@@ -30,7 +30,7 @@ export default function ExpertChatFlags() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [feedback, setFeedback] = useState(null);
+  const [feedback, setFeedback] = useState(null);   // { tone, text }
 
   // State riêng cho từng thẻ: { [flagId]: { reply, note, ragQuestion, addToRag, busy } }
   const [drafts, setDrafts] = useState({});
@@ -53,7 +53,7 @@ export default function ExpertChatFlags() {
         });
         setDrafts(nextDrafts);
       })
-      .catch((e) => setError(e.detail || e.message || 'Không tải được danh sách phản hồi AI.'))
+      .catch((e) => setError(e.message || 'Không tải được danh sách phản hồi AI.'))
       .finally(() => setLoading(false));
   }
 
@@ -90,14 +90,21 @@ export default function ExpertChatFlags() {
         add_to_rag: Boolean(draft.addToRag),
         rag_question: action === 'RESOLVE' && draft.addToRag ? draft.ragQuestion.trim() : null,
       });
-      setFeedback(
-        action === 'RESOLVE'
-          ? `Đã gửi đính chính tới người dùng${res.document_id ? ' và lưu vào kho tri thức RAG.' : '.'}`
-          : 'Đã bỏ qua báo cáo này (AI trả lời đúng).',
-      );
+      if (action !== 'RESOLVE') {
+        setFeedback({ tone: 'success', text: 'Đã bỏ qua báo cáo này (AI trả lời đúng).' });
+      } else if (!res.document_id) {
+        setFeedback({ tone: 'success', text: 'Đã gửi đính chính tới người dùng.' });
+      } else if (res.rag_indexed) {
+        setFeedback({ tone: 'success', text: 'Đã gửi đính chính tới người dùng và lưu vào kho tri thức RAG.' });
+      } else {
+        setFeedback({
+          tone: 'warning',
+          text: 'Đã gửi đính chính tới người dùng, nhưng chưa lập được chỉ mục RAG nên AI chưa dùng được nội dung này. Hãy báo quản trị viên kiểm tra dịch vụ embedding (Ollama) và lập chỉ mục lại tài liệu.',
+        });
+      }
       loadFlags(statusTab);
     } catch (e) {
-      setError(e.detail || e.message || 'Không thể xử lý báo cáo.');
+      setError(e.message || 'Không thể xử lý báo cáo.');
       updateDraft(flagId, { busy: false });
     }
   }
@@ -128,7 +135,7 @@ export default function ExpertChatFlags() {
         ))}
       </div>
 
-      {feedback && <Alert tone="success">{feedback}</Alert>}
+      {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
@@ -224,6 +231,7 @@ export default function ExpertChatFlags() {
                         rows={4}
                         value={draft.reply}
                         onChange={(e) => updateDraft(item.id, { reply: e.target.value })}
+                        maxLength={5000}
                         placeholder="Nhập câu trả lời chuẩn chuyên môn để hiển thị cho người dùng…"
                         className="w-full rounded-md border border-paper-3 bg-paper p-3 text-sm text-ink outline-none focus:border-accent-strong"
                       />
@@ -249,9 +257,13 @@ export default function ExpertChatFlags() {
                             type="text"
                             value={draft.ragQuestion || ''}
                             onChange={(e) => updateDraft(item.id, { ragQuestion: e.target.value })}
+                            maxLength={500}
                             placeholder="VD: Người bị tiểu đường và dị ứng đậu phộng có nên dùng bơ đậu phộng không?"
                             className="w-full rounded-md border border-paper-3 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent-strong"
                           />
+                          <p className="mt-1 text-xs text-muted">
+                            Câu trả lời đính chính ở trên cũng được lưu vào RAG: hãy viết ở dạng chung, không nhắc tới riêng người hỏi.
+                          </p>
                         </div>
                       )}
 

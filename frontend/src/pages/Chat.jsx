@@ -352,7 +352,7 @@ function FlagControl({ messageId, flag, onFlagged }) {
       setOpen(false);
       setNote('');
     } catch (e2) {
-      setErr(e2.detail || e2.message || 'Không gửi được báo cáo.');
+      setErr(e2.message || 'Không gửi được báo cáo.');
     } finally {
       setSubmitting(false);
     }
@@ -385,11 +385,13 @@ function FlagControl({ messageId, flag, onFlagged }) {
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
+            maxLength={1000}
             placeholder="Ghi chú thêm cho chuyên gia (tùy chọn)…"
             className="w-full rounded-md border border-paper-3 bg-paper px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent-strong"
           />
           <p className="text-[11px] text-muted">
-            Nội dung hội thoại sẽ được ẩn danh trước khi gửi chuyên gia kiểm duyệt.
+            Chuyên gia sẽ xem câu hỏi, câu trả lời, ghi chú này cùng mục tiêu, bệnh nền và dị ứng của bạn.
+            Hệ thống tự động che họ tên, email, số điện thoại; bạn không nên ghi thêm thông tin định danh.
           </p>
           {err && <p className="text-danger">{err}</p>}
           <div className="flex justify-end gap-2">
@@ -446,9 +448,6 @@ function Citations({ items }) {
           {items.map((c, i) => {
             const title = c.title ?? c.source ?? c.name ?? (typeof c === 'string' ? c : `Tài liệu ${i + 1}`);
             const snippet = c.snippet ?? c.excerpt;
-            const toArticle = c.document_id
-              ? `/articles/${c.document_id}`
-              : `/articles?q=${encodeURIComponent(title)}`;
             return (
               <li key={i} className="mt-1 rounded-xl bg-white p-3 shadow-whisper border border-black/5">
                 <div className="flex items-start justify-between gap-2">
@@ -456,14 +455,17 @@ function Citations({ items }) {
                     <span className="mr-1.5 text-accent-strong [font-variant-numeric:tabular-nums]">[{i + 1}]</span>
                     {title}
                   </p>
-                  <Link
-                    to={toArticle}
-                    aria-label={`Đọc bài viết trong ứng dụng: ${title}`}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm bg-accent-soft/70 px-2.5 text-[11px] font-semibold text-accent-strong transition-colors duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-                  >
-                    <BookOpenText size={13} />
-                    <span>Đọc bài</span>
-                  </Link>
+                  {/* Không có id = bài đã gỡ hoặc bản đính chính, không có trang để đọc */}
+                  {c.document_id && (
+                    <Link
+                      to={`/articles/${c.document_id}`}
+                      aria-label={`Đọc bài viết trong ứng dụng: ${title}`}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm bg-accent-soft/70 px-2.5 text-[11px] font-semibold text-accent-strong transition-colors duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                    >
+                      <BookOpenText size={13} />
+                      <span>Đọc bài</span>
+                    </Link>
+                  )}
                 </div>
                 {snippet && <p className="mt-1 text-xs leading-relaxed text-ink-2">{snippet}</p>}
               </li>
