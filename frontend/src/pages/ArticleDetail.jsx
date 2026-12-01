@@ -164,7 +164,7 @@ export default function ArticleDetail() {
               </nav>
             )}
 
-            <article className={`min-w-0 max-w-[700px] flex-[999_1_520px] space-y-5 rounded-lg bg-paper-2 px-5 py-7 font-serif leading-[1.75] text-ink-2 shadow-hairline sm:px-10 sm:py-9 ${bodySize}`}>
+            <article className={`min-w-0 max-w-[700px] flex-[999_1_520px] space-y-5 rounded-lg bg-paper-2 px-5 py-7 font-serif leading-[1.75] text-ink-2 shadow-hairline [overflow-wrap:anywhere] sm:px-10 sm:py-9 ${bodySize}`}>
               {article.content
                 ? <ArticleBody blocks={parsed.blocks} credit={article.image_credit} coverSrc={cover} />
                 : <p className="text-base italic text-muted">Bài viết này chưa có nội dung văn bản.</p>}
