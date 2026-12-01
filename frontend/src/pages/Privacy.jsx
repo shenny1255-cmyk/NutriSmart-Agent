@@ -4,8 +4,8 @@ import { LogoMark } from '../components/Logo.jsx';
 
 // Phiên bản chính sách - phải khớp CONSENT_VERSION ở backend/app/services/consent.py.
 // Đổi nội dung (thêm mục đích xử lý, thêm bên nhận dữ liệu...) → tăng phiên bản.
-export const POLICY_VERSION = '1.2';
-export const POLICY_DATE = '18/11/2026';
+export const POLICY_VERSION = '1.3';
+export const POLICY_DATE = '02/12/2026';
 
 const SECTIONS = [
   {
