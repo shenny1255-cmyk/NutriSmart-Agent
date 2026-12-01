@@ -17,6 +17,7 @@ from app.schemas import (
     ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
 )
 from app.services import few_shot, guardrails
+from app.services.privacy import anonymize_messages
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
 from app.services.doc_upload import (
@@ -396,6 +397,22 @@ def reset_demo_documents(
 # ---------- Kiểm duyệt phản hồi AI Chat (HITL Flag) ----------
 
 _logger_expert = logging.getLogger(__name__)
+EXPERT_CORRECTION_SOURCE = "Đính chính chuyên môn NutriSmart"
+
+
+def _anonymize_text(text: str | None, full_name: str | None = None) -> str | None:
+    """Ẩn danh hóa họ tên, email, SĐT, tuổi trong nội dung văn bản (Nghị định 13)."""
+    if text is None:
+        return None
+    cleaned, _ = anonymize_messages([{"content": text}], full_name=full_name)
+    return str(cleaned[0]["content"])
+
+
+def _owner_full_name(owner: User | None) -> str | None:
+    if owner is None:
+        return None
+    prof_name = getattr(getattr(owner, "profile", None), "full_name", None)
+    return getattr(owner, "full_name", None) or prof_name
 
 
 def _anonymized_health_summary(user: User | None) -> dict:
@@ -431,7 +448,7 @@ def list_chat_flags(
     db: Session = Depends(get_db),
     _: User = expert_or_admin,
 ):
-    """Danh sách tin nhắn AI bị người dùng gắn cờ kèm ngữ cảnh hỏi-đáp và hồ sơ sức khỏe ẩn danh."""
+    """Danh sách tin nhắn AI bị người dùng gắn cờ kèm ngữ cảnh hỏi-đáp đã ẩn danh PII."""
     from app.routers.chat import _citations_by_message
 
     q = db.query(ChatMessageFlag, ChatMessage).join(
@@ -454,15 +471,17 @@ def list_chat_flags(
     for flag, msg in rows:
         mid = int(msg.id)  # type: ignore[arg-type]
         owner = users_by_id.get(flag.user_id)
+        owner_name = _owner_full_name(owner)
+        raw_question = _preceding_user_question(db, flag.session_id, mid)
         out.append(
             ExpertChatFlagOut(
                 id=flag.id,  # type: ignore[arg-type]
                 message_id=mid,
-                user_question=_preceding_user_question(db, flag.session_id, mid),
-                ai_answer=str(msg.content),
+                user_question=_anonymize_text(raw_question, owner_name),
+                ai_answer=_anonymize_text(str(msg.content), owner_name) or "",
                 citations=cites_map.get(mid, []),
                 reason=str(flag.reason),
-                user_note=flag.user_note,  # type: ignore[arg-type]
+                user_note=_anonymize_text(flag.user_note, owner_name),  # type: ignore[arg-type]
                 status=str(flag.status),
                 expert_reply=flag.expert_reply,  # type: ignore[arg-type]
                 expert_note=flag.expert_note,  # type: ignore[arg-type]
@@ -482,16 +501,19 @@ def resolve_chat_flag(
     db: Session = Depends(get_db),
     actor: User = expert_or_admin,
 ):
-    """Chuyên gia đính chính (RESOLVE -> lưu & index RAG nếu chọn) hoặc bỏ qua (DISMISS) flag."""
+    """Chuyên gia đính chính (RESOLVE -> lưu & index RAG từ rag_question phi định danh) hoặc bỏ qua (DISMISS)."""
     row = (
         db.query(ChatMessageFlag, ChatMessage)
         .join(ChatMessage, ChatMessage.id == ChatMessageFlag.message_id)
         .filter(ChatMessageFlag.id == flag_id)  # type: ignore[arg-type]
+        .with_for_update(of=ChatMessageFlag)
         .first()
     )
     if not row:
         raise HTTPException(404, "Không tìm thấy báo cáo phản hồi AI này.")
-    flag, ai_msg = row
+    flag, _ai_msg = row
+    if str(flag.status) != "PENDING":
+        raise HTTPException(status_code=409, detail="Báo cáo này đã được xử lý trước đó.")
 
     now = datetime.now(timezone.utc)
     note_clean = (payload.expert_note or "").strip() or None
@@ -502,6 +524,13 @@ def resolve_chat_flag(
         if not reply_clean:
             raise HTTPException(400, "Vui lòng nhập câu trả lời đính chính chuyên môn.")
 
+        rag_question_clean = (payload.rag_question or "").strip()
+        if payload.add_to_rag and not rag_question_clean:
+            raise HTTPException(
+                400,
+                "Vui lòng nhập câu hỏi tổng quát phi định danh (rag_question) để lưu vào kho tri thức RAG.",
+            )
+
         flag.status = "RESOLVED"  # type: ignore
         flag.expert_reply = reply_clean  # type: ignore
         flag.expert_note = note_clean  # type: ignore
@@ -510,14 +539,16 @@ def resolve_chat_flag(
         flag.resolved_at = now  # type: ignore
 
         if payload.add_to_rag:
-            question = _preceding_user_question(db, flag.session_id, int(ai_msg.id))  # type: ignore[arg-type]
-            title_base = (question or str(ai_msg.content)).strip().replace("\n", " ")
+            owner = db.query(User).filter(User.id == flag.user_id).first()  # type: ignore[arg-type]
+            owner_name = _owner_full_name(owner)
+            safe_q = _anonymize_text(rag_question_clean, owner_name) or rag_question_clean
+            safe_a = _anonymize_text(reply_clean, owner_name) or reply_clean
             doc = Document(
-                title=f"Đính chính chuyên gia: {title_base[:120]}",
-                source_name="Chuyên gia dinh dưỡng NutriSmart (Đính chính hội thoại)",
+                title=f"Đính chính chuyên môn: {safe_q[:120]}",
+                source_name=EXPERT_CORRECTION_SOURCE,
                 raw_text=(
-                    f"## Câu hỏi của người dùng\n{question or '(Không có câu hỏi liền trước)'}\n\n"
-                    f"## Giải đáp chuẩn chuyên môn\n{reply_clean}"
+                    f"## Câu hỏi tổng quát\n{safe_q}\n\n"
+                    f"## Giải đáp chuẩn chuyên môn\n{safe_a}"
                 ),
                 status="APPROVED",
                 uploaded_by=actor.id,

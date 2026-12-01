@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Flag, MessageSquareWarning, Send, ShieldAlert, XCircle } from 'lucide-react';
+import { api } from '../lib/api.js';
 import { Alert, Btn, Card } from '../components/ui.jsx';
 import MarkdownText from '../components/MarkdownText.jsx';
-
-const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1';
 
 const TABS = [
   { key: 'PENDING', label: 'Chờ xử lý (PENDING)' },
@@ -26,23 +25,6 @@ const GOAL_LABELS = {
   MEDICAL: 'Chế độ bệnh lý',
 };
 
-async function apiFetch(path, options = {}) {
-  const token = localStorage.getItem('access_token');
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(data?.detail || `Lỗi ${res.status}`);
-  }
-  return data;
-}
-
 export default function ExpertChatFlags() {
   const [statusTab, setStatusTab] = useState('PENDING');
   const [items, setItems] = useState([]);
@@ -50,13 +32,13 @@ export default function ExpertChatFlags() {
   const [error, setError] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
-  // State riêng cho từng thẻ: { [flagId]: { reply, note, addToRag, busy } }
+  // State riêng cho từng thẻ: { [flagId]: { reply, note, ragQuestion, addToRag, busy } }
   const [drafts, setDrafts] = useState({});
 
   function loadFlags(targetStatus = statusTab) {
     setLoading(true);
     setError(null);
-    apiFetch(`/expert/chat-flags?status=${targetStatus}`)
+    api.expertChatFlags(targetStatus)
       .then((rows) => {
         setItems(rows || []);
         const nextDrafts = {};
@@ -64,13 +46,14 @@ export default function ExpertChatFlags() {
           nextDrafts[r.id] = {
             reply: r.expert_reply || '',
             note: r.expert_note || '',
+            ragQuestion: '',
             addToRag: r.add_to_rag !== false,
             busy: false,
           };
         });
         setDrafts(nextDrafts);
       })
-      .catch((e) => setError(e.message || 'Không tải được danh sách phản hồi AI.'))
+      .catch((e) => setError(e.detail || e.message || 'Không tải được danh sách phản hồi AI.'))
       .finally(() => setLoading(false));
   }
 
@@ -81,14 +64,18 @@ export default function ExpertChatFlags() {
   function updateDraft(id, patch) {
     setDrafts((prev) => ({
       ...prev,
-      [id]: { ...(prev[id] || { reply: '', note: '', addToRag: true, busy: false }), ...patch },
+      [id]: { ...(prev[id] || { reply: '', note: '', ragQuestion: '', addToRag: true, busy: false }), ...patch },
     }));
   }
 
   async function handleAction(flagId, action) {
-    const draft = drafts[flagId] || { reply: '', note: '', addToRag: true };
+    const draft = drafts[flagId] || { reply: '', note: '', ragQuestion: '', addToRag: true };
     if (action === 'RESOLVE' && !draft.reply.trim()) {
       setError('Vui lòng nhập câu trả lời đính chính chuyên môn trước khi gửi.');
+      return;
+    }
+    if (action === 'RESOLVE' && draft.addToRag && !draft.ragQuestion.trim()) {
+      setError('Vui lòng nhập câu hỏi tổng quát phi định danh để lưu vào kho tri thức RAG.');
       return;
     }
 
@@ -96,14 +83,12 @@ export default function ExpertChatFlags() {
     setFeedback(null);
     updateDraft(flagId, { busy: true });
     try {
-      const res = await apiFetch(`/expert/chat-flags/${flagId}/resolve`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          action,
-          expert_reply: action === 'RESOLVE' ? draft.reply.trim() : null,
-          expert_note: draft.note?.trim() || null,
-          add_to_rag: Boolean(draft.addToRag),
-        }),
+      const res = await api.resolveExpertChatFlag(flagId, {
+        action,
+        expert_reply: action === 'RESOLVE' ? draft.reply.trim() : null,
+        expert_note: draft.note?.trim() || null,
+        add_to_rag: Boolean(draft.addToRag),
+        rag_question: action === 'RESOLVE' && draft.addToRag ? draft.ragQuestion.trim() : null,
       });
       setFeedback(
         action === 'RESOLVE'
@@ -112,7 +97,7 @@ export default function ExpertChatFlags() {
       );
       loadFlags(statusTab);
     } catch (e) {
-      setError(e.message || 'Không thể xử lý báo cáo.');
+      setError(e.detail || e.message || 'Không thể xử lý báo cáo.');
       updateDraft(flagId, { busy: false });
     }
   }
@@ -254,6 +239,21 @@ export default function ExpertChatFlags() {
                         />
                         Lưu cặp Hỏi–Đáp này vào kho tri thức RAG cho AI học
                       </label>
+
+                      {draft.addToRag && (
+                        <div className="w-full">
+                          <label className="mb-1 block text-xs font-semibold text-ink">
+                            Câu hỏi tổng quát để lưu RAG (không chứa thông tin cá nhân)
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.ragQuestion || ''}
+                            onChange={(e) => updateDraft(item.id, { ragQuestion: e.target.value })}
+                            placeholder="VD: Người bị tiểu đường và dị ứng đậu phộng có nên dùng bơ đậu phộng không?"
+                            className="w-full rounded-md border border-paper-3 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent-strong"
+                          />
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap gap-2">
                         <Btn

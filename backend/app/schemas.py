@@ -933,6 +933,7 @@ class ExpertChatFlagResolveIn(BaseModel):
     expert_reply: str | None = Field(default=None, max_length=5000)
     expert_note: str | None = Field(default=None, max_length=1000)
     add_to_rag: bool = True
+    rag_question: str | None = Field(default=None, max_length=500)
 
 
 class ExpertChatFlagResolveOut(BaseModel):

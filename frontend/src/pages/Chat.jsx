@@ -13,14 +13,16 @@ const QUICK_PROMPTS = [
   'Mẹo uống đủ 2 lít nước mỗi ngày',
 ];
 
-const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1';
-
 const FLAG_REASONS = [
   { value: 'INACCURATE', label: 'Thông tin chưa chính xác' },
   { value: 'UNSAFE_CONDITION', label: 'Chưa phù hợp bệnh nền / dị ứng' },
   { value: 'MISSING_CITATION', label: 'Thiếu nguồn trích dẫn tin cậy' },
   { value: 'OTHER', label: 'Lý do khác' },
 ];
+
+function nextClientKey() {
+  return `k-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
 
 export default function Chat() {
   const [messages, setMessages] = useState([]);   // { id?, role, content, citations?, flag? }
@@ -62,8 +64,8 @@ export default function Chat() {
 
     setMessages((m) => [
       ...m,
-      { role: 'user', content: promptText },
-      { role: 'assistant', content: '', citations: [] },
+      { clientKey: nextClientKey(), role: 'user', content: promptText },
+      { clientKey: nextClientKey(), role: 'assistant', content: '', citations: [] },
     ]);
     setSending(true);
 
@@ -81,13 +83,14 @@ export default function Chat() {
           return next;
         });
       },
-      onDone: (citations, warnings) => {
+      onDone: (citations, warnings, messageId) => {
         setMessages((m) => {
           const next = [...m];
           const last = next[next.length - 1];
           if (last && last.role === 'assistant') {
             next[next.length - 1] = {
               ...last,
+              ...(messageId ? { id: messageId } : {}),
               citations,
               warnings,
             };
@@ -95,17 +98,6 @@ export default function Chat() {
           return next;
         });
         setSending(false);
-        // Đồng bộ lại id tin nhắn từ DB để có thể gắn cờ kiểm duyệt ngay
-        api.chatHistory()
-          .then((rows) => {
-            if (!rows?.length) return;
-            setMessages((prev) => prev.map((msg, idx) => {
-              const matched = rows[idx];
-              if (!matched || matched.role !== msg.role) return msg;
-              return { ...msg, id: matched.id, flag: matched.flag || msg.flag || null };
-            }));
-          })
-          .catch(() => { });
       },
       onError: (err) => {
         setError(err || 'Trợ lý AI chưa phản hồi được.');
@@ -200,7 +192,7 @@ export default function Chat() {
             if (m.role === 'assistant' && !m.content) return null;
             return (
               <Bubble
-                key={m.id || i}
+                key={m.clientKey || m.id || i}
                 messageId={m.id}
                 role={m.role}
                 content={m.content}
@@ -352,22 +344,15 @@ function FlagControl({ messageId, flag, onFlagged }) {
     setSubmitting(true);
     setErr(null);
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${API_BASE}/chat/messages/${messageId}/flag`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ reason, user_note: note.trim() || null }),
+      const data = await api.flagChatMessage(messageId, {
+        reason,
+        user_note: note.trim() || null,
       });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.detail || `Lỗi ${res.status}`);
       onFlagged?.(data);
       setOpen(false);
       setNote('');
     } catch (e2) {
-      setErr(e2.message || 'Không gửi được báo cáo.');
+      setErr(e2.detail || e2.message || 'Không gửi được báo cáo.');
     } finally {
       setSubmitting(false);
     }
@@ -403,6 +388,9 @@ function FlagControl({ messageId, flag, onFlagged }) {
             placeholder="Ghi chú thêm cho chuyên gia (tùy chọn)…"
             className="w-full rounded-md border border-paper-3 bg-paper px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent-strong"
           />
+          <p className="text-[11px] text-muted">
+            Nội dung hội thoại sẽ được ẩn danh trước khi gửi chuyên gia kiểm duyệt.
+          </p>
           {err && <p className="text-danger">{err}</p>}
           <div className="flex justify-end gap-2">
             <button

@@ -21,3 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_chat_message_flags_status_created
 
 CREATE INDEX IF NOT EXISTS idx_chat_message_flags_message_id
     ON chat_message_flags (message_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_message_flags_active
+    ON chat_message_flags (message_id)
+    WHERE status IN ('PENDING', 'RESOLVED');

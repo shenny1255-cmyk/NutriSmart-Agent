@@ -32,6 +32,7 @@ const SECTIONS = [
       'Cảnh báo an toàn: món có chất bạn dị ứng, món không phù hợp bệnh nền, khẩu phần quá thấp hoặc quá cao.',
       'Ước lượng dinh dưỡng từ ảnh món ăn.',
       'Đo sai số và cải thiện ước lượng khẩu phần: hệ thống lưu tên món, gram AI dự đoán và gram bạn chốt. Ảnh món ăn không được lưu lại. Chuyên gia có thể duyệt ca sửa ở dạng không kèm danh tính; ca đã duyệt chỉ gồm tên món, tên thành phần và gram, và có thể được gửi tới AI đám mây làm ví dụ khi người dùng khác quét món tương tự.',
+      'Kiểm duyệt & đính chính phản hồi AI Chat: khi bạn báo cáo một câu trả lời của Trợ lý AI chưa chuẩn, đoạn hội thoại và ghi chú của bạn được tự động ẩn danh (xóa họ tên, email, số điện thoại, tuổi cụ thể) trước khi chuyển tới chuyên gia dinh dưỡng. Nếu chuyên gia chọn lưu đính chính vào kho tri thức RAG, hệ thống chỉ lưu câu hỏi tổng quát phi định danh do chuyên gia biên tập, không lưu câu hỏi gốc của bạn.',
     ],
     after: 'Chúng tôi không bán dữ liệu, không dùng cho quảng cáo và không chia sẻ cho bên thứ ba nào ngoài nhà cung cấp AI nêu ở mục 4 (chỉ khi bạn đồng ý).',
   },

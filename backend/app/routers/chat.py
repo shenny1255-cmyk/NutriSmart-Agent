@@ -3,6 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -185,7 +186,11 @@ def flag_message(
     )
     msg.flagged = True  # type: ignore
     db.add(flag)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Câu trả lời này đã được gửi chuyên gia kiểm tra hoặc đã đính chính.")
     db.refresh(flag)
     return ChatFlagSummaryOut(
         id=flag.id,  # type: ignore[arg-type]
@@ -287,12 +292,15 @@ def stream_message(
     hits = retrieval.search_chunks(db, payload.message, k=TOP_K)
 
     if not _in_scope(db, session, payload.message, hits):
-        db.add(ChatMessage(session_id=session.id, role="assistant", content=topic_guard.REFUSAL))
+        refusal_msg = ChatMessage(session_id=session.id, role="assistant", content=topic_guard.REFUSAL)
+        db.add(refusal_msg)
         db.commit()
+        db.refresh(refusal_msg)
+        refusal_id = int(refusal_msg.id)  # type: ignore[arg-type]
 
         def refusal_events():
             yield f"data: {json.dumps({'token': topic_guard.REFUSAL}, ensure_ascii=False)}\n\n"
-            yield f"data: {json.dumps({'done': True, 'citations': [], 'warnings': []}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'done': True, 'message_id': refusal_id, 'citations': [], 'warnings': []}, ensure_ascii=False)}\n\n"
         return StreamingResponse(refusal_events(), media_type="text/event-stream")
 
     guard_profile = guardrails.profile_from_user(user)
@@ -325,11 +333,13 @@ def stream_message(
             yield f"data: {json.dumps({'error': 'Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.'}, ensure_ascii=False)}\n\n"
             return
 
+        answer_id = None
         full_text = "".join(full_reply).strip()
         if full_text:
             answer = ChatMessage(session_id=session.id, role="assistant", content=full_text)
             db.add(answer)
             db.flush()
+            answer_id = int(answer.id)  # type: ignore[arg-type]
             for rank, hit in enumerate(hits, start=1):
                 db.execute(text("""
                     INSERT INTO message_citations (message_id, chunk_id, score, rank)
@@ -341,7 +351,7 @@ def stream_message(
         cites = [retrieval.to_citation(h) for h in hits]
         # Guardrail chạy SAU LLM, gửi kèm sự kiện kết thúc
         warnings = guardrails.check_chat_reply(full_text, guard_profile, len(hits))
-        done = {"done": True, "citations": cites, "warnings": warnings}
+        done = {"done": True, "message_id": answer_id, "citations": cites, "warnings": warnings}
         yield f"data: {json.dumps(done, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

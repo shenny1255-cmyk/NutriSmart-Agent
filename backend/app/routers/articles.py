@@ -15,6 +15,15 @@ from app.services.article_cleaner import noi_dung_hien_thi
 from app.schemas import ArticleOut, ArticleDetailOut, ArticleCategoryOut, ArticleListOut
 
 router = APIRouter(prefix="/articles", tags=["articles"])
+EXPERT_CORRECTION_SOURCE = "Đính chính chuyên môn NutriSmart"
+
+
+def _public_articles_query(db: Session):
+    return db.query(Document).filter(
+        Document.status == "APPROVED",  # type: ignore
+        Document.deleted_at.is_(None),  # type: ignore
+        (Document.source_name.is_(None)) | (Document.source_name != EXPERT_CORRECTION_SOURCE),  # type: ignore
+    )
 
 
 def make_excerpt(raw_text: str | None, max_len: int = 220) -> str:
@@ -88,10 +97,7 @@ def list_articles(
     _: User = Depends(get_current_user),
 ):
     """Danh sách bài viết đã được phê duyệt, có phân trang."""
-    base = (
-        db.query(Document)
-        .filter(Document.status == "APPROVED", Document.deleted_at.is_(None))  # type: ignore
-    )
+    base = _public_articles_query(db)
 
     if q:
         pattern = f"%{q}%"
@@ -156,7 +162,11 @@ def article_categories(
             func.count(Document.id).label("article_count"),
         )
         .join(Document, Document.category_id == DocCategory.id)  # type: ignore
-        .filter(Document.status == "APPROVED", Document.deleted_at.is_(None))  # type: ignore
+        .filter(
+            Document.status == "APPROVED",  # type: ignore
+            Document.deleted_at.is_(None),  # type: ignore
+            (Document.source_name.is_(None)) | (Document.source_name != EXPERT_CORRECTION_SOURCE),  # type: ignore
+        )
         .group_by(DocCategory.id, DocCategory.name, DocCategory.slug)
         .order_by(DocCategory.name)
         .all()
@@ -176,12 +186,8 @@ def get_article_detail(
 ):
     """Chi tiết bài viết đã được phê duyệt để đọc trực tiếp trong ứng dụng."""
     doc = (
-        db.query(Document)
-        .filter(
-            Document.id == article_id,  # type: ignore
-            Document.status == "APPROVED",  # type: ignore
-            Document.deleted_at.is_(None),  # type: ignore
-        )
+        _public_articles_query(db)
+        .filter(Document.id == article_id)  # type: ignore
         .first()
     )
     if not doc:
