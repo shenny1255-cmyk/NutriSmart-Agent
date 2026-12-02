@@ -248,35 +248,49 @@ def test_sinh_lai_dung_ngay_loi_va_chan_thieu_trung_sai_day_index(monkeypatch):
         assert plan_generator._llm_partial_days("prompt", [2]) is None
 
 
-# 6. Hạn chung 600 giây bằng đồng hồ giả + không giữ DB transaction/connection khi gọi AI
+# 6. Hạn chung 600 giây bằng đồng hồ giả + kiểm tra thật pg_stat_activity không có idle in transaction khi gọi AI
 @pytestmark_db
 def test_han_chung_600s_bang_dong_ho_gia_va_khong_giu_db_khi_goi_ai(monkeypatch):
+    import time
+    from app.database import engine
     from app.services import plan_generator, plan_jobs
 
     db = SessionLocal()
     u, _ = _create_user(db)
+    uid = u.id
+    # Đóng kết nối setup để không tự tạo idle in transaction trước khi đo pg_stat_activity
+    db.commit()
+    db.close()
     try:
         t_now = [1000.0]
-        monkeypatch.setattr(plan_jobs.time, "monotonic", lambda: t_now[0])
+        monkeypatch.setattr(time, "monotonic", lambda: t_now[0])
 
         captured_timeouts = []
-        active_sessions_during_ai = []
+        idle_tx_counts = []
 
-        # Kiểm tra không có connection/transaction mở từ job khi AI đang chạy
         def fake_llm_days(prompt, timeout=None, user=None, deadline_monotonic=None):
             captured_timeouts.append((timeout, deadline_monotonic))
+            with engine.connect() as obs:
+                cnt = obs.execute(
+                    text(
+                        "SELECT COUNT(*) FROM pg_stat_activity "
+                        "WHERE datname = current_database() "
+                        "  AND pid <> pg_backend_pid() "
+                        "  AND state = 'idle in transaction'"
+                    )
+                ).scalar_one()
+                idle_tx_counts.append(int(cnt))
             # Nhảy đồng hồ vượt 600s -> kết quả AI quá hạn phải bị bỏ
             t_now[0] += 605.0
-            active_sessions_during_ai.append(plan_jobs._active_ai_db_sessions_for_test()
-                                            if hasattr(plan_jobs, "_active_ai_db_sessions_for_test") else 0)
-            return _valid_7_days(kcal_per_meal=450)["days"]
+            late_days = _valid_7_days(kcal_per_meal=450)["days"]
+            late_days[0]["meals"][0]["name"] = "Món quá hạn 605s [200g]"
+            return late_days
 
         monkeypatch.setattr(plan_generator, "_llm_days", fake_llm_days)
 
-        # Gọi đồng bộ _run() để test deterministic
         job = plan_jobs.PlanJob(
             id=uuid.uuid4().hex,
-            user_id=u.id,
+            user_id=uid,
             target_kcal=1200,
             duration_months=3,
             expected_active_plan_id=None,
@@ -284,12 +298,24 @@ def test_han_chung_600s_bang_dong_ho_gia_va_khong_giu_db_khi_goi_ai(monkeypatch)
         )
         plan_jobs._jobs[job.id] = job
         plan_jobs._run(job.id)
-        # Vì quá hạn 600s -> kết quả AI bị bỏ, chuyển fallback đã qua kiểm tra -> vẫn DONE hoặc nếu fallback pass
+
+        assert idle_tx_counts == [0]
         assert captured_timeouts[0][0] <= 420.0
         assert captured_timeouts[0][1] is not None
+        assert job.status == "DONE"
+
+        db_check = SessionLocal()
+        try:
+            saved = db_check.query(NutritionPlan).filter(NutritionPlan.user_id == uid).one()
+            assert "Món quá hạn 605s" not in json.dumps(saved.content, ensure_ascii=False)
+        finally:
+            db_check.close()
     finally:
-        _cleanup_user(db, u.id)
-        db.close()
+        db_clean = SessionLocal()
+        try:
+            _cleanup_user(db_clean, uid)
+        finally:
+            db_clean.close()
 
 
 # 7. Thêm dị ứng khi AI đang chạy -> job FAILED
@@ -343,20 +369,44 @@ def test_them_di_ung_khi_ai_dang_chay_thi_job_failed(monkeypatch):
         db.close()
 
 
-# 8. Đồng thời khi job đang lưu: dùng 2 session + điểm đồng bộ (Barrier)
+# 8. Đồng thời khi job đang lưu: 2 session + Event + pg_stat_activity (kiểm tra đủ cả 2 thứ tự)
 @pytestmark_db
 def test_them_di_ung_dung_luc_job_dang_luu_hai_session(monkeypatch):
+    from app.database import engine
     from app.services import plan_generator, plan_jobs
 
+    def _wait_for_lock_contention(timeout_s: float = 5.0) -> bool:
+        done = threading.Event()
+        deadline = __import__("time").monotonic() + timeout_s
+        while __import__("time").monotonic() < deadline:
+            with engine.connect() as obs:
+                cnt = obs.execute(
+                    text(
+                        "SELECT COUNT(*) FROM pg_stat_activity "
+                        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                ).scalar_one()
+                if cnt > 0:
+                    return True
+            done.wait(0.01)
+        return False
+
+    # Thứ tự 1: Hồ sơ giữ khóa users FOR UPDATE trước, job chờ khóa rồi hồ sơ lưu dị ứng -> job FAILED
     db1 = SessionLocal()
     db2 = SessionLocal()
     u, _ = _create_user(db1, custom_allergens=[])
+    db1.commit()
     try:
-        # Mock AI trả thực đơn hợp lệ
-        monkeypatch.setattr(plan_generator, "_llm_days", lambda *a, **kw: _valid_7_days(kcal_per_meal=450)["days"])
-        # Ở session 2, giữ khóa users FOR UPDATE trước lúc job vào final transaction -> thêm dị ứng rồi commit
+        ai_done = threading.Event()
+
+        def fake_days(*a, **kw):
+            try:
+                return _valid_7_days(kcal_per_meal=450)["days"]
+            finally:
+                ai_done.set()
+
+        monkeypatch.setattr(plan_generator, "_llm_days", fake_days)
         u_locked = db2.query(User).filter(User.id == u.id).with_for_update(of=User).one()
-        started_job = threading.Event()
         job = plan_jobs.PlanJob(
             id=uuid.uuid4().hex,
             user_id=u.id,
@@ -366,15 +416,11 @@ def test_them_di_ung_dung_luc_job_dang_luu_hai_session(monkeypatch):
             baseline_weight_kg=55.0,
         )
         plan_jobs._jobs[job.id] = job
-
-        def run_job():
-            started_job.set()
-            plan_jobs._run(job.id)
-
-        t = threading.Thread(target=run_job)
+        t = threading.Thread(target=plan_jobs._run, args=(job.id,))
         t.start()
-        assert started_job.wait(timeout=5)
-        threading.Event().wait(0.15)  # job đã qua AI và đang chờ khóa users FOR UPDATE
+
+        assert ai_done.wait(timeout=5)
+        assert _wait_for_lock_contention(5.0)
         u_locked.profile.custom_allergens = [{"name": "Thịt heo"}]
         db2.commit()
         t.join(timeout=10)
@@ -386,6 +432,68 @@ def test_them_di_ung_dung_luc_job_dang_luu_hai_session(monkeypatch):
         db2.close()
         _cleanup_user(db1, u.id)
         db1.close()
+
+    # Thứ tự 2: Job giữ khóa users và lưu plan trước khi hồ sơ thêm dị ứng -> lần đọc sau phải bị chặn
+    db_a = SessionLocal()
+    db_b = SessionLocal()
+    u2, tok2 = _create_user(db_a, custom_allergens=[])
+    db_a.commit()
+    try:
+        orig_persist = plan_generator.persist_generated_plan
+        persisted_in_c = threading.Event()
+        allow_commit_c = threading.Event()
+        updater_started = threading.Event()
+
+        def paused_persist(*args, **kwargs):
+            plan = orig_persist(*args, **kwargs)
+            persisted_in_c.set()
+            assert allow_commit_c.wait(timeout=5)
+            return plan
+
+        monkeypatch.setattr(plan_generator, "_llm_days", lambda *a, **kw: _valid_7_days(kcal_per_meal=450)["days"])
+        monkeypatch.setattr(plan_generator, "persist_generated_plan", paused_persist)
+
+        job2 = plan_jobs.PlanJob(
+            id=uuid.uuid4().hex,
+            user_id=u2.id,
+            target_kcal=1200,
+            duration_months=3,
+            expected_active_plan_id=None,
+            baseline_weight_kg=55.0,
+        )
+        plan_jobs._jobs[job2.id] = job2
+        t_job = threading.Thread(target=plan_jobs._run, args=(job2.id,))
+        t_job.start()
+        assert persisted_in_c.wait(timeout=5)
+
+        def update_profile_concurrently():
+            updater_started.set()
+            u_p = db_b.query(User).filter(User.id == u2.id).with_for_update(of=User).one()
+            u_p.profile.custom_allergens = [{"name": "Thịt heo"}]
+            db_b.commit()
+
+        t_prof = threading.Thread(target=update_profile_concurrently)
+        t_prof.start()
+        assert updater_started.wait(timeout=5)
+        assert _wait_for_lock_contention(5.0)
+        allow_commit_c.set()
+
+        t_job.join(timeout=10)
+        t_prof.join(timeout=10)
+
+        assert job2.status == "DONE"
+        client = TestClient(app)
+        res = client.get("/api/v1/plans/active", headers={"Authorization": f"Bearer {tok2}"})
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["blocked"] is True
+        assert body["block_reason_code"] == "ALLERGEN"
+        assert body["content"] is None
+    finally:
+        db_b.rollback()
+        db_b.close()
+        _cleanup_user(db_a, u2.id)
+        db_a.close()
 
 
 # 9. Mục tiêu kcal thay đổi KHÔNG làm lộ trình cũ bị khóa vì +/-20%
@@ -661,4 +769,112 @@ def test_ghi_bua_an_tu_dong_tick_sau_khi_tao_lai_chuong_trinh_cung_ngay():
         _cleanup_user(db, u.id)
         db.execute(text("DELETE FROM foods WHERE name = :fn"), {"fn": test_food})
         db.commit()
+        db.close()
+
+
+# 12. QA #1: Dị ứng ẩn tra bảng món -> nguyên liệu (match_dishes) bị chặn cả khi TẠO và khi ĐỌC
+@pytest.mark.parametrize(
+    ("allergen", "dish_name"),
+    [
+        ("Tôm", "Gỏi cuốn"),
+        ("Hải sản", "Bánh xèo"),
+        ("Đậu phộng", "Gỏi gà bắp cải"),
+    ],
+)
+@pytestmark_db
+def test_qa1_chan_di_ung_an_qua_bang_mon_khi_tao_va_khi_doc(allergen, dish_name):
+    from app.services.guardrails import GuardProfile, validate_plan_for_activation
+
+    prof = GuardProfile(gender="FEMALE", allergens=(allergen,), daily_kcal_target=1500)
+    content = _valid_7_days(kcal_per_meal=500)
+    content["days"][0]["meals"][1]["name"] = dish_name
+
+    # Chặn khi TẠO
+    ok, reasons, sanitized = validate_plan_for_activation(content, prof, target_kcal=1500)
+    assert ok is False
+    assert sanitized is None
+    assert any(r["code"] == "ALLERGEN" for r in reasons)
+
+    # Chặn khi ĐỌC (GET /api/v1/plans/active blocked=true)
+    db = SessionLocal()
+    u, tok = _create_user(db, custom_allergens=[{"name": allergen}])
+    try:
+        plan = NutritionPlan(
+            user_id=u.id,
+            version=1,
+            goal="LOSE_WEIGHT",
+            daily_kcal_target=1500,
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=83),
+            status="ACTIVE",
+            content=content,
+        )
+        db.add(plan)
+        db.commit()
+
+        client = TestClient(app)
+        res = client.get("/api/v1/plans/active", headers={"Authorization": f"Bearer {tok}"})
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["blocked"] is True
+        assert body["block_reason_code"] == "ALLERGEN"
+        assert body["content"] is None
+        assert body["exercise_targets"] == []
+    finally:
+        _cleanup_user(db, u.id)
+        db.close()
+
+
+# 13. QA #2: Người có bệnh nền tự nhập đọc lộ trình cũ có HIIT -> chặn không còn HIIT hay mục tiêu 500 kcal
+@pytestmark_db
+def test_qa2_benh_nen_tu_nhap_chan_hiit_tren_moi_duong_doc():
+    from app.services import plan_checkin, plan_progress
+
+    db = SessionLocal()
+    u, tok = _create_user(
+        db,
+        gender="MALE",
+        height_cm=170.0,
+        weight_kg=70.0,
+        custom_conditions=[{"name": "Tăng huyết áp"}],
+    )
+    try:
+        today = plan_progress.today_vn()
+        content = _valid_7_days(kcal_per_meal=600, ex_name="HIIT", ex_min=45, ex_kcal=500)
+        plan = NutritionPlan(
+            user_id=u.id,
+            version=1,
+            goal="LOSE_WEIGHT",
+            daily_kcal_target=1800,
+            start_date=today,
+            end_date=today + timedelta(days=83),
+            status="ACTIVE",
+            content=content,
+        )
+        db.add(plan)
+        db.flush()
+        plan_checkin.start_new_series(db, u, plan, today=today, baseline_weight_kg=70.0)
+        db.commit()
+
+        client = TestClient(app)
+        h = {"Authorization": f"Bearer {tok}"}
+
+        r_act = client.get("/api/v1/plans/active", headers=h)
+        assert r_act.status_code == 200, r_act.text
+        body = r_act.json()
+        assert body["blocked"] is True
+        assert body["block_reason_code"] == "EXERCISE_UNSAFE"
+        assert body["content"] is None
+        assert body["exercise_targets"] == []
+
+        assert client.get(f"/api/v1/plans/{plan.id}/days/{today}/progress", headers=h).status_code == 409
+        assert client.put(
+            f"/api/v1/plans/{plan.id}/days/{today}/progress",
+            headers=h,
+            json={"checked_items": ["exercise"]},
+        ).status_code == 409
+        assert plan_progress.mobile_exercise_status(db, u, today, 500.0) is None
+        assert plan_progress.sync_activity_log_with_plan(db, u, today) is None
+    finally:
+        _cleanup_user(db, u.id)
         db.close()

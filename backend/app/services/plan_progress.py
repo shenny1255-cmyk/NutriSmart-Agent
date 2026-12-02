@@ -292,6 +292,9 @@ def mobile_exercise_status(
     if context is None:
         return None
     plan, checkin, series, day = context
+    from app.services import guardrails
+    if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
+        return None
     exercise_name, _, plan_kcal = _resolve_exercise_data(db, user, day)
     required_kcal = max(float(settings.MOBILE_EXERCISE_MIN_KCAL), plan_kcal)
 

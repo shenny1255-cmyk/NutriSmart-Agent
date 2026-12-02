@@ -591,6 +591,7 @@ def validate_plan_for_activation(
     exercises_catalog: list[dict] | None = None,
     weight_kg: float | None = None,
     check_deviation: bool = True,
+    allow_exercise_fallback: bool = True,
 ) -> tuple[bool, list[dict], dict | None]:
     """Kiểm tra an toàn trước khi kích hoạt hoặc khi đọc lộ trình.
 
@@ -626,8 +627,9 @@ def validate_plan_for_activation(
                 reasons.append(_w("DANGER", "INVALID_MEAL", f"Bữa ăn ngày {day_idx} không hợp lệ."))
                 continue
             meal_name = str(meal.get("name") or "")
-            # 1. Chặn dị ứng
-            for w in _allergen_warnings(meal_name, profile, "DANGER", "Món"):
+            # 1. Chặn dị ứng (dò cả tên món lẫn bảng món -> nguyên liệu qua match_dishes)
+            meal_dishes = match_dishes(meal_name) if profile.allergens else ()
+            for w in _allergen_warnings(meal_name, profile, "DANGER", "Món", meal_dishes):
                 reasons.append({**w, "context": f"Ngày {day_idx}"})
             # 2. Chặn theo quy tắc bệnh nền ĐÃ ĐƯỢC DUYỆT & CÓ PHIÊN BẢN
             for rule in approved_condition_rules or []:
@@ -690,6 +692,15 @@ def validate_plan_for_activation(
                 and forbidden_rule is None
             )
             if not ex_ok:
+                if not allow_exercise_fallback:
+                    reasons.append(_w(
+                        "DANGER",
+                        "EXERCISE_UNSAFE",
+                        f"Ngày {day_idx}: bài tập '{ex_name}' không phù hợp với bệnh nền hiện tại "
+                        "(chỉ dùng bài trong danh mục có MET < 6).",
+                        context=f"Ngày {day_idx}",
+                    ))
+                    continue
                 walk = ex_index.get(normalize_exercise_name(WALKING_FALLBACK_NAME))
                 walk_met = float(walk.get("met") or 0) if walk else 0.0
                 walk_forbidden = (
@@ -745,6 +756,7 @@ def active_plan_safety_status(
         exercises_catalog=catalog,
         weight_kg=weight_kg,
         check_deviation=False,
+        allow_exercise_fallback=False,
     )
     if ok:
         return {"allowed": True, "reason_code": None, "message": None, "reasons": []}

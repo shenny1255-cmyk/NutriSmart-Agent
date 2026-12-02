@@ -26,6 +26,30 @@ function fireConfetti() {
 
 const PLAN_JOB_KEY = 'nutrismart_plan_job';
 const ITEM_KEYS = ['meal:0', 'meal:1', 'meal:2', 'exercise'];
+
+function readStorage(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Bỏ qua khi localStorage bị chặn hoặc đầy dung lượng
+  }
+}
+
+function removeStorage(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Bỏ qua khi localStorage bị chặn
+  }
+}
 const MEAL_ICONS = [
   [/sáng|breakfast/i, Sunrise],
   [/trưa|lunch/i, Sun],
@@ -219,14 +243,14 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       }
       if (generationRun.current !== runId) return;
       if (job.status !== 'DONE') throw new Error(job.error_message || job.error || 'Không thể tạo lộ trình');
-      window.localStorage.removeItem(PLAN_JOB_KEY);
+      removeStorage(PLAN_JOB_KEY);
       hydratePlan(await api.activePlan());
       await fetchHistory();
       setError(null);
       showToast('Đã tạo chương trình và lộ trình cá nhân hóa mới.');
     } catch (requestError) {
       if (generationRun.current !== runId) return;
-      window.localStorage.removeItem(PLAN_JOB_KEY);
+      removeStorage(PLAN_JOB_KEY);
       const msg = requestError.status === 404
         ? 'Tác vụ tạo lộ trình không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử tạo lại.'
         : requestError.message;
@@ -245,7 +269,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       if (me?.profile?.goal) setProfileGoal(me.profile.goal);
     }).catch(() => {});
     const runId = ++generationRun.current;
-    const jobId = window.localStorage.getItem(PLAN_JOB_KEY);
+    const jobId = readStorage(PLAN_JOB_KEY);
     if (jobId) waitForPlan(jobId, runId);
     return () => {
       if (generationRun.current === runId) generationRun.current += 1;
@@ -320,7 +344,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         expected_active_plan_id: replacingActive ? plan.id : null,
       });
       const runId = ++generationRun.current;
-      window.localStorage.setItem(PLAN_JOB_KEY, job.job_id);
+      writeStorage(PLAN_JOB_KEY, job.job_id);
       setGeneratorOpen(false);
       await waitForPlan(job.job_id, runId);
     } catch (requestError) {

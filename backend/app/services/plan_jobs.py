@@ -54,11 +54,6 @@ class PlanJob:
 _jobs: dict[str, PlanJob] = {}
 _user_jobs: dict[uuid.UUID, str] = {}
 _lock = threading.Lock()
-_active_ai_sessions = 0
-
-
-def _active_ai_db_sessions_for_test() -> int:
-    return _active_ai_sessions
 
 
 def profile_version_token(
@@ -112,7 +107,6 @@ def _fail_job(job: PlanJob, code: str, message: str) -> None:
 
 
 def _run(job_id: str) -> None:
-    global _active_ai_sessions
     with _lock:
         job = _jobs[job_id]
         job.status = "RUNNING"
