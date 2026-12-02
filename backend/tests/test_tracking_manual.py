@@ -238,9 +238,9 @@ def test_dong_bo_cong_don_nhieu_buoi_tap_sang_lo_trinh(nguoi_dung):
     day_template = {
         "day": 1,
         "meals": [
-            {"type": "Sáng", "name": "Phở", "kcal": 400},
-            {"type": "Trưa", "name": "Cơm", "kcal": 600},
-            {"type": "Tối", "name": "Salad", "kcal": 350},
+            {"type": "Sáng", "name": "Phở", "kcal": 500},
+            {"type": "Trưa", "name": "Cơm", "kcal": 650},
+            {"type": "Tối", "name": "Canh rau củ [150g]", "kcal": 550},
         ],
         "exercise": {"name": "Chạy bộ", "duration_min": 30, "calories_kcal": 250},
     }
@@ -303,9 +303,9 @@ def _tao_lo_trinh(db, u, exercise=None):
     day_template = {
         "day": 1,
         "meals": [
-            {"type": "Sáng", "name": "Phở", "kcal": 400},
-            {"type": "Trưa", "name": "Cơm", "kcal": 600},
-            {"type": "Tối", "name": "Salad", "kcal": 350},
+            {"type": "Sáng", "name": "Phở", "kcal": 500},
+            {"type": "Trưa", "name": "Cơm", "kcal": 650},
+            {"type": "Tối", "name": "Canh rau củ [150g]", "kcal": 550},
         ],
         "exercise": exercise if exercise is not None
         else {"name": "Chạy bộ", "duration_min": 30, "calories_kcal": 250},

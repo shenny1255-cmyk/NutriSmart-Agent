@@ -62,3 +62,22 @@ def daily_calorie_target(
     # Sàn an toàn - không để lộ trình gợi ý mức nguy hiểm
     floor = 1500 if gender == "MALE" else 1200
     return int(max(target, floor))
+
+
+def resolve_calorie_target(
+    gender: str,
+    birth_date: date,
+    height_cm: float,
+    weight_kg: float,
+    activity_multiplier: float,
+    goal: str,
+) -> int:
+    """Điểm thống nhất tính mức calo mục tiêu (Pha 0: giữ nguyên công thức & sàn 1500/1200)."""
+    return daily_calorie_target(
+        gender=gender,
+        birth_date=birth_date,
+        height_cm=height_cm,
+        weight_kg=weight_kg,
+        activity_multiplier=activity_multiplier,
+        goal=goal,
+    )

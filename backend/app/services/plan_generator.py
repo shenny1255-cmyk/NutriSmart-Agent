@@ -5,6 +5,7 @@ profile + bệnh nền + dị ứng + calo mục tiêu.
 """
 import json
 import logging
+import time
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import User, NutritionPlan
+from app.models import Exercise, NutritionPlan, User
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services import ollama_client, guardrails, llm  # ollama_client: test monkeypatch qua module này
 from app.services.nutrition_context import gather_context, tracking_summary
@@ -47,6 +48,22 @@ class PlanDayOutput(BaseModel):
 
 class PlanOutput(BaseModel):
     days: list[PlanDayOutput] = Field(min_length=PLAN_DAYS, max_length=PLAN_DAYS)
+
+
+class IndexedDay(PlanDayOutput):
+    day_index: int = Field(ge=1, le=PLAN_DAYS)
+
+
+class PartialDaysOutput(BaseModel):
+    days: list[IndexedDay] = Field(min_length=1, max_length=PLAN_DAYS)
+
+
+def load_exercises_catalog(db: Session) -> list[dict]:
+    """Đọc danh mục bài tập từ DB để kiểm tra an toàn theo MET."""
+    return [
+        {"name": str(e.name), "met": float(e.met_value) if e.met_value is not None else None}
+        for e in db.query(Exercise).all()
+    ]
 
 
 def _tracking_block(tracking: dict | None, target: int) -> str:
@@ -106,11 +123,25 @@ def _preference_rule(preferences: str, conditions: str) -> str:
 
 
 def build_prompt(profile_data: dict, target: int, note: str | None = None,
-                 tracking: dict | None = None, previous_meals: list[str] | None = None) -> str:
+                 tracking: dict | None = None, previous_meals: list[str] | None = None,
+                 exercises_catalog: list[dict] | None = None) -> str:
     """Prompt tiếng Việt, ép LLM trả về đúng một chuỗi JSON."""
     conditions = ", ".join(profile_data.get("conditions") or []) or "không có"
     allergens = ", ".join(profile_data.get("allergens") or []) or "không có"
     preferences = ", ".join((profile_data.get("exercise_preferences") or []) + (profile_data.get("custom_exercise_preferences") or []))
+
+    safe_ex_block = ""
+    if profile_data.get("conditions") and exercises_catalog:
+        safe_names = [
+            str(e["name"])
+            for e in exercises_catalog
+            if e.get("met") is not None and 0 < float(e["met"]) < guardrails.SAFE_CONDITION_EXERCISE_MET_MAX
+        ]
+        if safe_names:
+            safe_ex_block = (
+                "\n   BẮT BUỘC (người có bệnh nền): Chỉ chọn bài tập thuộc danh sách hợp lệ (MET < 6) sau: "
+                + ", ".join(safe_names) + ".\n"
+            )
 
     extra = ""
     if note:
@@ -140,8 +171,8 @@ YÊU CẦU BẮT BUỘC:
    Ưu tiên ẩm thực gia đình Việt Nam dân dã, quen thuộc, dễ chế biến (ví dụ: cơm, canh, cá kho, thịt luộc/kho,
    trứng chiên, đậu hũ, rau muống/cải luộc...). Nguyên liệu dễ mua ở chợ hoặc siêu thị Việt Nam, phù hợp với
    sinh viên và người bận rộn. Tránh món cầu kỳ, đắt đỏ hoặc nguyên liệu nhập khẩu khó tìm.
-3. ĐA DẠNG BÀI TẬP: Đề xuất bài tập thể dục thay đổi mỗi ngày (ví dụ: chạy bộ, gym, yoga, HIIT, bơi lội...).
-{_preference_rule(preferences, conditions)}
+3. ĐA DẠNG BÀI TẬP: Đề xuất bài tập thể dục thay đổi mỗi ngày (ví dụ: đi bộ, chạy bộ, đạp xe, yoga, bơi lội...).
+{_preference_rule(preferences, conditions)}{safe_ex_block}
 4. ĐỊNH DẠNG CHUẨN: Trả về KẾT QUẢ ĐẦU RA LÀ ĐÚNG MỘT CHUỖI JSON DUY NHẤT. KHÔNG kèm theo bất kỳ văn bản giải thích nào khác. Đảm bảo cấu trúc JSON như sau:
 {{
   "days": [
@@ -177,13 +208,20 @@ def _strip_fence(reply: str) -> str:
     return reply.strip()
 
 
-def _llm_days(prompt: str, timeout: float | None = None, user=None) -> list | None:
+def _llm_days(
+    prompt: str,
+    timeout: float | None = None,
+    user=None,
+    deadline_monotonic: float | None = None,
+) -> list | None:
     """Ép JSON Schema, kiểm tra đủ 7 ngày và thử sửa một lần nếu model trả sai."""
     messages = [{"role": "user", "content": prompt}]
     schema = PlanOutput.model_json_schema()
     last_error: Exception | None = None
 
     for attempt in range(2):
+        if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
+            return None
         try:
             reply = llm.chat(
                 messages,
@@ -196,6 +234,7 @@ def _llm_days(prompt: str, timeout: float | None = None, user=None) -> list | No
                 max_tokens=2048,
                 temperature=PLAN_TEMPERATURE,
                 ollama_options={"num_ctx": 4096},
+                deadline_monotonic=deadline_monotonic,
             )
         except Exception as exc:
             logger.warning("Không gọi được AI khi sinh lộ trình: %s. Dùng dữ liệu mẫu.", exc)
@@ -227,15 +266,128 @@ def _llm_days(prompt: str, timeout: float | None = None, user=None) -> list | No
     return None
 
 
-def fallback_content(target: int) -> dict:
-    """Thực đơn mẫu khi Ollama chết/timeout - trang Lộ trình vẫn có dữ liệu để hiển thị."""
-    return {
+def _llm_partial_days(
+    prompt: str,
+    day_indices: list[int],
+    timeout: float | None = 120.0,
+    user=None,
+    deadline_monotonic: float | None = None,
+) -> dict[int, dict] | None:
+    """Sinh lại tối đa 1 lần chỉ cho các day_index bị lỗi; kiểm tra khớp chính xác tập day_index."""
+    if not day_indices:
+        return {}
+    if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
+        return None
+    schema = PartialDaysOutput.model_json_schema()
+    try:
+        reply = llm.chat(
+            [{"role": "user", "content": prompt}],
+            user=user,
+            purpose="plan_repair",
+            ollama_model=settings.OLLAMA_MODEL,
+            timeout=timeout or 120.0,
+            json_schema=schema,
+            max_tokens=1536,
+            temperature=PLAN_TEMPERATURE,
+            ollama_options={"num_ctx": 4096},
+            deadline_monotonic=deadline_monotonic,
+        )
+        parsed = PartialDaysOutput.model_validate_json(_strip_fence(reply))
+    except Exception as exc:
+        logger.warning("Sinh lại ngày lỗi thất bại: %s", exc)
+        return None
+
+    out: dict[int, dict] = {}
+    for item in parsed.days:
+        if item.day_index in out:
+            logger.warning("AI trả trùng day_index=%s khi sinh lại", item.day_index)
+            return None
+        dumped = item.model_dump()
+        idx = int(dumped.pop("day_index"))
+        out[idx] = dumped
+
+    if set(out.keys()) != set(day_indices):
+        logger.warning("AI trả thiếu/sai day_index khi sinh lại: got=%s expected=%s", set(out.keys()), set(day_indices))
+        return None
+    return out
+
+
+# Lưu ý:
+# - Không có cảnh báo không chứng minh món hoàn toàn không chứa dị nguyên.
+# - Kcal trên thực đơn là giá trị ước tính.
+_FALLBACK_BREAKFASTS = (
+    "Cháo thịt heo băm [200g cháo gạo, 70g thịt heo nạc, 5g hành lá]",
+    "Xôi đậu xanh [150g gạo nếp, 40g đậu xanh hấp, 5g hành phi]",
+    "Cháo đậu xanh bí đỏ [200g cháo gạo, 40g đậu xanh, 80g bí đỏ]",
+    "Bún mọc thịt heo [150g bún tươi, 70g giò sống thịt heo, 250ml nước dùng]",
+    "Bánh mì ngũ cốc [100g bánh mì nguyên cám] + Bơ đậu phộng [20g]",
+    "Phở bò [150g bánh phở, 80g thịt bò nạc, hành lá]",
+    "Trứng gà ốp la [2 quả trứng gà] + Cơm trắng [120g]",
+)
+_FALLBACK_LUNCHES = (
+    "Cơm trắng [150g] + Thịt heo nạc luộc [100g] + Rau muống luộc [150g]",
+    "Cơm gạo lứt [150g] + Đậu hũ non sốt cà chua [150g đậu hũ, 60g cà chua] + Cải thìa luộc [150g]",
+    "Cơm trắng [150g] + Thịt heo nạc kho tiêu [100g thịt heo] + Bí đao luộc [150g]",
+    "Bún thịt heo nướng [150g bún tươi, 100g thịt heo nạc, 100g rau sống thái nhỏ]",
+    "Cơm trắng [150g] + Ức gà áp chảo [120g ức gà] + Bông cải xanh luộc [150g]",
+    "Cơm trắng [150g] + Thịt bò xào cần tây [90g thịt bò, 120g cần tây]",
+    "Cơm trắng [150g] + Cá diêu hồng hấp gừng [120g cá, gừng] + Rau cải luộc [150g]",
+)
+_FALLBACK_DINNERS = (
+    "Cơm trắng [120g] + Canh bí xanh nấu thịt heo băm [200ml canh, 60g thịt heo nạc, 150g bí xanh]",
+    "Khoai lang hấp [150g] + Đậu hũ chiên sả [150g đậu hũ, 5g dầu ăn] + Rau lang luộc [150g]",
+    "Cơm trắng [120g] + Canh rau ngót thịt heo nạc [200ml canh, 60g thịt heo, 100g rau ngót]",
+    "Miến gà [60g miến dong, 80g ức gà xé, 250ml nước dùng, hành ngò]",
+    "Cơm trắng [120g] + Đậu hũ nhồi thịt heo hấp [120g đậu hũ, 50g thịt heo nạc] + Canh mồng tơi [200ml]",
+    "Cơm trắng [120g] + Trứng hấp [2 quả trứng gà] + Canh cải xanh [200ml]",
+    "Cơm gạo lứt [120g] + Tôm rim thịt heo [50g tôm, 50g thịt heo] + Bầu luộc [150g]",
+)
+
+
+def _pick_safe_meals(candidates: tuple[str, ...], profile: guardrails.GuardProfile | None) -> list[str]:
+    safe: list[str] = []
+    for name in candidates:
+        if profile is None:
+            safe.append(name)
+            continue
+        dangers = [w for w in guardrails.check_food_text(name, profile) if w["level"] == "DANGER"]
+        if not dangers:
+            safe.append(name)
+    if not safe:
+        raise ValueError("Không chọn được món dự phòng tránh được toàn bộ dị nguyên của hồ sơ.")
+    return safe
+
+
+def fallback_content(
+    target: int,
+    *,
+    profile: guardrails.GuardProfile | None = None,
+    exercises_catalog: list[dict] | None = None,
+    weight_kg: float | None = None,
+) -> dict:
+    """Thực đơn mẫu an toàn khi AI lỗi/quá hạn; xoay vòng 7 ngày và bắt buộc qua validate_plan_for_activation()."""
+    prof = profile or guardrails.GuardProfile(daily_kcal_target=target)
+    minimum = guardrails.min_kcal_for(prof.gender)
+    effective_target = max(int(target or minimum), minimum)
+
+    morning_choices = _pick_safe_meals(_FALLBACK_BREAKFASTS, profile)
+    lunch_choices = _pick_safe_meals(_FALLBACK_LUNCHES, profile)
+    dinner_choices = _pick_safe_meals(_FALLBACK_DINNERS, profile)
+
+    k1 = max(1, round(effective_target * 0.3))
+    k2 = max(1, round(effective_target * 0.4))
+    k3 = max(1, effective_target - k1 - k2)
+    # Sau khi làm tròn, tổng kcal không được dưới sàn an toàn
+    if k1 + k2 + k3 < minimum:
+        k3 += minimum - (k1 + k2 + k3)
+
+    content = {
         "days": [
             {
                 "meals": [
-                    {"type": "Sáng", "name": "Phở bò (Mẫu)", "kcal": int(target * 0.3)},
-                    {"type": "Trưa", "name": "Cơm gà (Mẫu)", "kcal": int(target * 0.4)},
-                    {"type": "Tối", "name": "Salad (Mẫu)", "kcal": int(target * 0.3)},
+                    {"type": "Sáng", "name": morning_choices[i % len(morning_choices)], "kcal": k1},
+                    {"type": "Trưa", "name": lunch_choices[i % len(lunch_choices)], "kcal": k2},
+                    {"type": "Tối", "name": dinner_choices[i % len(dinner_choices)], "kcal": k3},
                 ],
                 "exercise": {
                     "name": "Đi bộ",
@@ -243,9 +395,117 @@ def fallback_content(target: int) -> dict:
                     "calories_kcal": 120,
                 },
             }
-            for _ in range(PLAN_DAYS)
+            for i in range(PLAN_DAYS)
         ]
     }
+    ok, reasons, sanitized = guardrails.validate_plan_for_activation(
+        content,
+        replace(prof, daily_kcal_target=effective_target),
+        target_kcal=effective_target,
+        exercises_catalog=exercises_catalog,
+        weight_kg=weight_kg,
+        check_deviation=True,
+    )
+    if not ok or sanitized is None:
+        msg = "; ".join(r["message"] for r in reasons) if reasons else "Thực đơn dự phòng không đạt kiểm tra an toàn."
+        raise ValueError(msg)
+    return sanitized
+
+
+def _guard_profile_from_data(profile_data: dict, target: int) -> guardrails.GuardProfile:
+    return guardrails.GuardProfile(
+        gender=profile_data.get("gender"),
+        allergens=tuple(str(a) for a in (profile_data.get("allergens") or []) if str(a).strip()),
+        conditions=tuple(str(c) for c in (profile_data.get("conditions") or []) if str(c).strip()),
+        daily_kcal_target=target,
+    )
+
+
+def generate_content_with_repair(
+    *,
+    profile_data: dict,
+    target: int,
+    note: str | None = None,
+    tracking: dict | None = None,
+    previous_meals: list[str] | None = None,
+    exercises_catalog: list[dict] | None = None,
+    user=None,
+    deadline_monotonic: float | None = None,
+) -> dict:
+    """Sinh nội dung thực đơn 7 ngày ngoài transaction DB, sửa tối đa 1 lần các ngày lỗi rồi fallback."""
+    prof = _guard_profile_from_data(profile_data, target)
+    weight_kg = profile_data.get("weight_kg")
+    prompt = build_prompt(
+        profile_data, target, note, tracking=tracking, previous_meals=previous_meals,
+        exercises_catalog=exercises_catalog,
+    )
+
+    first_timeout = min(420.0, settings.PLAN_LLM_TIMEOUT_SECONDS)
+    if deadline_monotonic is not None:
+        rem = deadline_monotonic - time.monotonic()
+        if rem <= 0:
+            return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+        first_timeout = min(first_timeout, rem)
+
+    days = _llm_days(prompt, timeout=first_timeout, user=user, deadline_monotonic=deadline_monotonic)
+    if days is None:
+        return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+    if deadline_monotonic is not None and time.monotonic() > deadline_monotonic:
+        logger.warning("Kết quả AI về sau hạn chung -> bỏ kết quả AI, dùng fallback an toàn.")
+        return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+
+    # Kiểm tra từng ngày; giữ nguyên ngày đạt, chỉ gom các ngày lỗi để sinh lại tối đa 1 lần
+    sanitized_days: list[dict | None] = [None] * PLAN_DAYS
+    failed_indices: list[int] = []
+    for idx, day in enumerate(days, start=1):
+        ok_day, _reasons, san = guardrails.validate_plan_for_activation(
+            {"days": [day] * PLAN_DAYS},
+            prof,
+            target_kcal=target,
+            exercises_catalog=exercises_catalog,
+            weight_kg=weight_kg,
+            check_deviation=True,
+        )
+        if ok_day and san is not None:
+            sanitized_days[idx - 1] = san["days"][0]
+        else:
+            failed_indices.append(idx)
+
+    if failed_indices:
+        rem = (deadline_monotonic - time.monotonic()) if deadline_monotonic is not None else 120.0
+        if rem > 5.0:
+            repair_prompt = (
+                f"{prompt}\n\nHãy CHỈ sinh lại các ngày có day_index thuộc danh sách {failed_indices} "
+                f"(giữ tổng kcal mỗi ngày xấp xỉ {target} kcal, tuyệt đối tránh dị ứng và tuân thủ bài tập an toàn). "
+                "Trả về JSON theo schema PartialDaysOutput gồm trường days với day_index chính xác."
+            )
+            repaired = _llm_partial_days(
+                repair_prompt,
+                failed_indices,
+                timeout=min(120.0, rem),
+                user=user,
+                deadline_monotonic=deadline_monotonic,
+            )
+            if repaired and (deadline_monotonic is None or time.monotonic() <= deadline_monotonic):
+                for idx, rep_day in repaired.items():
+                    sanitized_days[idx - 1] = rep_day
+            else:
+                return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+        else:
+            return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+
+    candidate = {"days": [d for d in sanitized_days if d is not None]}
+    ok_all, _reasons, san_all = guardrails.validate_plan_for_activation(
+        candidate,
+        prof,
+        target_kcal=target,
+        exercises_catalog=exercises_catalog,
+        weight_kg=weight_kg,
+        check_deviation=True,
+    )
+    if ok_all and san_all is not None:
+        return san_all
+    return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
 
 
 def generate_content(
@@ -255,14 +515,12 @@ def generate_content(
     note: str | None = None,
     profile_data: dict | None = None,
 ) -> dict:
-    """Trả về content JSON - có fallback khi LLM lỗi."""
+    """Trả về content JSON đã qua kiểm tra an toàn."""
     if profile_data is None:
         ctx = gather_context(db, user)
         profile_data = ctx.get("profile") or {}
 
-    # Router truyền sẵn profile_data nên Nhật ký luôn được đọc riêng ở đây.
     tracking = tracking_summary(db, user.id)
-    # Lúc này lộ trình mới chưa được tạo, nên bản mới nhất chính là lộ trình trước.
     latest = (
         db.query(NutritionPlan)
         .filter(NutritionPlan.user_id == user.id)  # type: ignore
@@ -270,11 +528,16 @@ def generate_content(
         .first()
     )
     previous = previous_meal_names(latest.content) if latest is not None else []
-    prompt = build_prompt(profile_data, target, note, tracking=tracking, previous_meals=previous)
-    days = _llm_days(prompt, user=user)
-    if days is None:
-        return fallback_content(target)
-    return {"days": days}
+    exercises_catalog = load_exercises_catalog(db)
+    return generate_content_with_repair(
+        profile_data=profile_data,
+        target=target,
+        note=note,
+        tracking=tracking,
+        previous_meals=previous,
+        exercises_catalog=exercises_catalog,
+        user=user,
+    )
 
 
 def record_weight_snapshot(db: Session, user: User) -> None:
@@ -290,6 +553,54 @@ def record_weight_snapshot(db: Session, user: User) -> None:
         weight_kg=float(metric.weight_kg),
         recorded_at=date.today(),
     )
+
+
+def persist_generated_plan(
+    db: Session,
+    user: User,
+    *,
+    content: dict,
+    target: int,
+    goal: str,
+    old_status: str = "REVISED",
+    start_date: date | None = None,
+    end_date: date | None = None,
+    parent_plan_id=None,
+    record_weight: bool = False,
+) -> NutritionPlan:
+    """Lưu lộ trình mới version+1 và hạ lộ trình đang chạy xuống old_status (không commit)."""
+    effective_start = start_date or date.today()
+    active = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE")  # type: ignore
+        .order_by(NutritionPlan.version.desc())  # type: ignore
+        .first()
+    )
+    latest = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.user_id == user.id)  # type: ignore
+        .order_by(NutritionPlan.version.desc())  # type: ignore
+        .first()
+    )
+    if active:
+        active.status = old_status  # type: ignore
+        active.end_date = max(active.start_date, effective_start - timedelta(days=1))  # type: ignore
+
+    plan = NutritionPlan(
+        user_id=user.id,
+        version=(int(latest.version) + 1) if latest else 1,  # type: ignore
+        start_date=effective_start,
+        end_date=end_date or (effective_start + timedelta(days=PLAN_VALID_DAYS - 1)),
+        daily_kcal_target=target,
+        goal=goal,
+        content=content,
+        status="ACTIVE",
+        parent_plan_id=parent_plan_id,
+    )
+    db.add(plan)
+    if record_weight:
+        record_weight_snapshot(db, user)
+    return plan
 
 
 def create_plan(
@@ -315,38 +626,18 @@ def create_plan(
         if profile_data is None
         else generate_content(db, user, target, note, profile_data=profile_data)
     )
-
-    effective_start = start_date or date.today()
-    active = (
-        db.query(NutritionPlan)
-        .filter(NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE")  # type: ignore
-        .order_by(NutritionPlan.version.desc())  # type: ignore
-        .first()
-    )
-    latest = (
-        db.query(NutritionPlan)
-        .filter(NutritionPlan.user_id == user.id)  # type: ignore
-        .order_by(NutritionPlan.version.desc())  # type: ignore
-        .first()
-    )
-    if active:
-        active.status = old_status  # type: ignore
-        active.end_date = max(active.start_date, effective_start - timedelta(days=1))  # type: ignore
-
-    plan = NutritionPlan(
-        user_id=user.id,
-        version=(int(latest.version) + 1) if latest else 1,  # type: ignore
-        start_date=effective_start,
-        end_date=end_date or (effective_start + timedelta(days=PLAN_VALID_DAYS - 1)),
-        daily_kcal_target=target,
-        goal=(profile_data or {}).get("goal") or (info.goal if info else "MAINTAIN"),
+    goal = (profile_data or {}).get("goal") or (info.goal if info else "MAINTAIN")
+    return persist_generated_plan(
+        db,
+        user,
         content=content,
-        status="ACTIVE",
+        target=target,
+        goal=str(goal),
+        old_status=old_status,
+        start_date=start_date,
+        end_date=end_date,
+        record_weight=(profile_data is None),
     )
-    db.add(plan)
-    if profile_data is None:
-        record_weight_snapshot(db, user)
-    return plan
 
 
 def plan_to_dict(db: Session, plan: NutritionPlan, user: User) -> dict:

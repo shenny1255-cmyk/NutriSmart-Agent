@@ -18,7 +18,7 @@ from app.security import (
     decode_verification_token,
     create_pin_verified_token, decode_pin_verified_token,
 )
-from app.services.calorie import daily_calorie_target
+from app.services.calorie import resolve_calorie_target
 from app.services.email import send_pin_email
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services.activity_levels import get_activity_level
@@ -204,7 +204,7 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
 
         # 2. user_profile + tính mục tiêu calo
         activity_level = get_activity_level(db, p.activity_level)
-        target = daily_calorie_target(
+        target = resolve_calorie_target(
             gender=p.gender,
             birth_date=p.birth_date,
             height_cm=p.height_cm,
@@ -322,6 +322,9 @@ def update_me(
     user: User = Depends(get_current_user),
 ):
     """Cập nhật thông tin cá nhân + hồ sơ sức khỏe của chính mình."""
+    # Khóa dòng users FOR UPDATE trước khi đọc/ghi để đồng bộ với job nền sinh lộ trình
+    user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+    db.refresh(user)
     info = user.profile
     if info is None:
         info = UserProfile(user_id=user.id)
@@ -366,7 +369,7 @@ def update_me(
         metric and metric.height_cm, metric and metric.weight_kg,
         info.activity_level, info.goal,
     ]):
-        info.daily_calorie_target = daily_calorie_target(  # type: ignore
+        info.daily_calorie_target = resolve_calorie_target(  # type: ignore
             gender=str(info.gender),
             birth_date=info.birth_date,  # type: ignore
             height_cm=float(metric.height_cm),  # type: ignore
