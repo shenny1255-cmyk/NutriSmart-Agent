@@ -26,6 +26,30 @@ function fireConfetti() {
 
 const PLAN_JOB_KEY = 'nutrismart_plan_job';
 const ITEM_KEYS = ['meal:0', 'meal:1', 'meal:2', 'exercise'];
+
+function readStorage(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Bỏ qua khi localStorage bị chặn hoặc đầy dung lượng
+  }
+}
+
+function removeStorage(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Bỏ qua khi localStorage bị chặn
+  }
+}
 const MEAL_ICONS = [
   [/sáng|breakfast/i, Sunrise],
   [/trưa|lunch/i, Sun],
@@ -218,17 +242,20 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         job = await api.generatePlanStatus(jobId);
       }
       if (generationRun.current !== runId) return;
-      if (job.status !== 'DONE') throw new Error(job.error || 'Không thể tạo lộ trình');
-      window.localStorage.removeItem(PLAN_JOB_KEY);
+      if (job.status !== 'DONE') throw new Error(job.error_message || job.error || 'Không thể tạo lộ trình');
+      removeStorage(PLAN_JOB_KEY);
       hydratePlan(await api.activePlan());
       await fetchHistory();
       setError(null);
       showToast('Đã tạo chương trình và lộ trình cá nhân hóa mới.');
     } catch (requestError) {
       if (generationRun.current !== runId) return;
-      window.localStorage.removeItem(PLAN_JOB_KEY);
-      setError(`Có lỗi khi tạo lộ trình: ${requestError.message}`);
-      showToast(requestError.message, 'danger');
+      removeStorage(PLAN_JOB_KEY);
+      const msg = requestError.status === 404
+        ? 'Tác vụ tạo lộ trình không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử tạo lại.'
+        : requestError.message;
+      setError(`Có lỗi khi tạo lộ trình: ${msg}`);
+      showToast(msg, 'danger');
     } finally {
       if (generationRun.current === runId) setIsGenerating(false);
     }
@@ -242,7 +269,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       if (me?.profile?.goal) setProfileGoal(me.profile.goal);
     }).catch(() => {});
     const runId = ++generationRun.current;
-    const jobId = window.localStorage.getItem(PLAN_JOB_KEY);
+    const jobId = readStorage(PLAN_JOB_KEY);
     if (jobId) waitForPlan(jobId, runId);
     return () => {
       if (generationRun.current === runId) generationRun.current += 1;
@@ -317,7 +344,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         expected_active_plan_id: replacingActive ? plan.id : null,
       });
       const runId = ++generationRun.current;
-      window.localStorage.setItem(PLAN_JOB_KEY, job.job_id);
+      writeStorage(PLAN_JOB_KEY, job.job_id);
       setGeneratorOpen(false);
       await waitForPlan(job.job_id, runId);
     } catch (requestError) {
@@ -594,6 +621,21 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             </GenerateButton>
           </div>
         </section>
+      ) : plan.blocked ? (
+        <section role="alert" className="space-y-4 rounded-md border border-danger/30 bg-danger-soft p-6 shadow-hairline">
+          <div className="space-y-2">
+            <h2 className="font-display text-lg font-bold text-danger">Lộ trình hiện tại đang tạm khóa vì lý do an toàn</h2>
+            <p className="text-sm font-medium text-ink">{plan.block_message || 'Hồ sơ sức khỏe của bạn đã thay đổi khiến lộ trình cũ không còn phù hợp.'}</p>
+            {plan.warnings?.length > 0 && (
+              <WarningList warnings={plan.warnings} showDisclaimer />
+            )}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
+              Tạo lại lộ trình
+            </GenerateButton>
+          </div>
+        </section>
       ) : (
         <>
           <ProgramSummary plan={plan} profileWeight={profileWeight} />
@@ -604,6 +646,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
               <WarningList warnings={plan.warnings} showDisclaimer />
             </section>
           )}
+          <p className="rounded-sm bg-paper-3 px-3 py-2 text-xs font-medium text-ink-2">
+            Lưu ý: Không có cảnh báo không chứng minh món ăn không chứa dị nguyên; mức calo trên thực đơn là giá trị ước tính tham khảo.
+          </p>
 
           <CheckinPanel
             checkin={plan.current_checkin}
