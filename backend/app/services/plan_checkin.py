@@ -262,6 +262,21 @@ def _new_period(
     )
 
 
+def _lock_user(db: Session, user_id) -> User | None:
+    """Khóa dòng users FOR UPDATE trước các bảng lộ trình/check-in để tránh deadlock."""
+    return db.query(User).filter(User.id == user_id).with_for_update(of=User).first()  # type: ignore
+
+
+def _ensure_plan_safe(db: Session, user: User, plan: NutritionPlan) -> None:
+    from app.services import guardrails
+
+    safety = guardrails.active_plan_safety_status(db, user, plan)
+    if not safety["allowed"]:
+        raise RuntimeError(
+            safety["message"] or "Lộ trình hiện tại không còn an toàn với hồ sơ; vui lòng tạo lại lộ trình mới."
+        )
+
+
 def start_new_series(
     db: Session,
     user: User,
@@ -271,6 +286,7 @@ def start_new_series(
     baseline_weight_kg: float | None = None,
 ) -> PlanCheckin:
     """Đóng chuỗi/kỳ cũ và tạo kỳ đầu tiên cho plan vừa áp dụng."""
+    _lock_user(db, user.id)
     today = today or date.today()
     baseline = baseline_weight_kg if baseline_weight_kg is not None else _latest_weight(db, user)
     if baseline is None:
@@ -316,6 +332,8 @@ def create_next_period(
     today: date | None = None,
 ) -> PlanCheckin | None:
     """Tạo đúng một kỳ kế tiếp, bắt đầu từ ngày ra quyết định."""
+    _lock_user(db, user.id)
+    _ensure_plan_safe(db, user, plan)
     series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == previous.series_id).one()  # type: ignore
     if series.status == "COMPLETED" or previous.period_number >= total_program_periods(
         int(series.duration_months)
@@ -438,6 +456,15 @@ def extend_program(
     """Gia hạn chương trình đã hoàn thành và tiếp tục số thứ tự Đợt hiện có."""
     if additional_months < 1:
         raise ValueError("Số tháng gia hạn phải lớn hơn 0")
+    _lock_user(db, user.id)
+    active_plan = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE")  # type: ignore
+        .order_by(NutritionPlan.version.desc())
+        .first()
+    )
+    if active_plan is not None:
+        _ensure_plan_safe(db, user, active_plan)
     series = (
         db.query(PlanCheckinSeries)
         .filter(PlanCheckinSeries.user_id == user.id)
@@ -526,7 +553,10 @@ def get_current_checkin(db: Session, user: User, today: date | None = None) -> P
 
 
 def reconcile_overdue_checkin(db: Session, user: User, today: date | None = None) -> PlanCheckin | None:
-    """Đóng kỳ hết gia hạn và tạo kỳ mới với cùng plan; gọi lặp vẫn an toàn."""
+    """Đóng kỳ hết gia hạn và tạo kỳ mới với cùng plan; nếu lộ trình bị chặn thì chỉ ghi MISSED."""
+    from app.services import guardrails
+
+    _lock_user(db, user.id)
     today = today or date.today()
     current = (
         db.query(PlanCheckin)
@@ -540,6 +570,8 @@ def reconcile_overdue_checkin(db: Session, user: User, today: date | None = None
     current.completed_at = datetime.now(timezone.utc)  # type: ignore
     db.flush()
     plan = db.query(NutritionPlan).filter(NutritionPlan.id == current.plan_id).one()  # type: ignore
+    if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
+        return current
     return create_next_period(db, user, current, plan, today)
 
 
@@ -578,6 +610,7 @@ def _upsert_weight(db: Session, user: User, weight_kg: float, recorded_at: date)
 
 def submit_checkin(db: Session, user: User, checkin_id, payload, today: date | None = None) -> PlanCheckin:
     """Ghi và đánh giá check-in trong transaction do router quản lý."""
+    _lock_user(db, user.id)
     today = today or date.today()
     checkin = (
         db.query(PlanCheckin)
@@ -657,6 +690,7 @@ def submit_checkin(db: Session, user: User, checkin_id, payload, today: date | N
 
 def reopen_checkin(db: Session, user: User, checkin_id) -> PlanCheckin:
     """Mở lại báo cáo chưa có quyết định để người dùng sửa số liệu nhập nhầm."""
+    _lock_user(db, user.id)
     checkin = (
         db.query(PlanCheckin)
         .filter(PlanCheckin.id == checkin_id, PlanCheckin.user_id == user.id)  # type: ignore
@@ -678,6 +712,44 @@ def reopen_checkin(db: Session, user: User, checkin_id) -> PlanCheckin:
     return checkin
 
 
+def prepare_adjustment_job_params(db: Session, user: User, checkin_id) -> dict:
+    """Kiểm tra điều kiện trước khi xếp job nền APPLY_ADJUSTMENT (không lưu decision trước khi AI xong)."""
+    _lock_user(db, user.id)
+    checkin = (
+        db.query(PlanCheckin)
+        .filter(PlanCheckin.id == checkin_id, PlanCheckin.user_id == user.id)  # type: ignore
+        .with_for_update()
+        .first()
+    )
+    if not checkin:
+        raise LookupError("Không tìm thấy kỳ check-in")
+    if checkin.status != "COMPLETED":
+        raise RuntimeError("Kỳ check-in chưa hoàn tất")
+    if checkin.decision:
+        raise RuntimeError("Kỳ check-in đã có quyết định")
+
+    plan = db.query(NutritionPlan).filter(NutritionPlan.id == checkin.plan_id).one()  # type: ignore
+    _ensure_plan_safe(db, user, plan)
+    series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == checkin.series_id).one()  # type: ignore
+    if checkin.period_number >= total_program_periods(int(series.duration_months)):
+        raise RuntimeError("Chương trình đã đến Đợt cuối; không thể áp dụng thêm điều chỉnh")
+    if checkin.recommendation != "ADJUST_PLAN" or checkin.proposed_kcal_target is None:
+        raise RuntimeError("Kết quả hiện tại không cho phép điều chỉnh tự động")
+
+    note = (
+        f"Check-in kỳ {checkin.period_number}: {checkin.recommendation_reason} "
+        f"Cân nặng thay đổi {float(checkin.weight_change_kg or 0):+.1f} kg."
+    )
+    return {
+        "checkin_id": checkin.id,
+        "target_kcal": int(checkin.proposed_kcal_target),
+        "expected_active_plan_id": plan.id,
+        "note": note,
+        "expected_recommendation": str(checkin.recommendation),
+        "expected_proposed_kcal": int(checkin.proposed_kcal_target),
+    }
+
+
 def decide_checkin(
     db: Session,
     user: User,
@@ -685,6 +757,7 @@ def decide_checkin(
     action: str,
 ) -> tuple[PlanCheckin, PlanCheckin | None]:
     """Ghi quyết định một lần và tạo kỳ tiếp theo; adjustment tạo plan version mới."""
+    _lock_user(db, user.id)
     checkin = (
         db.query(PlanCheckin)
         .filter(PlanCheckin.id == checkin_id, PlanCheckin.user_id == user.id)  # type: ignore
@@ -728,6 +801,8 @@ def decide_checkin(
         checkin.adjustment_applied_at = datetime.now(timezone.utc)  # type: ignore
     elif action != "CONTINUE":
         raise ValueError("Quyết định không hợp lệ")
+    else:
+        _ensure_plan_safe(db, user, plan)
 
     checkin.decision = action  # type: ignore
     checkin.decision_at = datetime.now(timezone.utc)  # type: ignore
@@ -826,15 +901,35 @@ async def scheduler_loop() -> None:
     while True:
         db = SessionLocal()
         try:
-            users = db.query(User).all()
-            for user in users:
-                reconcile_overdue_checkin(db, user)
-            create_due_notifications(db)
-            db.commit()
-            process_pending_feedback(db)
+            user_ids = [r[0] for r in db.query(User.id).all()]
         except Exception:
-            db.rollback()
-            logger.exception("Job check-in 14 ngày gặp lỗi")
+            logger.exception("Job check-in 14 ngày lỗi khi lấy danh sách user")
+            user_ids = []
         finally:
             db.close()
+
+        # Xử lý và commit từng user một để không giữ khóa nhiều user cùng lúc
+        for uid in user_ids:
+            u_db = SessionLocal()
+            try:
+                u = _lock_user(u_db, uid)
+                if u is not None:
+                    reconcile_overdue_checkin(u_db, u)
+                u_db.commit()
+            except Exception:
+                u_db.rollback()
+                logger.exception("Job check-in 14 ngày gặp lỗi cho user %s", uid)
+            finally:
+                u_db.close()
+
+        n_db = SessionLocal()
+        try:
+            create_due_notifications(n_db)
+            n_db.commit()
+            process_pending_feedback(n_db)
+        except Exception:
+            n_db.rollback()
+            logger.exception("Job check-in 14 ngày gặp lỗi khi tạo thông báo/feedback")
+        finally:
+            n_db.close()
         await asyncio.sleep(settings.PLAN_CHECKIN_INTERVAL_MINUTES * 60)

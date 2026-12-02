@@ -142,6 +142,11 @@ def _context(
     if plan is None:
         raise LookupError("Không tìm thấy lộ trình")
 
+    from app.services import guardrails
+    safety = guardrails.active_plan_safety_status(db, user, plan)
+    if not safety["allowed"]:
+        raise RuntimeError(safety["message"] or "Lộ trình hiện tại không còn an toàn với hồ sơ; vui lòng tạo lại lộ trình mới.")
+
     checkin = db.query(PlanCheckin).filter(
         PlanCheckin.user_id == user.id,
         PlanCheckin.plan_id == plan.id,
@@ -742,6 +747,9 @@ def sync_meal_log_with_plan(
     plan, checkin, series, _ = context
     if series.status != "ACTIVE" or checkin.status != "OPEN":
         return None
+    from app.services import guardrails
+    if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
+        return None
 
     progress = (
         db.query(PlanDailyProgress)
@@ -801,6 +809,9 @@ def sync_activity_log_with_plan(
 
     plan, checkin, series, day = context
     if series.status != "ACTIVE" or checkin.status != "OPEN":
+        return None
+    from app.services import guardrails
+    if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
         return None
 
     _, target_minutes, target_kcal = _resolve_exercise_data(db, user, day)

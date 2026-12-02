@@ -71,9 +71,17 @@ def test_khong_tao_dot_sau_khi_het_thoi_han_chuong_trinh():
         goal="MAINTAIN", daily_calorie_target=2000,
     ))
     db.add(BodyMetricHistory(user_id=user.id, height_cm=170, weight_kg=70))
+    sample_day = {
+        "meals": [
+            {"type": "Sáng", "name": "Cháo thịt băm [200g cháo gạo, 70g thịt heo nạc]", "kcal": 650},
+            {"type": "Trưa", "name": "Cơm trắng [150g] + Thịt heo luộc [100g] + Canh rau [150g]", "kcal": 650},
+            {"type": "Tối", "name": "Đậu hũ sốt cà [150g] + Cơm trắng [150g]", "kcal": 650},
+        ],
+        "exercise": {"name": "Đi bộ", "duration_min": 30, "calories_kcal": 120},
+    }
     plan = NutritionPlan(
         user_id=user.id, version=1, start_date=date.today(), end_date=date.today(),
-        daily_kcal_target=2000, goal="MAINTAIN", content={"days": []}, status="ACTIVE",
+        daily_kcal_target=2000, goal="MAINTAIN", content={"days": [sample_day for _ in range(7)]}, status="ACTIVE",
     )
     db.add(plan)
     db.flush()

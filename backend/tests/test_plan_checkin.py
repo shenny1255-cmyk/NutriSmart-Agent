@@ -164,10 +164,18 @@ def test_submit_va_decision_lap_khong_tao_du_lieu_trung():
         activity_level=3, goal="MAINTAIN", daily_calorie_target=2000,
     ))
     db.add(BodyMetricHistory(user_id=user.id, height_cm=170, weight_kg=70))
+    sample_day = {
+        "meals": [
+            {"type": "Sáng", "name": "Cháo thịt băm [200g cháo gạo, 70g thịt heo nạc]", "kcal": 650},
+            {"type": "Trưa", "name": "Cơm trắng [150g] + Thịt heo luộc [100g] + Canh rau [150g]", "kcal": 650},
+            {"type": "Tối", "name": "Đậu hũ sốt cà [150g] + Cơm trắng [150g]", "kcal": 650},
+        ],
+        "exercise": {"name": "Đi bộ", "duration_min": 30, "calories_kcal": 120},
+    }
     plan = NutritionPlan(
         user_id=user.id, version=1, start_date=date.today() - timedelta(days=14),
         end_date=date.today(), daily_kcal_target=2000, goal="MAINTAIN",
-        content={"days": []}, status="ACTIVE",
+        content={"days": [sample_day for _ in range(7)]}, status="ACTIVE",
     )
     db.add(plan)
     db.flush()
@@ -243,11 +251,19 @@ def test_adjustment_lap_chi_tao_mot_plan_version(monkeypatch):
     from app.services import plan_generator
     from app.services.plan_checkin import decide_checkin, start_new_series
 
-    monkeypatch.setattr(
-        plan_generator,
-        "generate_content",
-        lambda db, user, target, note=None: ({"days": []}, "test"),
-    )
+    def _fake_generate(db, user, target, note=None):
+        per_meal = max(450, int(target // 3))
+        day = {
+            "meals": [
+                {"type": "Sáng", "name": "Cháo thịt băm [200g cháo gạo, 70g thịt heo nạc]", "kcal": per_meal},
+                {"type": "Trưa", "name": "Cơm trắng [150g] + Thịt heo luộc [100g] + Canh rau [150g]", "kcal": per_meal},
+                {"type": "Tối", "name": "Đậu hũ sốt cà [150g] + Cơm trắng [150g]", "kcal": target - 2 * per_meal},
+            ],
+            "exercise": {"name": "Đi bộ", "duration_min": 30, "calories_kcal": 120},
+        }
+        return {"days": [day for _ in range(7)]}
+
+    monkeypatch.setattr(plan_generator, "generate_content", _fake_generate)
     db = SessionLocal()
     user = User(email=f"adjust-{uuid.uuid4().hex[:8]}@test.local", password_hash="x", role="USER")
     db.add(user)
@@ -261,7 +277,7 @@ def test_adjustment_lap_chi_tao_mot_plan_version(monkeypatch):
     plan = NutritionPlan(
         user_id=user.id, version=1, start_date=date.today() - timedelta(days=14),
         end_date=date.today(), daily_kcal_target=2000, goal="LOSE_WEIGHT",
-        content={"days": []}, status="ACTIVE",
+        content=_fake_generate(db, user, 2000), status="ACTIVE",
     )
     db.add(plan)
     db.flush()
