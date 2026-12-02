@@ -1,0 +1,265 @@
+// Nếu cấu hình VITE_API_URL (ví dụ: https://nutrismart-backend.onrender.com), gọi trực tiếp backend đó.
+// Khi chạy local dev với Vite proxy (/api -> localhost:8000), để trống sẽ tự động dùng tương đối '/api/v1'.
+const API_BASE = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/+$/, '') : '';
+const BASE = API_BASE ? `${API_BASE}/api/v1` : '/api/v1';
+
+// Ảnh bài viết lưu đường dẫn /api/v1/media/...; khi frontend gọi backend khác tên miền thì gắn thêm host
+export function mediaUrl(path) {
+  if (!path) return '';
+  return path.startsWith('/') ? `${API_BASE}${path}` : path;
+}
+
+// Lỗi API mang theo status + detail để UI hiển thị đúng nguyên nhân.
+// Lỗi mạng (backend không chạy) → status === undefined.
+export class ApiError extends Error {
+  constructor(status, detail) {
+    super(typeof detail === 'string' ? detail : `HTTP ${status}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+async function request(path, { method = 'GET', body, isForm } = {}) {
+  const token = localStorage.getItem('access_token');
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (!isForm) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers,
+    body: isForm ? body : body ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    let detail;
+    try {
+      detail = (await res.json()).detail;   // FastAPI: string, hoặc mảng lỗi 422
+    } catch {
+      /* body không phải JSON */
+    }
+
+    // Phiên đăng nhập hết hạn/không hợp lệ → dọn token và đưa về trang đăng nhập.
+    // Chỉ áp dụng khi request CÓ gửi token; đăng nhập sai mật khẩu cũng trả 401
+    // nhưng lúc đó chưa có token nên không được đá người dùng đi.
+    if (res.status === 401 && token) {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('role');
+      // Giữ lý do (vd: đã đăng nhập trên thiết bị khác) để trang đăng nhập hiển thị đúng thông báo
+      try {
+        if (typeof detail === 'string') sessionStorage.setItem('auth_notice', detail);
+      } catch { /* sessionStorage có thể bị chặn */ }
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.replace('/login?expired=1');
+      }
+    }
+
+    throw new ApiError(res.status, detail);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+export const api = {
+  dailySummary: (days = 7) => request(`/tracking/summary?days=${days}`),
+  activePlan: () => request('/plans/active'),
+  generatePlan: (payload) => request('/plans/generate', { method: 'POST', body: payload }),
+  generatePlanStatus: (jobId) => request(`/plans/generate/${jobId}`),
+  activeCheckin: () => request('/plans/active/checkin'),
+  checkinHistory: (limit = 10) => request(`/plans/checkins/history?limit=${limit}`),
+  simulateCheckinDue: () => request('/plans/checkins/current/simulate-due', { method: 'POST' }),
+  submitCheckin: (id, payload) => request(`/plans/checkins/${id}/submit`, { method: 'POST', body: payload }),
+  reopenCheckin: (id) => request(`/plans/checkins/${id}/reopen`, { method: 'POST' }),
+  decideCheckin: (id, action) => request(`/plans/checkins/${id}/decision`, { method: 'POST', body: { action } }),
+  planDayProgress: (planId, day) => request(`/plans/${planId}/days/${day}/progress`),
+  savePlanDayProgress: (planId, day, checkedItems) => request(`/plans/${planId}/days/${day}/progress`, {
+    method: 'PUT', body: { checked_items: checkedItems },
+  }),
+  completePlanDay: (planId, day, checkedItems) => request(`/plans/${planId}/days/${day}/complete`, {
+    method: 'POST', body: { checked_items: checkedItems },
+  }),
+  resetPlanDay: (planId, day) => request(`/plans/${planId}/days/${day}/progress`, { method: 'DELETE' }),
+  currentProgramSummary: () => request('/plans/programs/current/summary'),
+  extendProgram: (additionalMonths) => request('/plans/programs/current/extend', {
+    method: 'POST', body: { additional_months: additionalMonths },
+  }),
+  notifications: (limit = 20) => request(`/notifications?limit=${limit}`),
+  markNotificationRead: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
+  chat: (message) => request('/chat/messages', { method: 'POST', body: { message } }),
+  streamChat: async (message, { onToken, onDone, onError }) => {
+    const token = localStorage.getItem('access_token');
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    try {
+      const res = await fetch(`${BASE}/chat/stream`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ message }),
+      });
+
+      if (!res.ok) {
+        let detail;
+        try { detail = (await res.json()).detail; } catch {}
+        throw new ApiError(res.status, detail);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const dataStr = line.slice(6).trim();
+            if (!dataStr) continue;
+            try {
+              const parsed = JSON.parse(dataStr);
+              if (parsed.error) {
+                onError?.(parsed.error);
+                return;
+              }
+              if (parsed.token) {
+                onToken?.(parsed.token);
+              }
+              if (parsed.done) {
+                onDone?.(parsed.citations || [], parsed.warnings || [], parsed.message_id ?? null);
+              }
+            } catch (e) {
+              console.error('Lỗi parse SSE token:', e);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      onError?.(e.message || 'Không thể kết nối stream');
+    }
+  },
+  chatHistory: () => request('/chat/messages'),
+  clearChatHistory: () => request('/chat/messages', { method: 'DELETE' }),
+  flagChatMessage: (messageId, payload) => request(`/chat/messages/${messageId}/flag`, {
+    method: 'POST',
+    body: payload,
+  }),
+  analyzeMeal: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('/vision/analyze-meal', { method: 'POST', body: fd, isForm: true });
+  },
+  logMeal: (payload) => request('/vision/log-meal', { method: 'POST', body: payload }),
+  foodComposition: (q) => request(`/catalog/food-composition?q=${encodeURIComponent(q)}&limit=8`),
+  register: (payload) => request('/auth/register', { method: 'POST', body: payload }),
+  sendRegisterPin: (email) => request('/auth/send-pin', { method: 'POST', body: { email } }),
+  verifyRegisterPin: (email, pin) => request('/auth/verify-pin', { method: 'POST', body: { email, pin } }),
+  checkEmail: (email) => request('/auth/check-email', { method: 'POST', body: { email } }),
+  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  verifyEmail: (token) => request(`/auth/verify?token=${encodeURIComponent(token)}`),
+  resendVerification: () => request('/auth/resend-verification', { method: 'POST' }),
+
+  // dữ liệu cho dropdown/checkbox - lấy từ bảng medical_conditions, allergens
+  conditions: () => request('/catalog/conditions'),
+  allergens: () => request('/catalog/allergens'),
+  foods: (q = '') => request(`/catalog/foods${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  exercises: () => request('/catalog/exercises'),
+  seedDemo: () => request('/demo/seed', { method: 'POST' }),
+  // Admin
+  adminUsers: (q = '') => request(`/admin/users${q ? `?q=${q}` : ''}`),
+  createAdminUser: (payload) => request('/admin/users', { method: 'POST', body: payload }),
+  updateUserRole: (id, role) => request(`/admin/users/${id}/role`, { method: 'PATCH', body: { role } }),
+  deleteUser: (id) => request(`/admin/users/${id}`, { method: 'DELETE' }),
+  bulkDeleteUsers: (userIds) => request('/admin/users/bulk-delete', { method: 'DELETE', body: { user_ids: userIds } }),
+  auditLogs: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== '' && value != null) query.set(key, value);
+    });
+    return request(`/admin/audit?${query.toString()}`);
+  },
+  // Danh mục tài liệu
+  docCategories: () => request('/admin/doc-categories'),
+  createDocCategory: (payload) => request('/admin/doc-categories', { method: 'POST', body: payload }),
+  updateDocCategory: (id, payload) => request(`/admin/doc-categories/${id}`, { method: 'PATCH', body: payload }),
+  deleteDocCategory: (id) => request(`/admin/doc-categories/${id}`, { method: 'DELETE' }),
+  // Expert
+  expertChatFlags: (status = 'PENDING') => request(`/expert/chat-flags?status=${encodeURIComponent(status)}`),
+  resolveExpertChatFlag: (flagId, payload) => request(`/expert/chat-flags/${flagId}/resolve`, {
+    method: 'PATCH',
+    body: payload,
+  }),
+  visionFeedbackQueue: () => request('/expert/vision-feedback'),
+  reviewVisionFeedback: (id, payload) => request(`/expert/vision-feedback/${id}/review`, { method: 'PATCH', body: payload }),
+  fewShotExamples: () => request('/expert/few-shot'),
+  updateFewShot: (id, payload) => request(`/expert/few-shot/${id}`, { method: 'PATCH', body: payload }),
+  pendingDocs: () => request('/expert/documents/pending'),
+  previewDoc: (id) => request(`/expert/documents/${id}/preview`),
+  reviewDoc: (id, status, category_id = null) => request(`/expert/documents/${id}/review`, {
+    method: 'PATCH',
+    body: { status, ...(category_id ? { category_id: Number(category_id) } : {}) },
+  }),
+  updateDocCategoryAssignment: (id, category_id = null) => request(`/expert/documents/${id}/category`, {
+    method: 'PATCH',
+    body: { category_id: category_id ? Number(category_id) : null },
+  }),
+  resetDocs: () => request('/expert/documents/reset', { method: 'POST' }),
+  uploadDoc: ({ title, source_name, source_url, category_id, raw_text, file, summary, cover_image_url, image_credit }) => {
+    const fd = new FormData();
+    fd.append('title', title);
+    fd.append('source_name', source_name);
+    if (source_url) fd.append('source_url', source_url);
+    if (category_id) fd.append('category_id', category_id);
+    if (raw_text) fd.append('raw_text', raw_text);
+    if (file) fd.append('file', file);
+    if (summary) fd.append('summary', summary);
+    if (cover_image_url) fd.append('cover_image_url', cover_image_url);
+    if (image_credit) fd.append('image_credit', image_credit);
+    return request('/expert/documents/upload', { method: 'POST', body: fd, isForm: true });
+  },
+  // Tách chữ, tiêu đề mục, ảnh từ file PDF/Word/TXT/Markdown để soạn tiếp trước khi gửi duyệt
+  extractDoc: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('/expert/documents/extract', { method: 'POST', body: fd, isForm: true });
+  },
+  uploadArticleImage: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('/expert/documents/images', { method: 'POST', body: fd, isForm: true });
+  },
+  // Kho bài viết
+  articles: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== '' && value != null) query.set(key, value);
+    });
+    return request(`/articles?${query.toString()}`);
+  },
+  articleDetail: (id) => request(`/articles/${id}`),
+  articleCategories: () => request('/articles/categories'),
+  article: (id) => request(`/articles/${id}`),
+  me: () => request('/auth/me'),
+  updateProfile: (payload) => request('/auth/me', { method: 'PUT', body: payload }),
+  consents: () => request('/auth/consents'),
+
+
+
+  // Activity từ Mobile (bước chân, calo tiêu hao)
+  todayActivity: () => request('/tracking/today-activity'),
+  syncActivity: (payload) => request('/tracking/daily-activity', { method: 'POST', body: payload }),
+
+  // Nhật ký thủ công - bữa ăn, vận động, cân nặng
+  meals: (d) => request(`/tracking/meals${d ? `?d=${d}` : ''}`),
+  addMeal: (payload) => request('/tracking/meals', { method: 'POST', body: payload }),
+  deleteMeal: (id) => request(`/tracking/meals/${id}`, { method: 'DELETE' }),
+  activities: (d) => request(`/tracking/activities${d ? `?d=${d}` : ''}`),
+  addActivity: (payload) => request('/tracking/activities', { method: 'POST', body: payload }),
+  deleteActivity: (id) => request(`/tracking/activities/${id}`, { method: 'DELETE' }),
+  weightHistory: (days = 90) => request(`/tracking/weight?days=${days}`),
+  updateWeight: (payload) => request('/tracking/weight', { method: 'PUT', body: payload }),
+};

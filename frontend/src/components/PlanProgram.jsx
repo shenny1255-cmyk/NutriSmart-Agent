@@ -1,0 +1,1206 @@
+import { usePreferences } from '../lib/preferences.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import confetti from 'canvas-confetti';
+import {
+  ArrowRight, CalendarClock, Camera, Check, CheckCircle2, Cookie, Footprints, MessageSquare, Target,
+  HelpCircle, Lightbulb, LockKeyhole, Moon, RefreshCw, RotateCcw, Save, Sun,
+  Sunrise, UserCheck, UtensilsCrossed,
+} from 'lucide-react';
+import { api } from '../lib/api.js';
+import ProgramOverview, { programRange } from './ProgramOverview.jsx';
+import WarningList from './WarningList.jsx';
+import { Btn, Field, Modal, Select, Toast, useToast } from './ui.jsx';
+
+function fireConfetti() {
+  try {
+    confetti({
+      particleCount: 80,
+      spread: 70,
+      origin: { y: 0.6 },
+      colors: ['#10B981', '#059669', '#34D399', '#FBBF24', '#F59E0B', '#3B82F6'],
+    });
+  } catch {
+    // Ignore if not supported in environment
+  }
+}
+
+const PLAN_JOB_KEY = 'nutrismart_plan_job';
+const ITEM_KEYS = ['meal:0', 'meal:1', 'meal:2', 'exercise'];
+
+function readStorage(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Bỏ qua khi localStorage bị chặn hoặc đầy dung lượng
+  }
+}
+
+function removeStorage(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Bỏ qua khi localStorage bị chặn
+  }
+}
+const MEAL_ICONS = [
+  [/sáng|breakfast/i, Sunrise],
+  [/trưa|lunch/i, Sun],
+  [/tối|dinner/i, Moon],
+  [/phụ|snack|xế/i, Cookie],
+];
+
+function parseDate(value) {
+  return new Date(`${value}T00:00:00`);
+}
+
+function toDateKey(value) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function todayKey() {
+  return toDateKey(new Date());
+}
+
+function datesInPeriod(checkin) {
+  if (!checkin) return [];
+  const result = [];
+  const cursor = parseDate(checkin.start_date);
+  const end = parseDate(checkin.period_end);
+  while (cursor <= end) {
+    result.push(toDateKey(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return result;
+}
+
+function dateLabel(value) {
+  if (value === todayKey()) return 'Hôm nay';
+  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(parseDate(value));
+}
+
+function fullDateLabel(value) {
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+  }).format(parseDate(value));
+}
+
+function progressLabel(status, count, total) {
+  if (status === 'COMPLETED') {
+    return count === total && total > 0
+      ? `Hoàn thành ${count}/${total}`
+      : `Đã ghi nhận ${count}/${total}`;
+  }
+  return `${count}/${total} mục`;
+}
+
+function mealIcon(type = '') {
+  return MEAL_ICONS.find(([pattern]) => pattern.test(type))?.[1] ?? UtensilsCrossed;
+}
+
+function exerciseData(value) {
+  if (value && typeof value === 'object') {
+    const duration = Number(value.duration_min || 0);
+    let calories = Number(value.calories_kcal || 0);
+    if (!calories && duration) {
+      calories = Math.round((3.5 * 3.5 * 60 / 200) * duration);
+    }
+    return {
+      name: value.name || 'Vận động theo lộ trình',
+      duration,
+      calories,
+    };
+  }
+  const text = String(value || '').trim();
+  if (!text) return { name: 'Vận động theo lộ trình', duration: 0, calories: 0 };
+  const durationMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(?:phút|phut|minutes?|mins?)/i);
+  const caloriesMatch = text.match(/(\d+(?:[.,]\d+)?)\s*kcal/i);
+  const metricStarts = [durationMatch?.index, caloriesMatch?.index]
+    .filter((index) => Number.isInteger(index));
+  const name = metricStarts.length
+    ? text.slice(0, Math.min(...metricStarts)).replace(/[\s\---·,:]+$/u, '')
+    : text;
+  const duration = durationMatch ? Math.trunc(Number(durationMatch[1].replace(',', '.'))) : 0;
+  let calories = caloriesMatch ? Number(caloriesMatch[1].replace(',', '.')) : 0;
+  if (!calories && duration) {
+    calories = Math.round((3.5 * 3.5 * 60 / 200) * duration);
+  }
+  return {
+    name: name || 'Vận động theo lộ trình',
+    duration,
+    calories,
+  };
+}
+
+export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
+  const { t } = usePreferences();
+  const [plan, setPlan] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [activeDate, setActiveDate] = useState(null);
+  const [checkedByDate, setCheckedByDate] = useState({});
+  const [diaryByDate, setDiaryByDate] = useState({});
+  const [statusByDate, setStatusByDate] = useState({});
+  const [burnedByDate, setBurnedByDate] = useState({});
+  const [progressBusy, setProgressBusy] = useState(false);
+  const [missingItems, setMissingItems] = useState(null);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [generatorBusy, setGeneratorBusy] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [extendMonths, setExtendMonths] = useState(1);
+  const [extending, setExtending] = useState(false);
+  const [profileWeight, setProfileWeight] = useState(null);
+  const [profileGoal, setProfileGoal] = useState('MAINTAIN');
+  const [generatorForm, setGeneratorForm] = useState({
+    height_cm: '', weight_kg: '', duration_months: 3, checkin_count: 6,
+  });
+  const generationRun = useRef(0);
+  // Bản checked_items mới nhất từ server - để biết ngày nào người dùng đang sửa dở chưa lưu
+  const serverCheckedRef = useRef({});
+  const [refreshTick, setRefreshTick] = useState(0);
+  const { toast, show: showToast } = useToast();
+
+  function hydratePlan(nextPlan, { preserveLocal = false } = {}) {
+    setPlan(nextPlan);
+    const checked = {};
+    const statuses = {};
+    const diary = {};
+    for (const row of nextPlan.daily_progress || []) {
+      checked[row.progress_date] = row.checked_items || [];
+      statuses[row.progress_date] = row.status;
+      diary[row.progress_date] = row.diary_items || [];
+    }
+    const previousServer = serverCheckedRef.current;
+    serverCheckedRef.current = checked;
+    if (preserveLocal) {
+      // Làm mới nền: giữ các ngày người dùng đang tick dở (khác bản server cũ), còn lại lấy bản mới
+      setCheckedByDate((current) => {
+        const merged = { ...checked };
+        for (const [date, items] of Object.entries(current)) {
+          const before = previousServer[date] || [];
+          const dirty = items.length !== before.length || items.some((k) => !before.includes(k));
+          if (dirty) merged[date] = items;
+        }
+        return merged;
+      });
+    } else {
+      setCheckedByDate(checked);
+    }
+    setDiaryByDate(diary);
+    setStatusByDate(statuses);
+    const dates = datesInPeriod(nextPlan.current_checkin);
+    const range = programRange(nextPlan);
+    setActiveDate((current) => {
+      // Giữ ngày đang xem nếu vẫn nằm trong chương trình (kể cả Đợt khác khi xem lại)
+      if (current && range && current >= range.start && current <= range.end) return current;
+      if (current && dates.includes(current)) return current;
+      const today = todayKey();
+      if (dates.includes(today)) return today;
+      return dates.find((item) => item >= today) || dates.at(-1) || null;
+    });
+  }
+
+  async function fetchPlan(options) {
+    try {
+      const nextPlan = await api.activePlan();
+      hydratePlan(nextPlan, options);
+      setError(null);
+    } catch (requestError) {
+      setPlan(null);
+      setError(requestError.status === 404 ? null : requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function fetchHistory() {
+    try {
+      setHistory(await api.checkinHistory());
+    } catch {
+      setHistory([]);
+    }
+  }
+
+  async function waitForPlan(jobId, runId) {
+    setIsGenerating(true);
+    try {
+      let job = { status: 'QUEUED' };
+      while (job.status === 'QUEUED' || job.status === 'RUNNING') {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000));
+        if (generationRun.current !== runId) return;
+        job = await api.generatePlanStatus(jobId);
+      }
+      if (generationRun.current !== runId) return;
+      if (job.status !== 'DONE') throw new Error(job.error_message || job.error || 'Không thể tạo lộ trình');
+      removeStorage(PLAN_JOB_KEY);
+      hydratePlan(await api.activePlan());
+      await fetchHistory();
+      setError(null);
+      showToast('Đã tạo chương trình và lộ trình cá nhân hóa mới.');
+    } catch (requestError) {
+      if (generationRun.current !== runId) return;
+      removeStorage(PLAN_JOB_KEY);
+      const msg = requestError.status === 404
+        ? 'Tác vụ tạo lộ trình không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử tạo lại.'
+        : requestError.message;
+      setError(`Có lỗi khi tạo lộ trình: ${msg}`);
+      showToast(msg, 'danger');
+    } finally {
+      if (generationRun.current === runId) setIsGenerating(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchPlan();
+    fetchHistory();
+    api.me().then((me) => {
+      if (me?.profile?.weight_kg != null) setProfileWeight(Number(me.profile.weight_kg));
+      if (me?.profile?.goal) setProfileGoal(me.profile.goal);
+    }).catch(() => {});
+    const runId = ++generationRun.current;
+    const jobId = readStorage(PLAN_JOB_KEY);
+    if (jobId) waitForPlan(jobId, runId);
+    return () => {
+      if (generationRun.current === runId) generationRun.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeDate) return undefined;
+    let active = true;
+    api.activities(activeDate)
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        const totalBurned = rows
+          .filter((a) => a.source_type !== 'PLAN')
+          .reduce((sum, a) => sum + (Number(a.calories_burned) || 0), 0);
+        setBurnedByDate((prev) => ({ ...prev, [activeDate]: totalBurned }));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeDate, plan, refreshTick]);
+
+  // Quay lại tab (vd vừa ghi Nhật ký ở tab khác) → làm mới tick + kcal đã đốt
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return;
+      setRefreshTick((t) => t + 1);
+      fetchPlan({ preserveLocal: true });
+    }
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (plan?.current_checkin?.feedback_status !== 'PENDING') return undefined;
+    const timer = window.setInterval(() => fetchPlan({ preserveLocal: true }), 15000);
+    return () => window.clearInterval(timer);
+  }, [plan?.current_checkin?.feedback_status]);
+
+  async function openGenerator() {
+    setGeneratorBusy(true);
+    setError(null);
+    try {
+      const me = await api.me();
+      const height = me.profile?.height_cm ?? '';
+      const weight = me.profile?.weight_kg ?? '';
+      const goal = me.profile?.goal ?? 'MAINTAIN';
+      setProfileWeight(weight === '' ? null : Number(weight));
+      setProfileGoal(goal);
+      setGeneratorForm({ height_cm: height, weight_kg: weight, duration_months: 3, checkin_count: 6 });
+      setGeneratorOpen(true);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setGeneratorBusy(false);
+    }
+  }
+
+  async function submitGenerator() {
+    setGeneratorBusy(true);
+    setError(null);
+    try {
+      const replacingActive = plan?.status === 'ACTIVE';
+      const job = await api.generatePlan({
+        height_cm: Number(generatorForm.height_cm),
+        weight_kg: Number(generatorForm.weight_kg),
+        duration_months: Number(generatorForm.duration_months),
+        checkin_count: Number(generatorForm.checkin_count),
+        confirm_recreate: replacingActive,
+        expected_active_plan_id: replacingActive ? plan.id : null,
+      });
+      const runId = ++generationRun.current;
+      writeStorage(PLAN_JOB_KEY, job.job_id);
+      setGeneratorOpen(false);
+      await waitForPlan(job.job_id, runId);
+    } catch (requestError) {
+      setError(requestError.message);
+      showToast(requestError.message, 'danger');
+    } finally {
+      setGeneratorBusy(false);
+    }
+  }
+
+  const periodDates = datesInPeriod(plan?.current_checkin);
+  const checkedItems = checkedByDate[activeDate] || [];
+  const diaryItems = diaryByDate[activeDate] || [];
+  const progressStatus = statusByDate[activeDate] || 'IN_PROGRESS';
+  const futureDate = activeDate > todayKey();
+  const pastDate = Boolean(activeDate && activeDate < todayKey());
+  const periodLocked = plan?.current_checkin?.status !== 'OPEN';
+  // Ngày thuộc Đợt đã qua hoặc Đợt sắp tới: chỉ xem, không sửa được
+  const outsidePeriod = Boolean(activeDate && periodDates.length && !periodDates.includes(activeDate));
+  const progressLocked = futureDate || periodLocked || outsidePeriod;
+  const customSchedule = plan?.content?.schedule_version === 1;
+  const programStart = customSchedule ? plan?.start_date : (plan?.program?.started_at || plan?.start_date);
+  const templateCount = plan?.content?.days?.length || 7;
+  const templateIndex = activeDate && programStart
+    ? Math.round((parseDate(activeDate) - parseDate(programStart)) / 86400000) % templateCount
+    : 0;
+  const day = plan?.content?.days?.[(templateIndex + templateCount) % templateCount];
+  const parsedExercise = exerciseData(day?.exercise);
+  // Ưu tiên ngưỡng kcal backend (MET bài tập × cân nặng thật) - cùng con số logic tự tick dùng
+  const backendTarget = Number(plan?.exercise_targets?.[(templateIndex + templateCount) % templateCount]) || 0;
+  const exercise = backendTarget > 0
+    ? { ...parsedExercise, calories: Math.round(backendTarget) }
+    : parsedExercise;
+  const totalItems = (day?.meals?.length || 0) + (day?.exercise ? 1 : 0);
+
+  const completedStreak = useMemo(() => {
+    let streak = 0;
+    const sortedDates = [...periodDates].filter((d) => d <= todayKey()).sort().reverse();
+    for (const d of sortedDates) {
+      if (statusByDate[d] === 'COMPLETED' || (checkedByDate[d] && checkedByDate[d].length >= totalItems && totalItems > 0)) {
+        streak += 1;
+      } else if (d < todayKey()) {
+        break;
+      }
+    }
+    return streak;
+  }, [periodDates, statusByDate, checkedByDate, totalItems]);
+
+  function toggleItem(key) {
+    if (progressLocked) return;
+    setCheckedByDate((current) => {
+      const selected = new Set(current[activeDate] || []);
+      if (selected.has(key)) selected.delete(key);
+      else selected.add(key);
+      return { ...current, [activeDate]: ITEM_KEYS.filter((item) => selected.has(item)) };
+    });
+  }
+
+  function applyProgress(result) {
+    serverCheckedRef.current = { ...serverCheckedRef.current, [result.progress_date]: result.checked_items || [] };
+    setRefreshTick((t) => t + 1);
+    setCheckedByDate((current) => ({ ...current, [result.progress_date]: result.checked_items }));
+    setDiaryByDate((current) => ({ ...current, [result.progress_date]: result.diary_items || [] }));
+    setStatusByDate((current) => ({ ...current, [result.progress_date]: result.status }));
+    if (result.status === 'COMPLETED' || (result.checked_items && result.checked_items.length >= totalItems && totalItems > 0)) {
+      fireConfetti();
+    }
+  }
+
+  function deltaText(result) {
+    const parts = [];
+    if (result.kcal_intake_delta) parts.push(`${result.kcal_intake_delta > 0 ? '+' : ''}${result.kcal_intake_delta} kcal nạp`);
+    if (result.kcal_burned_delta) parts.push(`${result.kcal_burned_delta > 0 ? '+' : ''}${result.kcal_burned_delta} kcal tiêu hao`);
+    return parts.length ? ` (${parts.join(', ')})` : '';
+  }
+
+  async function runProgress(action) {
+    if (!activeDate || !plan) return;
+    setProgressBusy(true);
+    setError(null);
+    try {
+      let result;
+      if (action === 'save') {
+        result = await api.savePlanDayProgress(plan.id, activeDate, checkedItems);
+        showToast(`Đã lưu tiến độ${deltaText(result)}.`);
+      } else if (action === 'complete') {
+        result = await api.completePlanDay(plan.id, activeDate, checkedItems);
+        showToast(`Đã ghi nhận ngày ${dateLabel(activeDate)}${deltaText(result)}.`);
+      } else {
+        if (!window.confirm('Đặt lại tiến độ ngày này? Các nhật ký do lộ trình tạo sẽ được xóa.')) return;
+        result = await api.resetPlanDay(plan.id, activeDate);
+        showToast(`Đã đặt lại tiến độ${deltaText(result)}.`);
+      }
+      applyProgress(result);
+      if (action === 'complete') {
+        const nextDate = periodDates.find((value) => (
+          value > activeDate && value <= todayKey() && statusByDate[value] !== 'COMPLETED'
+        ));
+        if (nextDate) setActiveDate(nextDate);
+      }
+    } catch (requestError) {
+      setError(requestError.message);
+      showToast(requestError.message, 'danger');
+    } finally {
+      setProgressBusy(false);
+    }
+  }
+
+  function requestComplete() {
+    const missing = [];
+    for (let index = 0; index < (day?.meals || []).length; index += 1) {
+      if (!checkedItems.includes(`meal:${index}`)) {
+        missing.push(day.meals[index].name || `Bữa ăn ${index + 1}`);
+      }
+    }
+    if (day?.exercise && !checkedItems.includes('exercise')) missing.push(exercise.name);
+    if (missing.length) setMissingItems(missing);
+    else runProgress('complete');
+  }
+
+  async function extendProgram() {
+    setExtending(true);
+    setError(null);
+    try {
+      await api.extendProgram(Number(extendMonths));
+      await fetchPlan();
+      await fetchHistory();
+      showToast(`Đã gia hạn thêm ${extendMonths} tháng và mở Đợt tiếp theo.`);
+    } catch (requestError) {
+      setError(requestError.message);
+      showToast(requestError.message, 'danger');
+    } finally {
+      setExtending(false);
+    }
+  }
+
+  const height = Number(generatorForm.height_cm);
+  const weight = Number(generatorForm.weight_kg);
+  const heightValid = height > 50 && height < 250;
+  const weightValid = weight >= 20 && weight <= 300;
+  const generatorValid = heightValid && weightValid;
+  const modalProjection = buildGoalProjection({
+    goal: profileGoal,
+    durationMonths: Number(generatorForm.duration_months) || 3,
+    weightKg: weightValid ? weight : null,
+  });
+  const needsProfile = error?.includes('hoàn thiện hồ sơ') || error?.includes('cập nhật');
+
+  if (loading) {
+    return (
+      <div className="max-w-4xl space-y-4" aria-busy="true">
+        <div className="h-8 w-56 animate-pulse rounded-sm bg-paper-3" />
+        <div className="h-24 animate-pulse rounded-md bg-paper-3" />
+        <div className="h-64 animate-pulse rounded-md bg-paper-3" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-4xl space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+          <h1 className="font-display text-2xl font-bold tracking-tight">{t('Lộ trình cá nhân hóa')}</h1>
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            className="flex h-8 items-center gap-1.5 rounded-full bg-paper-3 px-2.5 text-xs font-semibold text-ink-2 shadow-xs transition-colors hover:bg-accent-soft hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            aria-label="Xem hướng dẫn vận hành lộ trình"
+            title="Cách hoạt động của lộ trình"
+          >
+            <HelpCircle size={15} />
+            <span className="hidden sm:inline">Hướng dẫn</span>
+          </button>
+          </div>
+          <p className="mt-1 text-sm font-medium text-ink-2">Kế hoạch dinh dưỡng & tập luyện theo từng đợt</p>
+        </div>
+
+        <GenerateButton loading={isGenerating || generatorBusy} onClick={openGenerator}>
+          {plan ? 'Bắt đầu chương trình mới' : 'Tạo lộ trình cá nhân hóa'}
+        </GenerateButton>
+      </header>
+
+      {error && (
+        <div className="space-y-2">
+          <p className="rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
+          {needsProfile && (
+            <Link to="/profile" className="inline-flex min-h-11 items-center rounded-sm bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink">
+              Cập nhật hồ sơ sức khỏe
+            </Link>
+          )}
+        </div>
+      )}
+
+      {!plan ? (
+        <section className="space-y-6 rounded-md bg-paper-2 p-6 sm:p-8 shadow-hairline">
+          <div className="border-b border-rule pb-4">
+            <h2 className="font-body text-xl font-bold text-ink">3 bước để nhận lộ trình dinh dưỡng cá nhân</h2>
+            <p className="mt-1 font-body text-sm text-ink-2">
+              Hệ thống sẽ thiết kế thực đơn khoa học phù hợp với thể trạng và mục tiêu sức khỏe của bạn.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Bước 1 */}
+            <div className="rounded-lg bg-paper-3 p-5 shadow-hairline flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-strong text-accent-ink font-bold text-sm">
+                    1
+                  </span>
+                  <span className="rounded-md bg-accent-soft p-2 text-accent-strong">
+                    <UserCheck size={18} />
+                  </span>
+                </div>
+                <h3 className="font-body font-bold text-base mb-2 text-ink">Cập nhật hồ sơ sức khỏe</h3>
+                <p className="font-body text-sm leading-relaxed text-ink-2">
+                  Khai báo mục tiêu, dị ứng và bệnh lý nền để hệ thống tính calo và loại trừ món không an toàn.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-rule/50">
+                <Link to="/profile" className="inline-flex items-center gap-1 font-body text-sm font-semibold text-accent-strong hover:underline">
+                  Kiểm tra hồ sơ <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+
+            {/* Bước 2 */}
+            <div className="rounded-lg bg-paper-3 p-5 shadow-hairline flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-strong text-accent-ink font-bold text-sm">
+                    2
+                  </span>
+                  <span className="rounded-md bg-accent-soft p-2 text-accent-strong">
+                    <UtensilsCrossed size={18} />
+                  </span>
+                </div>
+                <h3 className="font-body font-bold text-base mb-2 text-ink">Tạo lộ trình thực đơn</h3>
+                <p className="font-body text-sm leading-relaxed text-ink-2">
+                  Bấm nút tạo lộ trình để nhận thực đơn cá nhân hóa kèm gợi ý vận động phù hợp.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-rule/50">
+                <span className="font-body text-sm text-ink-2 font-medium">Thiết kế theo thể trạng</span>
+              </div>
+            </div>
+
+            {/* Bước 3 */}
+            <div className="rounded-lg bg-paper-3 p-5 shadow-hairline flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-strong text-accent-ink font-bold text-sm">
+                    3
+                  </span>
+                  <span className="rounded-md bg-accent-soft p-2 text-accent-strong">
+                    <Camera size={18} />
+                  </span>
+                </div>
+                <h3 className="font-body font-bold text-base mb-2 text-ink">Ghi nhận nhật ký bữa ăn</h3>
+                <p className="font-body text-sm leading-relaxed text-ink-2">
+                  Chụp hoặc tải ảnh món ăn ở tab Nhật ký. Hệ thống sẽ tự động tính calo và đánh dấu hoàn thành bữa ăn tương ứng.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-rule/50">
+                <Link to="/diary" className="inline-flex items-center gap-1 font-body text-sm font-semibold text-accent-strong hover:underline">
+                  Đến trang Nhật ký <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
+              Tạo lộ trình AI ngay
+            </GenerateButton>
+          </div>
+        </section>
+      ) : plan.blocked ? (
+        <section role="alert" className="space-y-4 rounded-md border border-danger/30 bg-danger-soft p-6 shadow-hairline">
+          <div className="space-y-2">
+            <h2 className="font-display text-lg font-bold text-danger">Lộ trình hiện tại đang tạm khóa vì lý do an toàn</h2>
+            <p className="text-sm font-medium text-ink">{plan.block_message || 'Hồ sơ sức khỏe của bạn đã thay đổi khiến lộ trình cũ không còn phù hợp.'}</p>
+            {plan.warnings?.length > 0 && (
+              <WarningList warnings={plan.warnings} showDisclaimer />
+            )}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
+              Tạo lại lộ trình
+            </GenerateButton>
+          </div>
+        </section>
+      ) : (
+        <>
+          <ProgramSummary plan={plan} profileWeight={profileWeight} />
+
+          {plan.warnings?.length > 0 && (
+            <section aria-label="Cảnh báo an toàn của thực đơn" className="space-y-3 rounded-md bg-paper-2 p-5 shadow-hairline">
+              <h2 className="font-display font-semibold">Cảnh báo an toàn</h2>
+              <WarningList warnings={plan.warnings} showDisclaimer />
+            </section>
+          )}
+          <p className="rounded-sm bg-paper-3 px-3 py-2 text-xs font-medium text-ink-2">
+            Lưu ý: Không có cảnh báo không chứng minh món ăn không chứa dị nguyên; mức calo trên thực đơn là giá trị ước tính tham khảo.
+          </p>
+
+          <CheckinPanel
+            checkin={plan.current_checkin}
+            onChanged={() => { fetchPlan(); fetchHistory(); }}
+            onError={setError}
+          />
+
+          {periodDates.length > 0 && (
+            <ProgramOverview
+              plan={plan}
+              today={todayKey()}
+              activeDate={activeDate}
+              onPick={setActiveDate}
+              checkedByDate={checkedByDate}
+              statusByDate={statusByDate}
+              totalItems={totalItems}
+              renderDetail={() => day && (
+                <section className="rounded-md bg-paper p-4 shadow-hairline sm:p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div>
+                        <h3 className="font-display font-semibold">{activeDate === todayKey() ? 'Hôm nay' : 'Ngày'} · {fullDateLabel(activeDate)}</h3>
+                        <p className="text-sm font-medium text-ink-2">Thực đơn theo từng ngày và thời lượng đợt đã chọn.</p>
+                      </div>
+                      {completedStreak > 0 && !outsidePeriod && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-bold text-warning-strong shadow-xs">
+                          🔥 Chuỗi {completedStreak} ngày kiên trì
+                        </span>
+                      )}
+                    </div>
+                    {progressStatus === 'COMPLETED' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong">
+                        <CheckCircle2 size={14} /> {progressLabel(progressStatus, checkedItems.length, totalItems)}
+                      </span>
+                    )}
+                  </div>
+                  {outsidePeriod && !futureDate && (
+                    <p className="mb-3 flex items-center gap-2 rounded-sm bg-paper-3 px-3 py-2 text-sm font-medium text-ink-2">
+                      <LockKeyhole size={15} /> Ngày này thuộc Đợt đã kết thúc nên chỉ xem lại được.
+                    </p>
+                  )}
+                  {futureDate && (
+                    <p className="mb-3 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning-strong">
+                      Ngày này ở tương lai nên hiện tại bạn chỉ có thể xem trước thực đơn dự kiến.
+                    </p>
+                  )}
+                  {pastDate && !periodLocked && !outsidePeriod && (
+                    <p className="mb-3 flex items-center gap-2 rounded-sm bg-info-soft px-3 py-2 text-sm text-info">
+                      <CalendarClock size={15} /> Bạn đang cập nhật tiến độ ngày {fullDateLabel(activeDate)}.
+                    </p>
+                  )}
+                  {periodLocked && !outsidePeriod && (
+                    <p className="mb-3 flex items-center gap-2 rounded-sm bg-paper-3 px-3 py-2 text-sm font-medium text-ink-2">
+                      <LockKeyhole size={15} /> Đợt này đã khóa nên không còn nhận thay đổi.
+                    </p>
+                  )}
+
+                  {checkedItems.length === totalItems && totalItems > 0 && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft/40 p-4 shadow-sm transition-all duration-300">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-strong text-xl text-white shadow-sm">
+                          🏆
+                        </span>
+                        <div>
+                          <p className="font-display font-bold text-accent-strong">Xuất sắc! Đã hoàn thành 100% mục tiêu ngày</p>
+                          <p className="text-sm font-medium text-ink-2">Bạn đã hoàn thành đủ các bữa ăn và bài tập thể dục theo lộ trình hôm nay.</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={fireConfetti}
+                        className="shrink-0 rounded-full bg-accent-strong px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform duration-short hover:scale-105 active:scale-95"
+                      >
+                        🎉 Ăn mừng!
+                      </button>
+                    </div>
+                  )}
+
+                  <p className="mb-3 flex items-start gap-2 rounded-md bg-accent-soft px-3 py-2 text-sm text-ink-2">
+                    <Lightbulb size={16} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
+                    <span>
+                      <span className="font-semibold text-ink">Mẹo:</span> Khi bạn ghi món ăn hoặc buổi tập trong{' '}
+                      <Link to="/diary" className="font-semibold text-accent-strong hover:underline">Nhật ký</Link>{' '}
+                      hàng ngày, Lộ trình sẽ tự đánh dấu bữa ăn, và tự đánh dấu vận động khi buổi tập đủ kcal của bài tập hôm đó.
+                    </span>
+                  </p>
+                  <ol className="relative space-y-1 border-l-2 border-rule-2 pl-5 marker:content-none">
+                    {(day.meals || []).map((meal, index) => (
+                      <ProgressItem
+                        key={`meal:${index}`}
+                        icon={mealIcon(meal.type)}
+                        checked={checkedItems.includes(`meal:${index}`)}
+                        fromDiary={checkedItems.includes(`meal:${index}`) && diaryItems.includes(`meal:${index}`)}
+                        disabled={progressLocked}
+                        onToggle={() => toggleItem(`meal:${index}`)}
+                        title={meal.name}
+                        tag={meal.type}
+                        trailing={`${meal.kcal} kcal`}
+                      />
+                    ))}
+                    {day.exercise && (() => {
+                      const burnedToday = burnedByDate[activeDate] || 0;
+                      const syncedFromDiary = checkedItems.includes('exercise')
+                        && (diaryItems.includes('exercise') || (exercise.calories > 0 && burnedToday >= exercise.calories));
+                      const progressHint = exercise.calories > 0
+                        ? `Đã đốt ${Math.round(burnedToday)} / ${Math.round(exercise.calories)} kcal mục tiêu hôm nay`
+                        : burnedToday > 0
+                        ? `Đã đốt ${Math.round(burnedToday)} kcal hôm nay`
+                        : null;
+                      return (
+                        <ProgressItem
+                          icon={Footprints}
+                          checked={checkedItems.includes('exercise')}
+                          fromDiary={syncedFromDiary}
+                          subtitle={progressHint}
+                          disabled={progressLocked}
+                          onToggle={() => toggleItem('exercise')}
+                          title={exercise.name}
+                          tag="Vận động"
+                          trailing={[
+                            exercise.duration ? `${exercise.duration} phút` : null,
+                            exercise.calories ? `${exercise.calories} kcal` : null,
+                          ].filter(Boolean).join(' · ')}
+                          exercise
+                        />
+                      );
+                    })()}
+                  </ol>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule-2 bg-paper-2 px-4 py-3 text-sm text-ink-2">
+                    <span className="flex items-center gap-2">
+                      <MessageSquare size={16} className="shrink-0 text-accent-strong" aria-hidden="true" />
+                      Bạn muốn đổi món hoặc cần tư vấn thêm về thực đơn hôm nay?
+                    </span>
+                    <Link to="/chat" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-strong hover:underline">
+                      Hỏi Trợ lý AI ngay <ArrowRight size={14} />
+                    </Link>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-rule-2 pt-4">
+                    <Btn variant="ghost" disabled={progressBusy || progressLocked || checkedItems.length === 0} onClick={() => runProgress('reset')}>
+                      <RotateCcw size={15} /> Đặt lại
+                    </Btn>
+                    <Btn disabled={progressBusy || progressLocked} onClick={() => runProgress('save')}>
+                      <Save size={15} /> {progressStatus === 'COMPLETED' ? 'Lưu thay đổi' : 'Lưu tiến độ'}
+                    </Btn>
+                    {progressStatus !== 'COMPLETED' && (
+                      <Btn variant="primary" disabled={progressBusy || progressLocked} onClick={requestComplete}>
+                        <CheckCircle2 size={15} /> Ghi nhận ngày
+                      </Btn>
+                    )}
+                  </div>
+                </section>
+              )}
+            />
+          )}
+
+          {plan.program?.status === 'COMPLETED' && (
+            <ProgramCompletion
+              plan={plan}
+              extendMonths={extendMonths}
+              setExtendMonths={setExtendMonths}
+              extending={extending}
+              onExtend={extendProgram}
+              onNew={openGenerator}
+            />
+          )}
+
+          {history.length > 0 && <CheckinHistory items={history} />}
+        </>
+      )}
+
+      <Modal
+        open={generatorOpen}
+        onClose={() => !generatorBusy && setGeneratorOpen(false)}
+        icon={<CalendarClock size={20} />}
+        title={plan?.status === 'ACTIVE' ? 'Bắt đầu chương trình mới' : 'Tạo chương trình cá nhân hóa'}
+        footer={(
+          <>
+            <Btn variant="ghost" disabled={generatorBusy} onClick={() => setGeneratorOpen(false)}>Hủy</Btn>
+            <Btn variant="primary" disabled={generatorBusy || !generatorValid} onClick={submitGenerator}>
+              {generatorBusy ? <RefreshCw size={15} className="animate-spin" /> : <CalendarClock size={15} />}
+              Xác nhận tạo
+            </Btn>
+          </>
+        )}
+      >
+        <div className="space-y-4">
+          {plan?.status === 'ACTIVE' && (
+            <p className="rounded-sm bg-warning-soft px-3 py-2 text-warning-strong">
+              Chương trình hiện tại sẽ được lưu vào lịch sử và thay bằng chương trình mới sau khi AI tạo xong.
+            </p>
+          )}
+          <div className="rounded-md bg-paper-3 p-3.5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 font-semibold text-ink">Chỉ số từ Hồ sơ sức khỏe</span>
+              <Link
+                to="/profile"
+                onClick={() => setGeneratorOpen(false)}
+                className="shrink-0 whitespace-nowrap text-xs font-semibold text-accent-strong hover:underline"
+              >
+                Cập nhật trong Hồ sơ
+              </Link>
+            </div>
+            {generatorValid ? (
+              <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-sm bg-paper-2 p-2">
+                  <span className="block text-xs text-muted">Chiều cao</span>
+                  <strong className="text-ink">{generatorForm.height_cm} cm</strong>
+                </div>
+                <div className="rounded-sm bg-paper-2 p-2">
+                  <span className="block text-xs text-muted">Cân nặng</span>
+                  <strong className="text-ink">{generatorForm.weight_kg} kg</strong>
+                </div>
+                <div className="rounded-sm bg-paper-2 p-2">
+                  <span className="block text-xs text-muted">Mục tiêu</span>
+                  <strong className="text-accent-strong">{GOAL_INFO[profileGoal]?.label || profileGoal}</strong>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-danger">
+                Hồ sơ của bạn chưa có đủ chiều cao hoặc cân nặng hợp lệ. Vui lòng cập nhật trong Hồ sơ trước khi tạo lộ trình.
+              </p>
+            )}
+          </div>
+          <label className="block space-y-1">
+            <span className="font-medium text-ink">{t('Thời lượng chương trình')}</span>
+            <Select value={generatorForm.duration_months}
+              onChange={(event) => setGeneratorForm((form) => ({ ...form, duration_months: Number(event.target.value), checkin_count: Number(event.target.value) * 2 }))}
+              className="w-full">
+              {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
+                <option key={month} value={month}>{month} tháng · {month * 30} ngày</option>
+              ))}
+            </Select>
+            <span className="text-sm font-medium text-ink-2">Mỗi tháng quy ước 30 ngày.</span>
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium text-ink">{t('Số đợt Check-in')}</span>
+            <Select className="w-full" value={generatorForm.checkin_count} onChange={e => setGeneratorForm(f => ({ ...f, checkin_count: Number(e.target.value) }))}>
+              {Array.from({length: Math.floor(generatorForm.duration_months * 30 / 7) - generatorForm.duration_months + 1}, (_, i) => i + generatorForm.duration_months).map(n => <option key={n} value={n}>{n} đợt</option>)}
+            </Select>
+            <span className="text-sm text-muted">Mỗi đợt từ 7–30 ngày, hệ thống chia đều và phân bổ ngày dư.</span>
+          </label>
+          <div className="rounded-lg bg-accent-soft p-3 text-sm text-ink" aria-live="polite">
+            <strong>Lịch dự kiến: {generatorForm.duration_months * 30} ngày / {generatorForm.checkin_count} đợt</strong>
+            <div className="mt-2 flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+              {Array.from({length: generatorForm.checkin_count}, (_,i) => <span key={i} className="rounded-md bg-paper-2 px-2 py-1">Đợt {i+1}: {Math.floor(generatorForm.duration_months*30/generatorForm.checkin_count) + (i < generatorForm.duration_months*30%generatorForm.checkin_count ? 1 : 0)} ngày</span>)}
+            </div>
+          </div>
+          <GoalProjection projection={modalProjection} />
+        </div>
+      </Modal>
+      <Modal
+        open={!!missingItems}
+        onClose={() => setMissingItems(null)}
+        icon={<CheckCircle2 size={20} />}
+        tone="warning"
+        title="Vẫn còn mục chưa hoàn thành"
+        footer={(
+          <>
+            <Btn variant="ghost" onClick={() => setMissingItems(null)}>Quay lại đánh dấu</Btn>
+            <Btn variant="primary" onClick={() => { setMissingItems(null); runProgress('complete'); }}>
+              Vẫn ghi nhận ngày
+            </Btn>
+          </>
+        )}
+      >
+        <p className="mb-2">Các mục sau chưa được đánh dấu:</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {(missingItems || []).map((item) => <li key={item}>{item}</li>)}
+        </ul>
+      </Modal>
+
+      <Modal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        icon={<HelpCircle size={20} />}
+        title="Cách hoạt động của lộ trình"
+        footer={(
+          <Btn variant="primary" onClick={() => setHelpOpen(false)}>
+            Đã hiểu
+          </Btn>
+        )}
+      >
+        <div className="space-y-4 pt-1 font-body">
+          <p className="text-sm text-ink-2 leading-relaxed">
+            Lộ trình NutriSmart kết nối trực tiếp với Nhật ký ăn uống của bạn qua 3 bước vận hành:
+          </p>
+
+          <ol className="space-y-4">
+            <li className="flex gap-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent-strong">
+                1
+              </span>
+              <div>
+                <h4 className="font-bold text-ink text-sm">Cập nhật hồ sơ sức khỏe</h4>
+                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">
+                  Khai báo mục tiêu, dị ứng và bệnh lý nền để hệ thống tính calo và loại trừ món không an toàn.
+                </p>
+              </div>
+            </li>
+
+            <li className="flex gap-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent-strong">
+                2
+              </span>
+              <div>
+                <h4 className="font-bold text-ink text-sm">Bấm &apos;Tạo lộ trình AI&apos;</h4>
+                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">
+                  Nhận thực đơn và vận động cá nhân hóa theo số đợt đã chọn.
+                </p>
+              </div>
+            </li>
+
+            <li className="flex gap-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent-strong">
+                3
+              </span>
+              <div>
+                <h4 className="font-bold text-ink text-sm">Ghi nhận bữa ăn bên tab Nhật ký</h4>
+                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">
+                  Chụp hoặc tải ảnh món ăn ở tab Nhật ký. Hệ thống sẽ tự động tính calo và đánh dấu hoàn thành bữa ăn tương ứng ngay trên lộ trình.
+                </p>
+              </div>
+            </li>
+          </ol>
+
+          <div className="rounded-md bg-accent-soft p-3.5 text-sm font-medium text-accent-strong leading-relaxed">
+            Mỗi đợt 7–30 ngày, bạn sẽ có một lần <b>Theo dõi tiến độ</b> để AI đánh giá kết quả và đề xuất điều chỉnh.
+          </div>
+        </div>
+      </Modal>
+
+      <Toast toast={toast} />
+    </div>
+  );
+}
+
+// Nhãn mục tiêu phải khớp GOAL_ADJUST trong backend/app/services/calorie.py.
+const GOAL_INFO = {
+  LOSE_WEIGHT: { label: 'Giảm cân' },
+  GAIN_MUSCLE: { label: 'Tăng cơ' },
+  MAINTAIN: { label: 'Duy trì cân nặng' },
+  MEDICAL: { label: 'Theo chỉ định y tế' },
+};
+
+// Dự kiến kết quả nếu tuân thủ: giảm ~0.45-0.5 kg/tuần (thâm hụt ~500 kcal), tăng ~0.25-0.3 kg/tuần (thặng dư ~300 kcal).
+function buildGoalProjection({ goal, durationMonths, weightKg }) {
+  const months = Math.max(1, Number(durationMonths) || 3);
+  const weeks = months * 4;
+  const hasWeight = Number.isFinite(weightKg) && weightKg > 0;
+  const kg = (value) => value.toFixed(1);
+
+  if (goal === 'LOSE_WEIGHT') {
+    const minLoss = weeks * 0.45;
+    const maxLoss = weeks * 0.5;
+    return {
+      label: 'Dự kiến nếu tuân thủ',
+      headline: `Giảm ${kg(minLoss)} - ${kg(maxLoss)} kg sau ${months} tháng`,
+      detail: hasWeight
+        ? `${weightKg} kg → ${kg(weightKg - maxLoss)} - ${kg(weightKg - minLoss)} kg, khoảng 0.5 kg/tuần.`
+        : 'Khoảng 0.5 kg/tuần, mức giảm an toàn.',
+    };
+  }
+
+  if (goal === 'GAIN_MUSCLE') {
+    const minGain = weeks * 0.25;
+    const maxGain = weeks * 0.3;
+    return {
+      label: 'Dự kiến nếu tuân thủ',
+      headline: `Tăng ${kg(minGain)} - ${kg(maxGain)} kg sau ${months} tháng`,
+      detail: hasWeight
+        ? `${weightKg} kg → ${kg(weightKg + minGain)} - ${kg(weightKg + maxGain)} kg, khi ăn đủ đạm và tập đều.`
+        : 'Khoảng 0.25 - 0.3 kg/tuần, khi ăn đủ đạm và tập đều.',
+    };
+  }
+
+  if (goal === 'MEDICAL') {
+    return {
+      label: 'Mục tiêu nếu tuân thủ',
+      headline: `Kiểm soát dinh dưỡng an toàn trong ${months} tháng`,
+      detail: 'Năng lượng ổn định, tránh thực phẩm rủi ro cho bệnh nền.',
+    };
+  }
+
+  return {
+    label: 'Dự kiến nếu tuân thủ',
+    headline: `Giữ ổn định ${hasWeight ? `${weightKg} kg` : 'cân nặng'} trong ${months} tháng`,
+    detail: 'Cân bằng năng lượng nạp vào và tiêu hao.',
+  };
+}
+
+function GoalProjection({ projection, className = '' }) {
+  return (
+    <div className={`flex items-start gap-2.5 rounded-md bg-accent-soft px-3.5 py-2.5 ${className}`}>
+      <Target size={18} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-ink-2">{projection.label}</p>
+        <p className="font-semibold text-accent-strong">{projection.headline}</p>
+        <p className="mt-0.5 text-xs text-ink-2">{projection.detail}</p>
+      </div>
+    </div>
+  );
+}
+
+function ProgramSummary({ plan, profileWeight }) {
+  const program = plan.program;
+  const goalLabel = GOAL_INFO[plan.goal]?.label || plan.goal;
+  // Mốc tính dự kiến là cân nặng lúc bắt đầu chương trình, không đổi khi người dùng cập nhật cân nặng giữa chừng.
+  const startWeight = plan.program_summary?.start_weight_kg
+    ?? plan.current_checkin?.baseline_weight_kg
+    ?? profileWeight;
+  const projection = buildGoalProjection({
+    goal: plan.goal,
+    durationMonths: program?.duration_months || 3,
+    weightKg: startWeight != null ? Number(startWeight) : null,
+  });
+  const stats = [
+    { label: 'Mục tiêu', value: goalLabel },
+    { label: 'Calo mỗi ngày', value: `${plan.daily_kcal_target} kcal` },
+    plan.bmi ? { label: 'BMI', value: plan.bmi } : null,
+  ].filter(Boolean);
+  return (
+    <section className="rounded-md bg-paper-2 p-5 shadow-hairline">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display font-semibold">Chương trình {program ? `${program.duration_months} tháng` : `phiên bản ${plan.version}`}</h2>
+          <p className="mt-1 text-sm text-muted">
+            {program?.started_at || plan.start_date} → {program?.planned_end_date || plan.end_date}
+          </p>
+        </div>
+        {program && (
+          <span className="rounded-full bg-accent-soft px-3 py-1 text-sm font-semibold text-accent-strong">
+            Đợt {Math.min(plan.current_checkin?.period_number || program.completed_periods, program.total_periods)}/{program.total_periods}
+          </span>
+        )}
+      </div>
+      <div className={`mt-4 grid gap-2 text-center ${stats.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        {stats.map((item) => (
+          <div key={item.label} className="rounded-sm bg-paper-3 px-2 py-2">
+            <span className="block text-xs text-muted">{item.label}</span>
+            <strong className="text-sm text-ink">{item.value}</strong>
+          </div>
+        ))}
+      </div>
+      <GoalProjection projection={projection} className="mt-3" />
+      {plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>Phân bổ thực tế</strong><p>Món theo sở thích: {Math.round(plan.content.allocation.meal_preference_actual*100)}% · Vận động theo sở thích: {Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">Nguồn món phù hợp còn hạn chế: {plan.content.allocation.repeated_meals} lượt món được sử dụng lại. An toàn được ưu tiên.</p>}</div>}
+      <p className="mt-2 text-xs text-muted">Thực đơn bên dưới bám sát mức calo này.</p>
+    </section>
+  );
+}
+
+function ProgramCompletion({ plan, extendMonths, setExtendMonths, extending, onExtend, onNew }) {
+  const summary = plan.program_summary || {};
+  const remaining = plan.program.custom_schedule ? 0 : Math.max(0, 12 - Number(plan.program.duration_months));
+  return (
+    <section className="space-y-4 rounded-md bg-accent-soft p-5 text-accent-strong shadow-hairline">
+      <div>
+        <h2 className="font-display font-semibold">Chương trình đã hoàn thành</h2>
+        <p className="mt-1 text-sm">Đây là tổng kết từ ngày bắt đầu đến hết Đợt cuối.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <SummaryMetric label="Cân nặng" value={summary.start_weight_kg != null
+          ? `${summary.start_weight_kg} → ${summary.end_weight_kg ?? '-'} kg` : 'Chưa có dữ liệu'} />
+        <SummaryMetric label="Ngày có nhật ký" value={summary.logged_days ?? 0} />
+        <SummaryMetric label="Ngày đã ghi nhận" value={summary.completed_days ?? 0} />
+        <SummaryMetric label="Tỷ lệ item" value={`${summary.completion_rate_pct ?? 0}%`} />
+        <SummaryMetric label="Kcal nạp trung bình" value={`${summary.avg_kcal_intake ?? 0} kcal`} />
+        <SummaryMetric label="Kcal tiêu hao trung bình" value={`${summary.avg_kcal_burned ?? 0} kcal`} />
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-accent/30 pt-4">
+        {remaining > 0 && (
+          <>
+            <Select value={extendMonths} disabled={extending} onChange={(event) => setExtendMonths(Number(event.target.value))}>
+              {Array.from({ length: remaining }, (_, index) => index + 1).map((month) => (
+                <option key={month} value={month}>Gia hạn {month} tháng</option>
+              ))}
+            </Select>
+            <Btn disabled={extending} onClick={onExtend}>
+              {extending && <RefreshCw size={15} className="animate-spin" />} Gia hạn chương trình
+            </Btn>
+          </>
+        )}
+        <Btn variant="primary" disabled={extending} onClick={onNew}>Bắt đầu mục tiêu mới</Btn>
+      </div>
+    </section>
+  );
+}
+
+function SummaryMetric({ label, value }) {
+  return (
+    <div className="rounded-sm bg-paper-2/80 p-3">
+      <span className="block text-sm font-semibold uppercase tracking-wide text-ink-2">{label}</span>
+      <strong className="mt-1 block text-ink">{value}</strong>
+    </div>
+  );
+}
+
+function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle }) {
+  return (
+    <li className="relative py-1">
+      <span className="absolute -left-[1.72rem] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-paper-2 bg-rule" />
+      <label className={[
+        'group flex items-center gap-3 rounded-md p-3 transition-colors',
+        disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-paper-3',
+      ].join(' ')}>
+        <span className="relative flex h-6 w-6 shrink-0 items-center justify-center">
+          <input type="checkbox" checked={checked} disabled={disabled} onChange={onToggle} className="peer absolute inset-0 h-full w-full opacity-0" />
+          <span className={[
+            'flex h-5 w-5 items-center justify-center rounded-sm border-2',
+            checked ? 'border-accent-strong bg-accent-strong text-accent-ink' : 'border-rule bg-paper-2',
+          ].join(' ')}>
+            {checked && <Check size={13} strokeWidth={3.2} />}
+          </span>
+        </span>
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${exercise ? 'bg-info-soft text-info' : 'bg-accent-soft text-accent-strong'}`}>
+          <Icon size={17} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold uppercase tracking-wide text-ink-2">{tag}</span>
+          <span className={`block text-sm ${checked ? 'font-medium text-muted line-through' : 'font-semibold text-ink'}`}>{title}</span>
+          {subtitle && (
+            <span className="mt-0.5 block text-xs font-medium text-ink-2 [font-variant-numeric:tabular-nums]">
+              {subtitle}
+            </span>
+          )}
+          {fromDiary && (
+            <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-strong">
+              <CheckCircle2 size={12} aria-hidden="true" /> Đã đồng bộ từ Nhật ký
+            </span>
+          )}
+        </span>
+        {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
+      </label>
+    </li>
+  );
+}
+
+function GenerateButton({ primary, loading, onClick, children }) {
+  return (
+    <button type="button" onClick={onClick} disabled={loading}
+      className={[
+        'flex min-h-11 items-center gap-2 rounded-md px-4 py-2 text-sm font-medium shadow-hairline transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+        primary ? 'bg-accent-strong text-accent-ink' : 'bg-paper-2 text-accent-strong hover:bg-accent-soft',
+      ].join(' ')}>
+      {loading ? <RefreshCw size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+      {loading ? 'AI đang tạo lộ trình…' : children}
+    </button>
+  );
+}

@@ -1,0 +1,24 @@
+# Python
+.venv/
+backend/.venv/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.runtime-*.log
+
+# Environment files
+.env
+backend/.env
+
+# Node
+node_modules/
+dist/
+
+# IDE settings (optional to track, but .vscode is often ignored)
+.vscode/
+pyrightconfig.json
+pyrefly.toml
+
+# Ảnh bài viết do Chuyên gia tải lên (MEDIA_DIR)
+backend/media/

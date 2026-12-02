@@ -1,0 +1,16 @@
+import React,{createContext,useContext,useEffect,useState} from 'react';
+import {useColorScheme,View,Image,StyleSheet,Text,TouchableOpacity} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {Theme as Light} from '../theme';
+import {translate} from './translations';
+const Dark={...Light,colors:{...Light.colors,background:'#10231E',card:'#1B342B',cardSecondary:'#29463A',text:'#EEF7F1',textSecondary:'#CEE2D5',textMuted:'#ADC6B8',border:'#37594A',borderStrong:'#537A66',accent:'#80D7AE',accentStrong:'#167B55',accentSoft:'#254B3B',success:'#80D7AE',warning:'#F8C76A',warningSoft:'#4B3B1E',danger:'#FFAAA6',dangerSoft:'#482D2D'}};
+const Context=createContext({Theme:Light,mode:'system',lang:'vi',dark:false,t:x=>x,setMode:()=>{},setLang:()=>{}});
+export const usePreferences=()=>useContext(Context);
+export function PreferencesProvider({children}){
+ const system=useColorScheme();const [mode,setMode]=useState('system');const [lang,setLang]=useState('vi');const [ready,setReady]=useState(false);
+ useEffect(()=>{let alive=true;AsyncStorage.multiGet(['nutri_theme','nutri_language']).then(values=>{if(!alive)return;const d=Object.fromEntries(values);if(['light','dark','system'].includes(d.nutri_theme))setMode(d.nutri_theme);if(['vi','en','zh'].includes(d.nutri_language))setLang(d.nutri_language);}).catch(()=>{}).finally(()=>{if(alive)setReady(true)});return()=>{alive=false};},[]);
+ useEffect(()=>{if(ready)AsyncStorage.multiSet([['nutri_theme',mode],['nutri_language',lang]]).catch(()=>{});},[ready,mode,lang]);
+ const dark=mode==='dark'||(mode==='system'&&system==='dark');const Theme=dark?Dark:Light;const t=x=>translate(x,lang);
+ return <Context.Provider value={{Theme,dark,mode,lang,setMode,setLang,t}}><View style={{flex:1,backgroundColor:Theme.colors.background}}><Image pointerEvents="none" source={dark?require('../assets/mint-background-dark.png'):require('../assets/mint-background.png')} style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} resizeMode="cover"/>{children}</View></Context.Provider>;
+}
+export function PreferenceControls(){const {Theme,mode,lang,setMode,setLang,t}=usePreferences();const label={fontSize:14,fontWeight:'700',color:Theme.colors.text};const chip=(active)=>({flex:1,borderWidth:1,borderColor:active?Theme.colors.accentStrong:Theme.colors.border,backgroundColor:active?Theme.colors.accentSoft:Theme.colors.cardSecondary,borderRadius:12,paddingVertical:10,paddingHorizontal:4,alignItems:'center'});return <View style={{backgroundColor:Theme.colors.card,borderRadius:16,padding:14,marginBottom:16,gap:10}}><Text style={label}>{t('Giao diện')}</Text><View style={{flexDirection:'row',gap:6}}>{[['light','Sáng'],['dark','Tối'],['system','Hệ thống']].map(([k,v])=><TouchableOpacity key={k} accessibilityRole="button" accessibilityState={{selected:mode===k}} onPress={()=>setMode(k)} style={chip(mode===k)}><Text style={label}>{t(v)}</Text></TouchableOpacity>)}</View><Text style={label}>{t('Ngôn ngữ')}</Text><View style={{flexDirection:'row',gap:6}}>{[['vi','Tiếng Việt'],['en','English'],['zh','简体中文']].map(([k,v])=><TouchableOpacity key={k} accessibilityRole="button" accessibilityState={{selected:lang===k}} onPress={()=>setLang(k)} style={chip(lang===k)}><Text style={label}>{v}</Text></TouchableOpacity>)}</View></View>}
