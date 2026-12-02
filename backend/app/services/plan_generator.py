@@ -318,6 +318,7 @@ _FALLBACK_BREAKFASTS = (
     "Cháo thịt heo băm [200g cháo gạo, 70g thịt heo nạc, 5g hành lá]",
     "Xôi đậu xanh [150g gạo nếp, 40g đậu xanh hấp, 5g hành phi]",
     "Cháo đậu xanh bí đỏ [200g cháo gạo, 40g đậu xanh, 80g bí đỏ]",
+    "Bún mọc thịt heo [150g bún tươi, 70g giò sống thịt heo, 250ml nước dùng]",
     "Bánh mì ngũ cốc [100g bánh mì nguyên cám] + Bơ đậu phộng [20g]",
     "Phở bò [150g bánh phở, 80g thịt bò nạc, hành lá]",
     "Trứng gà ốp la [2 quả trứng gà] + Cơm trắng [120g]",
@@ -325,6 +326,8 @@ _FALLBACK_BREAKFASTS = (
 _FALLBACK_LUNCHES = (
     "Cơm trắng [150g] + Thịt heo nạc luộc [100g] + Rau muống luộc [150g]",
     "Cơm gạo lứt [150g] + Đậu hũ non sốt cà chua [150g đậu hũ, 60g cà chua] + Cải thìa luộc [150g]",
+    "Cơm trắng [150g] + Thịt heo nạc kho tiêu [100g thịt heo] + Bí đao luộc [150g]",
+    "Bún thịt heo nướng [150g bún tươi, 100g thịt heo nạc, 100g rau sống thái nhỏ]",
     "Cơm trắng [150g] + Ức gà áp chảo [120g ức gà] + Bông cải xanh luộc [150g]",
     "Cơm trắng [150g] + Thịt bò xào cần tây [90g thịt bò, 120g cần tây]",
     "Cơm trắng [150g] + Cá diêu hồng hấp gừng [120g cá, gừng] + Rau cải luộc [150g]",
@@ -333,18 +336,25 @@ _FALLBACK_DINNERS = (
     "Cơm trắng [120g] + Canh bí xanh nấu thịt heo băm [200ml canh, 60g thịt heo nạc, 150g bí xanh]",
     "Khoai lang hấp [150g] + Đậu hũ chiên sả [150g đậu hũ, 5g dầu ăn] + Rau lang luộc [150g]",
     "Cơm trắng [120g] + Canh rau ngót thịt heo nạc [200ml canh, 60g thịt heo, 100g rau ngót]",
+    "Miến gà [60g miến dong, 80g ức gà xé, 250ml nước dùng, hành ngò]",
+    "Cơm trắng [120g] + Đậu hũ nhồi thịt heo hấp [120g đậu hũ, 50g thịt heo nạc] + Canh mồng tơi [200ml]",
     "Cơm trắng [120g] + Trứng hấp [2 quả trứng gà] + Canh cải xanh [200ml]",
+    "Cơm gạo lứt [120g] + Tôm rim thịt heo [50g tôm, 50g thịt heo] + Bầu luộc [150g]",
 )
 
 
-def _pick_safe_meal(candidates: tuple[str, ...], profile: guardrails.GuardProfile | None) -> str:
+def _pick_safe_meals(candidates: tuple[str, ...], profile: guardrails.GuardProfile | None) -> list[str]:
+    safe: list[str] = []
     for name in candidates:
         if profile is None:
-            return name
+            safe.append(name)
+            continue
         dangers = [w for w in guardrails.check_food_text(name, profile) if w["level"] == "DANGER"]
         if not dangers:
-            return name
-    raise ValueError("Không chọn được món dự phòng tránh được toàn bộ dị nguyên của hồ sơ.")
+            safe.append(name)
+    if not safe:
+        raise ValueError("Không chọn được món dự phòng tránh được toàn bộ dị nguyên của hồ sơ.")
+    return safe
 
 
 def fallback_content(
@@ -354,14 +364,14 @@ def fallback_content(
     exercises_catalog: list[dict] | None = None,
     weight_kg: float | None = None,
 ) -> dict:
-    """Thực đơn mẫu an toàn khi AI lỗi/quá hạn; bắt buộc qua validate_plan_for_activation()."""
+    """Thực đơn mẫu an toàn khi AI lỗi/quá hạn; xoay vòng 7 ngày và bắt buộc qua validate_plan_for_activation()."""
     prof = profile or guardrails.GuardProfile(daily_kcal_target=target)
     minimum = guardrails.min_kcal_for(prof.gender)
     effective_target = max(int(target or minimum), minimum)
 
-    morning_name = _pick_safe_meal(_FALLBACK_BREAKFASTS, profile)
-    lunch_name = _pick_safe_meal(_FALLBACK_LUNCHES, profile)
-    dinner_name = _pick_safe_meal(_FALLBACK_DINNERS, profile)
+    morning_choices = _pick_safe_meals(_FALLBACK_BREAKFASTS, profile)
+    lunch_choices = _pick_safe_meals(_FALLBACK_LUNCHES, profile)
+    dinner_choices = _pick_safe_meals(_FALLBACK_DINNERS, profile)
 
     k1 = max(1, round(effective_target * 0.3))
     k2 = max(1, round(effective_target * 0.4))
@@ -374,9 +384,9 @@ def fallback_content(
         "days": [
             {
                 "meals": [
-                    {"type": "Sáng", "name": morning_name, "kcal": k1},
-                    {"type": "Trưa", "name": lunch_name, "kcal": k2},
-                    {"type": "Tối", "name": dinner_name, "kcal": k3},
+                    {"type": "Sáng", "name": morning_choices[i % len(morning_choices)], "kcal": k1},
+                    {"type": "Trưa", "name": lunch_choices[i % len(lunch_choices)], "kcal": k2},
+                    {"type": "Tối", "name": dinner_choices[i % len(dinner_choices)], "kcal": k3},
                 ],
                 "exercise": {
                     "name": "Đi bộ",
@@ -384,7 +394,7 @@ def fallback_content(
                     "calories_kcal": 120,
                 },
             }
-            for _ in range(PLAN_DAYS)
+            for i in range(PLAN_DAYS)
         ]
     }
     ok, reasons, sanitized = guardrails.validate_plan_for_activation(

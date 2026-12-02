@@ -195,6 +195,20 @@ def test_fallback_tranh_di_nguyen_bo_ga_trung_thuy_san(allergen):
             assert "salad" not in m["name"].lower()
 
 
+def test_fallback_da_dang_7_ngay_khong_lap_y_het():
+    from app.services.guardrails import GuardProfile
+    from app.services.plan_generator import fallback_content
+
+    prof = GuardProfile(gender="MALE", allergens=(), daily_kcal_target=1800)
+    fb = fallback_content(1800, profile=prof)
+    breakfasts = {d["meals"][0]["name"] for d in fb["days"]}
+    lunches = {d["meals"][1]["name"] for d in fb["days"]}
+    dinners = {d["meals"][2]["name"] for d in fb["days"]}
+    assert len(breakfasts) >= 3
+    assert len(lunches) >= 3
+    assert len(dinners) >= 3
+
+
 # 5. Một ngày lỗi được sinh lại đúng ngày, không đổi ngày khác; test thiếu, trùng và sai day_index
 def test_sinh_lai_dung_ngay_loi_va_chan_thieu_trung_sai_day_index(monkeypatch):
     from app.services import plan_generator
@@ -537,4 +551,114 @@ def test_apply_adjustment_nen_va_chan_khi_continue_hoac_reopen(monkeypatch):
         assert st["status"] == "FAILED"
     finally:
         _cleanup_user(db, u.id)
+        db.close()
+
+
+# 11. Ghi bữa ăn thủ công vẫn tự tick khi tạo lại chương trình mới trong cùng ngày (Đợt cũ CANCELLED period=2, Đợt mới OPEN period=1)
+@pytestmark_db
+def test_ghi_bua_an_tu_dong_tick_sau_khi_tao_lai_chuong_trinh_cung_ngay():
+    from app.models import PlanDailyProgress
+    from app.routers import tracking
+    from app.schemas import ManualMealIn
+    from app.services import plan_checkin, plan_progress
+
+    db = SessionLocal()
+    u, _ = _create_user(db, gender="MALE", height_cm=170.0, weight_kg=68.0, goal="LOSE_WEIGHT")
+    try:
+        today = plan_progress.today_vn()
+        content = _valid_7_days(kcal_per_meal=600)
+
+        # Chương trình 1 đã tới Đợt 2 (period_number=2) phủ ngày today
+        p1 = NutritionPlan(
+            user_id=u.id,
+            version=1,
+            goal="LOSE_WEIGHT",
+            daily_kcal_target=1800,
+            start_date=today - timedelta(days=14),
+            end_date=today + timedelta(days=69),
+            status="REVISED",
+            content=content,
+        )
+        db.add(p1)
+        db.flush()
+        old_series = PlanCheckinSeries(
+            user_id=u.id,
+            goal="LOSE_WEIGHT",
+            status="CLOSED",
+            started_at=today - timedelta(days=14),
+            duration_months=3,
+            planned_end_date=today + timedelta(days=69),
+            closed_at=today,
+        )
+        db.add(old_series)
+        db.flush()
+        old_p2 = PlanCheckin(
+            series_id=old_series.id,
+            user_id=u.id,
+            plan_id=p1.id,
+            period_number=2,
+            start_date=today,
+            period_end=today + timedelta(days=13),
+            due_date=today + timedelta(days=14),
+            grace_until=today + timedelta(days=17),
+            baseline_weight_kg=68.0,
+            expected_weight_min_kg=66.64,
+            expected_weight_max_kg=67.66,
+            target_kcal_snapshot=1800,
+            goal_snapshot="LOSE_WEIGHT",
+            prediction_rule_version="weight-range-v1",
+            status="OPEN",
+        )
+        db.add(old_p2)
+        db.flush()
+
+        # Tạo lại chương trình 2 trong cùng ngày -> start_new_series hủy Đợt 2 cũ thành CANCELLED và mở Đợt 1 mới (OPEN)
+        p2 = NutritionPlan(
+            user_id=u.id,
+            version=2,
+            goal="LOSE_WEIGHT",
+            daily_kcal_target=1800,
+            start_date=today,
+            end_date=today + timedelta(days=83),
+            status="ACTIVE",
+            content=content,
+        )
+        db.add(p2)
+        db.flush()
+        new_c1 = plan_checkin.start_new_series(db, u, p2, today=today, baseline_weight_kg=68.0)
+        db.commit()
+
+        db.refresh(old_p2)
+        assert old_p2.status == "CANCELLED"
+        assert new_c1.period_number == 1
+        assert new_c1.status == "OPEN"
+
+        # Ghi thủ công Bữa trưa (Bún bò Huế)
+        test_food = f"Bún bò Huế Test {u.id.hex[:6]}"
+        out = tracking.them_bua_an(
+            db,
+            u,
+            ManualMealIn(
+                food_name=test_food,
+                calories_kcal=480,
+                meal_type="LUNCH",
+                quantity=1,
+                log_date=today,
+            ),
+        )
+        assert out.plan_synced is True
+
+        prog = (
+            db.query(PlanDailyProgress)
+            .filter(
+                PlanDailyProgress.checkin_id == new_c1.id,
+                PlanDailyProgress.progress_date == today,
+            )
+            .one()
+        )
+        assert "meal:1" in (prog.checked_items or [])
+    finally:
+        _cleanup_user(db, u.id)
+        db.execute(text("DELETE FROM foods WHERE name = :fn"), {"fn": test_food})
+        db.commit()
         db.close()

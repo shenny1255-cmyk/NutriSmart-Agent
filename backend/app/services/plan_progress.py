@@ -239,11 +239,26 @@ def _mobile_plan_context(
     user: User,
     progress_date: date,
 ) -> tuple[NutritionPlan, PlanCheckin, PlanCheckinSeries, dict] | None:
-    checkin = db.query(PlanCheckin).filter(
-        PlanCheckin.user_id == user.id,
-        PlanCheckin.start_date <= progress_date,  # type: ignore[arg-type]
-        PlanCheckin.period_end >= progress_date,  # type: ignore[arg-type]
-    ).order_by(PlanCheckin.period_number.desc()).first()  # type: ignore[arg-type]
+    # Ưu tiên kỳ OPEN thuộc chương trình ACTIVE (tránh lấy nhầm kỳ cũ đã CANCELLED khi tạo lại lộ trình cùng ngày)
+    checkin = (
+        db.query(PlanCheckin)
+        .join(PlanCheckinSeries, PlanCheckinSeries.id == PlanCheckin.series_id)  # type: ignore[arg-type]
+        .filter(
+            PlanCheckin.user_id == user.id,
+            PlanCheckin.status == "OPEN",  # type: ignore[arg-type]
+            PlanCheckinSeries.status == "ACTIVE",  # type: ignore[arg-type]
+            PlanCheckin.start_date <= progress_date,  # type: ignore[arg-type]
+            PlanCheckin.period_end >= progress_date,  # type: ignore[arg-type]
+        )
+        .order_by(PlanCheckin.created_at.desc(), PlanCheckin.period_number.desc())  # type: ignore[arg-type]
+        .first()
+    )
+    if checkin is None:
+        checkin = db.query(PlanCheckin).filter(
+            PlanCheckin.user_id == user.id,
+            PlanCheckin.start_date <= progress_date,  # type: ignore[arg-type]
+            PlanCheckin.period_end >= progress_date,  # type: ignore[arg-type]
+        ).order_by(PlanCheckin.created_at.desc(), PlanCheckin.period_number.desc()).first()  # type: ignore[arg-type]
     if checkin is None:
         return None
 
