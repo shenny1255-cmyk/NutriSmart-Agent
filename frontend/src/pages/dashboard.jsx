@@ -6,7 +6,7 @@ import { api } from '../lib/api.js';
 import { usePreferences } from '../lib/preferences.jsx';
 
 const MOCK = Array.from({ length: 7 }, (_, i) => ({
-  day: `T${i + 2}`,
+  day: ['T2','T3','T4','T5','T6','T7','CN'][i],
   kcal_intake: 1800 + Math.round(Math.random() * 500),
   kcal_burned: 300 + Math.round(Math.random() * 300),
 }));
@@ -125,12 +125,14 @@ export default function Dashboard() {
     <div className="nutri-dashboard space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-accent-strong">Sức khỏe mỗi ngày</p>
+          <p className="text-sm font-semibold text-accent-strong">
+          {translate('Sức khỏe mỗi ngày')}
+          </p>
           <h1 className="font-display text-3xl font-bold tracking-tight">{translate('Tổng quan')}</h1>
-          <p className="text-sm text-muted">Theo dõi năng lượng, dinh dưỡng và vận động của bạn.</p>
+          <p className="text-sm text-muted">{translate('Theo dõi năng lượng, dinh dưỡng và vận động của bạn.')}.</p>
           {offline && (
             <p className="rounded-full bg-warning-soft px-3 py-1 text-xs font-medium text-warning-strong">
-              Chưa kết nối backend - đang hiển thị dữ liệu mẫu
+              {translate('Chưa kết nối backend - đang hiển thị dữ liệu mẫu')}
             </p>
           )}
 
@@ -142,7 +144,7 @@ export default function Dashboard() {
             id="btn-notifications"
             onClick={() => setShowBell((v) => !v)}
             className="relative flex h-10 w-10 items-center justify-center rounded-full glass-card text-ink-2 transition-all duration-short ease-out hover:scale-105 hover:text-accent-strong"
-            aria-label="Thông báo"
+            aria-label={translate('Thông báo')}
           >
             <Bell size={20} strokeWidth={2} />
             {notifications.some((item) => !item.is_read) && (
@@ -151,9 +153,9 @@ export default function Dashboard() {
           </button>
           {showBell && (
             <div className="nutri-notification-popup absolute right-0 top-12 z-dropdown w-72 glass-card rounded-xl p-4 shadow-card">
-              <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-2">Thông báo</p>
+              <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-2">{translate('Thông báo')}</p>
               {notifications.length === 0 ? (
-                <p className="text-sm font-medium text-ink-2">Chưa có thông báo mới.</p>
+                <p className="text-sm font-medium text-ink-2">{translate('Chưa có thông báo mới.')}</p>
               ) : (
                 <div className="max-h-72 space-y-1 overflow-y-auto">
                   {notifications.map((item) => (
@@ -197,17 +199,21 @@ export default function Dashboard() {
           value={Math.round(burnedKcal)}
           unit="kcal"
           tone="burn"
-          hint={activity.steps > 0 ? `${activity.steps.toLocaleString()} bước chân` : undefined}
+          hint={
+          activity.steps > 0
+          ? `${activity.steps.toLocaleString()} ${translate('bước chân')}`
+          : undefined
+          }
           progress={Math.min(100, target > 0 ? Math.round((burnedKcal / target) * 100) : 0)}
           progressColor="burn"
         />
         <Stat
           icon={Scale}
-          label={over ? 'Dư thừa' : 'Còn lại'}
+          label={translate(over ? 'Dư thừa' : 'Còn lại')}
           value={Math.abs(Math.round(remaining))}
           unit="kcal"
           tone={over ? 'warn' : 'ok'}
-          hint={over ? 'Vượt mục tiêu hôm nay' : undefined}
+          hint={over ? translate('Vượt mục tiêu hôm nay') : undefined}
           progress={remainingPct}
           progressColor={over ? 'warn' : 'accent'}
         />
@@ -218,8 +224,11 @@ export default function Dashboard() {
         <section className="glass-card min-w-0 rounded-xl p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-base font-semibold">
-              Calo nạp vào / tiêu hao <span className="font-body font-medium text-ink-2">· 7 ngày</span>
-            </h2>
+            {translate('Calo nạp vào / tiêu hao')}{' '}
+            <span className="font-body font-medium text-ink-2">
+          · {translate('7 ngày')}
+          </span>
+          </h2>
           </div>
           <ResponsiveContainer width="100%" height={260} minWidth={0}>
             <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -12 }}>
@@ -235,12 +244,13 @@ export default function Dashboard() {
               </defs>
               <CartesianGrid stroke={t['--color-rule-2']} strokeDasharray="4 6" vertical={false} />
               <XAxis
-                dataKey="day"
-                fontSize={12}
-                tick={{ fill: t['--color-muted'] }}
-                tickLine={false}
-                axisLine={{ stroke: t['--color-rule'] }}
-              />
+  dataKey="day"
+  tickFormatter={(day) => translate(day)}
+  fontSize={12}
+  tick={{ fill: t['--color-muted'] }}
+  tickLine={false}
+  axisLine={{ stroke: t['--color-rule'] }}
+/>
               <YAxis
                 fontSize={12}
                 tick={{ fill: t['--color-muted'] }}
@@ -249,6 +259,7 @@ export default function Dashboard() {
                 width={44}
               />
               <Tooltip
+                labelFormatter={(day) => translate(day)}
                 cursor={{ stroke: t['--color-rule'], strokeDasharray: '4 4' }}
                 contentStyle={{
                   background: 'rgba(255,255,255,0.85)',
@@ -273,7 +284,7 @@ export default function Dashboard() {
                 strokeDasharray="6 4"
                 strokeWidth={1.5}
                 label={{
-                  value: `Mục tiêu ${target} kcal`,
+                  value: `${translate('Mục tiêu')} ${target} kcal`,
                   position: 'insideTopRight',
                   fill: t['--color-warning-strong'],
                   fontSize: 11,
@@ -283,7 +294,7 @@ export default function Dashboard() {
               <Area
                 type="monotone"
                 dataKey="kcal_intake"
-                name="Nạp vào"
+                name={translate('Nạp vào')}
                 stroke={t['--color-accent']}
                 strokeWidth={2.5}
                 fill="url(#gradIntake)"
@@ -293,7 +304,7 @@ export default function Dashboard() {
               <Area
                 type="monotone"
                 dataKey="kcal_burned"
-                name="Tiêu hao"
+                name={translate('Tiêu hao')}
                 stroke={t['--color-warning']}
                 strokeWidth={2.5}
                 fill="url(#gradBurn)"
@@ -307,31 +318,46 @@ export default function Dashboard() {
         {/* Gợi ý bữa ăn: cột riêng, không che biểu đồ */}
         <div className="glass-card flex min-w-0 flex-col rounded-xl p-5">
           <p className="mb-4 text-sm font-semibold text-ink-2">
-            Gợi ý bữa ăn tiếp theo
+            {translate('Gợi ý bữa ăn tiếp theo')}
           </p>
           <div className="flex flex-col items-start gap-3">
             <span className="flex h-20 w-full shrink-0 items-center justify-center rounded-xl bg-accent-soft text-4xl">
               {nextMeal.emoji}
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-medium text-ink-2">{nextMeal.meal}</p>
-              <p className="text-base font-bold text-ink">{nextMeal.suggestion}</p>
+              <p className="text-xs font-medium text-ink-2">{translate(nextMeal.meal)}</p>
+              <p className="text-base font-bold text-ink">	{translate(nextMeal.suggestion)}</p>
             </div>
           </div>
           <Link
             to="/plan"
             className="mt-5 flex w-full items-center justify-between rounded-lg bg-accent-soft px-3 py-3 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            aria-label={`Xem lộ trình cho ${nextMeal.meal.toLowerCase()}`}
+            aria-label={translate('Xem lộ trình')}
           >
-            <span>Xem lộ trình</span>
+            <span>{translate('Xem lộ trình')}</span>
             <ChevronRight size={14} />
           </Link>
         </div>
       </div>
       <section className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
-        <div><h2 className="font-display text-base font-bold">Ghi lại hoạt động hôm nay</h2><p className="mt-1 text-sm text-muted">Cập nhật bước chân và bữa ăn trong Nhật ký.</p></div>
-        <Link to="/diary" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-strong px-4 py-2 text-sm font-semibold text-white hover:opacity-90">Mở Nhật ký <ChevronRight size={17} /></Link>
-      </section>
+  <div>
+    <h2 className="font-display text-base font-bold">
+      {translate('Ghi lại hoạt động hôm nay')}
+    </h2>
+
+    <p className="mt-1 text-sm text-muted">
+      {translate('Cập nhật bước chân và bữa ăn trong Nhật ký.')}
+    </p>
+  </div>
+
+  <Link
+    to="/diary"
+    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-strong px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+  >
+    {translate('Mở Nhật ký')}
+    <ChevronRight size={17} />
+  </Link>
+</section>
     </div>
   );
 }

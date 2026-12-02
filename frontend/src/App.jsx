@@ -232,11 +232,41 @@ function Shell() {
               </button>
               <div className="min-w-0"><p className="text-xs text-muted">{t('Không gian sức khỏe')}</p><p className="truncate text-sm font-bold text-ink">{t(pageLabel)}</p></div>
             </div>
-            <PreferenceControls />
-            <button type="button" onClick={() => navigate('/profile')} className="nutri-account flex min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-paper-3" aria-label="Mở hồ sơ cá nhân">
-              <span className="nutri-avatar" aria-hidden="true">{(userName.trim().charAt(0) || 'U').toUpperCase()}</span>
-              <span className="min-w-0"><span className="block max-w-[180px] truncate text-sm font-bold text-ink">{userName || 'Tài khoản'}</span><span className="block text-xs text-muted">{role === 'ADMIN' ? 'Quản trị viên' : role === 'EXPERT' ? 'Chuyên gia' : 'Thành viên'}</span></span>
-            </button>
+            <div className="nutri-header-actions">
+
+  <PreferenceControls />
+
+  <div className="nutri-header-divider" />
+
+  <button
+    type="button"
+    onClick={() => navigate('/profile')}
+    className="nutri-account flex min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-paper-3"
+    aria-label={t('Hồ sơ cá nhân')}
+  >
+    <span className="nutri-avatar" aria-hidden="true">
+      {(userName.trim().charAt(0) || 'U').toUpperCase()}
+    </span>
+
+    <span className="min-w-0">
+      <span className="block max-w-[180px] truncate text-sm font-bold text-ink">
+        {userName || t('Tài khoản')}
+      </span>
+
+      <span className="block text-xs text-muted">
+        {t(
+          role === 'ADMIN'
+            ? 'Quản trị viên'
+            : role === 'EXPERT'
+              ? 'Chuyên gia'
+              : 'Thành viên'
+        )}
+      </span>
+    </span>
+
+  </button>
+
+</div>
           </div>
           {/* Tạm ẩn banner xác minh tài khoản theo yêu cầu */}
           {/* {!emailVerified && (
