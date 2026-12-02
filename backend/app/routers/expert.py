@@ -1,26 +1,31 @@
 import logging
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, File, Form, Query, UploadFile
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.deps import get_db, require_role
 from app.models import (
     User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample,
-    ChatMessageFlag, ChatMessage,
+    ChatMessageFlag, ChatMessage, MedicalNutritionDirective, MedicalReview,
+    NutritionPlan, PlanCheckin,
 )
 from app.schemas import (
     DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
     DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn, DocExtractOut, ImageUploadOut,
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
     ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
+    ExpertMedicalDecisionIn, ExpertMedicalDecisionOut,
+    ExpertMedicalReviewDetailOut, ExpertMedicalReviewListOut,
 )
 from app.routers.articles import EXPERT_CORRECTION_SOURCE
-from app.services import few_shot, guardrails, privacy
+from app.services import body_metrics, consent, few_shot, guardrails, plan_access, privacy
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
 from app.services.doc_upload import (
@@ -735,4 +740,343 @@ def resolve_chat_flag(
         document_id=doc_id,  # type: ignore[arg-type]
         rag_indexed=rag_indexed,
         resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+    )
+
+
+# ---------- Duyệt hồ sơ y tế Pha 1 (MEDICAL) ----------
+
+def _age_range_from_birth(birth_date: date | None) -> str | None:
+    if birth_date is None:
+        return None
+    today = date.today()
+    age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+    if age < 18:
+        return "<18 tuổi"
+    if age <= 24:
+        return "18-24 tuổi"
+    if age <= 34:
+        return "25-34 tuổi"
+    if age <= 44:
+        return "35-44 tuổi"
+    if age <= 54:
+        return "45-54 tuổi"
+    if age <= 64:
+        return "55-64 tuổi"
+    return "65+ tuổi"
+
+
+def _anonymize_submitted_dict(data: dict | None, full_name: str | None) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k, v in data.items():
+        if isinstance(v, str):
+            out[k] = _anonymize_text(v, full_name)
+        elif isinstance(v, list):
+            out[k] = [_anonymize_text(str(item), full_name) for item in v]
+        else:
+            out[k] = v
+    return out
+
+
+@router.get("/medical-reviews", response_model=list[ExpertMedicalReviewListOut])
+def list_medical_reviews(
+    status: str = Query(
+        "PENDING",
+        pattern="^(PENDING|APPROVED|ADJUSTED|SEE_DOCTOR|CLEARED|SUPERSEDED|ALL)$",
+    ),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Hàng đợi hồ sơ cần duyệt y tế (đã che định danh, không trả submitted_hash)."""
+    q = db.query(MedicalReview, User).join(User, User.id == MedicalReview.user_id)
+    if status != "ALL":
+        q = q.filter(MedicalReview.status == status)  # type: ignore[arg-type]
+    rows = q.order_by(MedicalReview.created_at.desc(), MedicalReview.id.desc()).limit(limit).all()
+
+    out: list[ExpertMedicalReviewListOut] = []
+    for rev, owner in rows:
+        has_med_consent = consent.has_consent(db, owner.id, "MEDICAL_REVIEW")
+        owner_name = _owner_full_name(owner)
+        out.append(
+            ExpertMedicalReviewListOut(
+                id=rev.id,  # type: ignore[arg-type]
+                trigger_type=str(rev.trigger_type),
+                pending_triggers=list(rev.pending_triggers or []),
+                status=str(rev.status),
+                has_medical_review_consent=has_med_consent,
+                health_summary=_anonymized_health_summary(owner) if has_med_consent else {},
+                user_submitted=_anonymize_submitted_dict(rev.user_submitted, owner_name) if has_med_consent else {},
+                reviewer_note=rev.reviewer_note,  # type: ignore[arg-type]
+                directive_id=rev.directive_id,  # type: ignore[arg-type]
+                checkin_id=rev.checkin_id,  # type: ignore[arg-type]
+                created_at=rev.created_at,  # type: ignore[arg-type]
+                reviewed_at=rev.reviewed_at,  # type: ignore[arg-type]
+            )
+        )
+    return out
+
+
+@router.get("/medical-reviews/{review_id}", response_model=ExpertMedicalReviewDetailOut)
+def get_medical_review_detail(
+    review_id: UUID,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Xem chi tiết hồ sơ ẩn danh để chuyên gia duyệt; bắt buộc còn đồng ý MEDICAL_REVIEW."""
+    rev = db.query(MedicalReview).filter(MedicalReview.id == review_id).first()  # type: ignore[arg-type]
+    if rev is None:
+        raise HTTPException(404, "Không tìm thấy yêu cầu duyệt y tế.")
+
+    if not consent.has_consent(db, rev.user_id, "MEDICAL_REVIEW"):
+        raise HTTPException(
+            403,
+            "Người dùng chưa cấp hoặc đã rút đồng ý cho phép chuyên gia xem hồ sơ y tế (MEDICAL_REVIEW).",
+        )
+
+    owner = db.query(User).filter(User.id == rev.user_id).first()  # type: ignore[arg-type]
+    if owner is None:
+        raise HTTPException(404, "Không tìm thấy hồ sơ người dùng.")
+
+    owner_name = _owner_full_name(owner)
+    metric = body_metrics.latest_body_metric(db, owner.id)
+    info = owner.profile
+
+    checkin_summary = None
+    if rev.checkin_id is not None:
+        chk = db.query(PlanCheckin).filter(PlanCheckin.id == rev.checkin_id).first()  # type: ignore[arg-type]
+        if chk is not None:
+            checkin_summary = {
+                "period_number": chk.period_number,
+                "status": chk.status,
+                "adherence_pct": chk.adherence_pct,
+                "weight_change_kg": float(chk.weight_change_kg) if chk.weight_change_kg is not None else None,
+                "recommendation": chk.recommendation,
+                "notes": _anonymize_text(chk.notes, owner_name),
+            }
+
+    directive = None
+    if rev.directive_id is not None:
+        directive = (
+            db.query(MedicalNutritionDirective)
+            .filter(MedicalNutritionDirective.id == rev.directive_id)  # type: ignore[arg-type]
+            .first()
+        )
+    if directive is None:
+        directive = plan_access.active_directive(db, owner.id)
+
+    # AuditLog TUYỆT ĐỐI không chứa nội dung y tế nhạy cảm
+    write_audit(
+        db,
+        actor.id,
+        "VIEW_MEDICAL_REVIEW",
+        "medical_reviews",
+        str(rev.id),
+        after={"review_id": str(rev.id), "status": str(rev.status)},
+    )
+    db.commit()
+
+    return ExpertMedicalReviewDetailOut(
+        id=rev.id,  # type: ignore[arg-type]
+        trigger_type=str(rev.trigger_type),
+        pending_triggers=list(rev.pending_triggers or []),
+        status=str(rev.status),
+        has_medical_review_consent=True,
+        health_summary=_anonymized_health_summary(owner),
+        user_submitted=_anonymize_submitted_dict(rev.user_submitted, owner_name),
+        reviewer_note=rev.reviewer_note,  # type: ignore[arg-type]
+        directive_id=rev.directive_id,  # type: ignore[arg-type]
+        checkin_id=rev.checkin_id,  # type: ignore[arg-type]
+        created_at=rev.created_at,  # type: ignore[arg-type]
+        reviewed_at=rev.reviewed_at,  # type: ignore[arg-type]
+        needs_medical_review=plan_access.needs_medical_review(owner, db=db),
+        gender=getattr(info, "gender", None),
+        age_range=_age_range_from_birth(getattr(info, "birth_date", None)),
+        height_cm=float(metric.height_cm) if metric and metric.height_cm is not None else None,
+        weight_kg=float(metric.weight_kg) if metric and metric.weight_kg is not None else None,
+        checkin_summary=checkin_summary,
+        active_directive=directive,  # type: ignore[arg-type]
+    )
+
+
+@router.patch("/medical-reviews/{review_id}/decide", response_model=ExpertMedicalDecisionOut)
+def decide_medical_review(
+    review_id: UUID,
+    payload: ExpertMedicalDecisionIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Chuyên gia/Admin xử lý yêu cầu duyệt (APPROVED|ADJUSTED|SEE_DOCTOR|CLEARED). Cấm tự duyệt chính mình."""
+    meta = db.query(MedicalReview.id, MedicalReview.user_id).filter(MedicalReview.id == review_id).first()  # type: ignore[arg-type]
+    if meta is None:
+        raise HTTPException(404, "Không tìm thấy yêu cầu duyệt y tế.")
+    target_user_id = meta[1]
+    if str(target_user_id) == str(actor.id):
+        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự duyệt hồ sơ của chính mình.")
+
+    # Thứ tự khóa bắt buộc: users FOR UPDATE -> medical_reviews -> medical_nutrition_directives -> nutrition_plans
+    owner = db.query(User).filter(User.id == target_user_id).with_for_update(of=User).first()  # type: ignore[arg-type]
+    if owner is None:
+        raise HTTPException(404, "Không tìm thấy chủ hồ sơ.")
+    db.refresh(owner)
+
+    review = (
+        db.query(MedicalReview)
+        .filter(MedicalReview.id == review_id)  # type: ignore[arg-type]
+        .with_for_update(of=MedicalReview)
+        .first()
+    )
+    if review is None:
+        raise HTTPException(404, "Không tìm thấy yêu cầu duyệt y tế.")
+    if str(review.status) != "PENDING":
+        raise HTTPException(409, "Yêu cầu duyệt này đã được xử lý trước đó.")
+
+    if not consent.has_consent(db, owner.id, "MEDICAL_REVIEW"):
+        raise HTTPException(
+            403,
+            "Người dùng đã rút đồng ý MEDICAL_REVIEW nên chuyên gia không thể duyệt hồ sơ này.",
+        )
+
+    now = datetime.now(timezone.utc)
+    note_clean = (payload.reviewer_note or "").strip() or None
+    decision = payload.decision
+    new_directive: MedicalNutritionDirective | None = None
+
+    if decision == "CLEARED":
+        if plan_access.needs_medical_review(owner, db=db):
+            raise HTTPException(
+                422,
+                "Hồ sơ hiện vẫn thuộc diện cần duyệt y tế (mục tiêu MEDICAL hoặc bệnh nền thuộc diện duyệt) nên không thể chọn CLEARED.",
+            )
+        old_actives = (
+            db.query(MedicalNutritionDirective)
+            .filter(
+                MedicalNutritionDirective.user_id == owner.id,  # type: ignore[arg-type]
+                MedicalNutritionDirective.status == "ACTIVE",  # type: ignore[arg-type]
+            )
+            .with_for_update()
+            .all()
+        )
+        for old_dir in old_actives:
+            old_dir.status = "SUPERSEDED"  # type: ignore[assignment]
+        review.status = "CLEARED"  # type: ignore[assignment]
+        review.reviewer_note = note_clean  # type: ignore[assignment]
+        review.reviewed_by = actor.id  # type: ignore[assignment]
+        review.reviewed_at = now  # type: ignore[assignment]
+    elif decision == "SEE_DOCTOR":
+        review.status = "SEE_DOCTOR"  # type: ignore[assignment]
+        review.reviewer_note = note_clean  # type: ignore[assignment]
+        review.reviewed_by = actor.id  # type: ignore[assignment]
+        review.reviewed_at = now  # type: ignore[assignment]
+    else:
+        # APPROVED hoặc ADJUSTED đều phát hành directive phiên bản mới (đóng bản ACTIVE cũ = SUPERSEDED)
+        kcal = payload.approved_kcal_target
+        if kcal is not None:
+            gender = getattr(owner.profile, "gender", None) if owner.profile else None
+            floor = guardrails.min_kcal_for(gender)
+            if kcal < floor or kcal > 4000:
+                raise HTTPException(
+                    422,
+                    f"Mức calo chỉ định ({kcal} kcal) phải nằm trong khoảng [{floor}, 4000] kcal.",
+                )
+
+        old_actives = (
+            db.query(MedicalNutritionDirective)
+            .filter(
+                MedicalNutritionDirective.user_id == owner.id,  # type: ignore[arg-type]
+                MedicalNutritionDirective.status == "ACTIVE",  # type: ignore[arg-type]
+            )
+            .with_for_update()
+            .all()
+        )
+        for old_dir in old_actives:
+            old_dir.status = "SUPERSEDED"  # type: ignore[assignment]
+        db.flush()
+
+        max_ver = (
+            db.query(func.max(MedicalNutritionDirective.version))
+            .filter(MedicalNutritionDirective.user_id == owner.id)  # type: ignore[arg-type]
+            .scalar()
+        )
+        next_ver = int(max_ver or 0) + 1
+
+        active_plan = (
+            db.query(NutritionPlan)
+            .filter(
+                NutritionPlan.user_id == owner.id,  # type: ignore[arg-type]
+                NutritionPlan.status == "ACTIVE",  # type: ignore[arg-type]
+            )
+            .order_by(NutritionPlan.version.desc())
+            .with_for_update()
+            .first()
+        )
+
+        keep_current = (
+            decision == "APPROVED"
+            and str(review.trigger_type) in ("CHECKIN", "MISSED_CHECKIN")
+            and kcal is None
+            and not payload.invalidate_current_plan
+            and active_plan is not None
+        )
+        if keep_current and active_plan is not None and active_plan.created_at is not None:
+            valid_from = min(now, active_plan.created_at)
+        elif active_plan is not None and active_plan.created_at is not None:
+            valid_from = max(now, active_plan.created_at + timedelta(microseconds=1))
+        else:
+            valid_from = now
+
+        exp_days = payload.expires_days or settings.MEDICAL_DIRECTIVE_DEFAULT_DAYS
+        new_directive = MedicalNutritionDirective(
+            user_id=owner.id,
+            version=next_ver,
+            status="ACTIVE",
+            user_submitted_snapshot=dict(review.user_submitted or {}),
+            approved_kcal_target=kcal,
+            guideline_notes=(payload.guideline_notes or "").strip() or None,
+            macro_reference_notes=(payload.macro_reference_notes or "").strip() or None,
+            source_reference=(payload.source_reference or "").strip() or None,
+            is_doctor_ordered=bool(payload.is_doctor_ordered),
+            plan_valid_from=valid_from,
+            approved_by=actor.id,
+            approved_at=now,
+            expires_at=now + timedelta(days=exp_days),
+        )
+        db.add(new_directive)
+        db.flush()
+
+        if kcal is not None and owner.profile is not None:
+            owner.profile.daily_calorie_target = kcal  # type: ignore[assignment]
+
+        review.directive_id = new_directive.id  # type: ignore[assignment]
+        review.status = decision  # type: ignore[assignment]
+        review.reviewer_note = note_clean  # type: ignore[assignment]
+        review.reviewed_by = actor.id  # type: ignore[assignment]
+        review.reviewed_at = now  # type: ignore[assignment]
+
+    # AuditLog KHÔNG chứa nội dung y tế (không lưu ghi chú, kcal, chẩn đoán)
+    write_audit(
+        db,
+        actor.id,
+        "DECIDE_MEDICAL_REVIEW",
+        "medical_reviews",
+        str(review.id),
+        after={
+            "decision": decision,
+            "review_id": str(review.id),
+            "directive_id": str(review.directive_id) if review.directive_id else None,
+        },
+    )
+    db.commit()
+    db.refresh(review)
+    if new_directive is not None:
+        db.refresh(new_directive)
+
+    return ExpertMedicalDecisionOut(
+        id=review.id,  # type: ignore[arg-type]
+        status=str(review.status),
+        reviewer_note=review.reviewer_note,  # type: ignore[arg-type]
+        directive_id=review.directive_id,  # type: ignore[arg-type]
+        directive=new_directive,  # type: ignore[arg-type]
+        reviewed_at=review.reviewed_at,  # type: ignore[arg-type]
     )

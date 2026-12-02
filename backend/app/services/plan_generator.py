@@ -7,7 +7,7 @@ import json
 import logging
 import time
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
@@ -586,6 +586,13 @@ def persist_generated_plan(
         active.status = old_status  # type: ignore
         active.end_date = max(active.start_date, effective_start - timedelta(days=1))  # type: ignore
 
+    from app.services import plan_access
+
+    directive = plan_access.valid_active_directive(db, user.id)
+    now_ts = datetime.now(timezone.utc)
+    if directive is not None and directive.plan_valid_from is not None and now_ts < directive.plan_valid_from:
+        now_ts = directive.plan_valid_from
+
     plan = NutritionPlan(
         user_id=user.id,
         version=(int(latest.version) + 1) if latest else 1,  # type: ignore
@@ -596,6 +603,7 @@ def persist_generated_plan(
         content=content,
         status="ACTIVE",
         parent_plan_id=parent_plan_id,
+        created_at=now_ts,
     )
     db.add(plan)
     if record_weight:

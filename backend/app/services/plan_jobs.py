@@ -20,7 +20,7 @@ from app.models import (
     UserAllergen,
     UserMedicalCondition,
 )
-from app.services import guardrails, plan_checkin, plan_generator
+from app.services import guardrails, llm, plan_access, plan_checkin, plan_generator
 from app.services.body_metrics import latest_body_metric
 from app.services.nutrition_context import gather_context, tracking_summary
 
@@ -168,8 +168,10 @@ def _run(job_id: str) -> None:
             )
             previous = plan_generator.previous_meal_names(latest.content) if latest is not None else []
             exercises_catalog = plan_generator.load_exercises_catalog(db)
+            force_med_local = llm._requires_local_for_medical(user, db=db)
             user_ref = SimpleNamespace(
                 id=user.id,
+                _force_medical_local=force_med_local,
                 profile=SimpleNamespace(
                     ai_local_only=bool(getattr(user.profile, "ai_local_only", False)),
                     full_name=getattr(user.profile, "full_name", None),
@@ -213,6 +215,28 @@ def _run(job_id: str) -> None:
                 _fail_job(job, "PROFILE_INCOMPLETE", "Chưa có hồ sơ sức khỏe.")
                 return
             db.refresh(user)
+
+            # Kiểm tra lại quyền duyệt y tế ở transaction cuối (chống thu hồi duyệt khi AI đang chạy)
+            access = plan_access.get_plan_access(db, user)
+            if not access["can_generate"]:
+                _fail_job(
+                    job,
+                    access["reason_code"] or "MEDICAL_REVIEW_REQUIRED",
+                    access["message"] or "Không đủ điều kiện phê duyệt y tế để kích hoạt lộ trình.",
+                )
+                return
+            directive = plan_access.valid_active_directive(db, user.id)
+            if (
+                directive is not None
+                and directive.approved_kcal_target is not None
+                and int(directive.approved_kcal_target) != int(target_kcal)
+            ):
+                _fail_job(
+                    job,
+                    "DIRECTIVE_CHANGED",
+                    "Mức calo chỉ định vừa được cập nhật; vui lòng tạo lại lộ trình mới.",
+                )
+                return
 
             active = (
                 db.query(NutritionPlan)

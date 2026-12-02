@@ -1,8 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
-from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, BeforeValidator, AfterValidator, field_validator, model_validator
 
@@ -253,6 +252,8 @@ class ConsentsIn(BaseModel):
     terms: bool
     health_data: bool
     cloud_ai: bool = False
+    medical_review: bool | None = None
+    cloud_ai_medical: bool | None = None
 
     @model_validator(mode="after")
     def _bat_buoc(self):
@@ -261,6 +262,13 @@ class ConsentsIn(BaseModel):
         if not self.health_data:
             raise ValueError("Cần đồng ý cho phép xử lý dữ liệu sức khỏe để dùng NutriSmart")
         return self
+
+
+class ConsentUpdateIn(BaseModel):
+    """Cập nhật trạng thái đồng ý/rút lại cho từng mục đích tùy chọn (Nghị định 13/2023)."""
+    consent_type: Literal["CLOUD_AI", "MEDICAL_REVIEW", "CLOUD_AI_MEDICAL"]
+    granted: bool
+    source: Literal["PROFILE", "PLAN"] = "PROFILE"
 
 
 class RegisterIn(BaseModel):
@@ -1122,3 +1130,109 @@ class ArticleCategoryOut(BaseModel):
     name: str
     slug: str
     article_count: int
+
+
+# ---------- Duyệt y tế Pha 1 (MEDICAL) ----------
+
+class PlanAccessOut(BaseModel):
+    can_generate: bool
+    can_use_current_plan: bool
+    reason_code: str | None = None
+    message: str | None = None
+    review_status: str | None = None
+    directive_id: UUID | None = None
+
+
+class MedicalDirectiveOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    version: int
+    status: str
+    approved_kcal_target: int | None = None
+    guideline_notes: str | None = None
+    macro_reference_notes: str | None = None
+    source_reference: str | None = None
+    is_doctor_ordered: bool = False
+    plan_valid_from: datetime
+    approved_at: datetime | None = None
+    expires_at: datetime
+
+
+class MedicalReviewUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    trigger_type: str
+    pending_triggers: list[str] = []
+    user_submitted: dict[str, Any] = {}
+    status: str
+    reviewer_note: str | None = None
+    directive_id: UUID | None = None
+    series_id: UUID | None = None
+    checkin_id: UUID | None = None
+    created_at: datetime
+    reviewed_at: datetime | None = None
+
+
+class MedicalStatusOut(BaseModel):
+    mode: str
+    can_enter_queue: bool
+    needs_medical_review: bool
+    under_medical_control: bool
+    has_medical_review_consent: bool
+    has_cloud_ai_medical_consent: bool
+    access: PlanAccessOut
+    latest_review: MedicalReviewUserOut | None = None
+    active_directive: MedicalDirectiveOut | None = None
+    pending_resume: bool = False
+    disclaimer: str
+
+
+class MedicalReviewSubmitIn(BaseModel):
+    user_submitted: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExpertMedicalReviewListOut(BaseModel):
+    id: UUID
+    trigger_type: str
+    pending_triggers: list[str] = []
+    status: str
+    has_medical_review_consent: bool
+    health_summary: dict[str, Any] = {}
+    user_submitted: dict[str, Any] = {}
+    reviewer_note: str | None = None
+    directive_id: UUID | None = None
+    checkin_id: UUID | None = None
+    created_at: datetime
+    reviewed_at: datetime | None = None
+
+
+class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
+    needs_medical_review: bool = True
+    gender: str | None = None
+    age_range: str | None = None
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    checkin_summary: dict[str, Any] | None = None
+    active_directive: MedicalDirectiveOut | None = None
+
+
+class ExpertMedicalDecisionIn(BaseModel):
+    decision: Literal["APPROVED", "ADJUSTED", "SEE_DOCTOR", "CLEARED"]
+    approved_kcal_target: int | None = None
+    guideline_notes: str | None = Field(default=None, max_length=2000)
+    macro_reference_notes: str | None = Field(default=None, max_length=2000)
+    source_reference: str | None = Field(default=None, max_length=500)
+    is_doctor_ordered: bool = False
+    expires_days: int | None = Field(default=None, ge=1, le=365)
+    reviewer_note: str | None = Field(default=None, max_length=2000)
+    invalidate_current_plan: bool = False
+
+
+class ExpertMedicalDecisionOut(BaseModel):
+    id: UUID
+    status: str
+    reviewer_note: str | None = None
+    directive_id: UUID | None = None
+    directive: MedicalDirectiveOut | None = None
+    reviewed_at: datetime | None = None
+

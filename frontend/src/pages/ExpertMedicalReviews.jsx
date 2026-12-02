@@ -1,0 +1,422 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle, CheckCircle2, ClipboardCheck, ShieldCheck, Stethoscope, XCircle,
+} from 'lucide-react';
+import { api } from '../lib/api.js';
+import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
+
+const TABS = [
+  { key: 'PENDING', label: 'Chờ duyệt (PENDING)' },
+  { key: 'APPROVED', label: 'Đã duyệt (APPROVED)' },
+  { key: 'ADJUSTED', label: 'Điều chỉnh (ADJUSTED)' },
+  { key: 'SEE_DOCTOR', label: 'Gặp bác sĩ (SEE_DOCTOR)' },
+  { key: 'CLEARED', label: 'Thoát diện (CLEARED)' },
+  { key: 'ALL', label: 'Tất cả' },
+];
+
+const TRIGGER_LABELS = {
+  INITIAL: 'Hồ sơ ban đầu',
+  CHECKIN: 'Sau báo cáo tiến độ',
+  MISSED_CHECKIN: 'Quá hạn check-in',
+  PROFILE_CHANGED: 'Hồ sơ vừa thay đổi',
+  EXPIRED: 'Chỉ định hết hạn',
+  RESUBMIT: 'Gửi lại sau khám',
+};
+
+const GOAL_LABELS = {
+  LOSE_WEIGHT: 'Giảm cân',
+  GAIN_MUSCLE: 'Tăng cơ',
+  MAINTAIN: 'Duy trì cân nặng',
+  MEDICAL: 'Theo chỉ định y tế',
+};
+
+const STATUS_BADGE = {
+  PENDING: 'bg-warning-soft text-warning-strong',
+  APPROVED: 'bg-accent-soft text-accent-strong',
+  ADJUSTED: 'bg-info-soft text-info',
+  SEE_DOCTOR: 'bg-danger-soft text-danger',
+  CLEARED: 'bg-paper-3 text-ink-2',
+  SUPERSEDED: 'bg-paper-3 text-muted',
+};
+
+export default function ExpertMedicalReviews() {
+  const [statusTab, setStatusTab] = useState('PENDING');
+  const [items, setItems] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+
+  const [form, setForm] = useState({
+    decision: 'APPROVED',
+    approved_kcal_target: '',
+    guideline_notes: '',
+    macro_reference_notes: '',
+    source_reference: '',
+    expires_days: 90,
+    is_doctor_ordered: false,
+    reviewer_note: '',
+  });
+
+  function loadList(targetStatus = statusTab) {
+    setLoading(true);
+    setError(null);
+    api.expertMedicalReviews(targetStatus)
+      .then((rows) => {
+        setItems(rows || []);
+      })
+      .catch((e) => setError(e.message || 'Không tải được danh sách hồ sơ y tế.'))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    loadList(statusTab);
+    setSelectedId(null);
+    setDetail(null);
+  }, [statusTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function openDetail(id) {
+    setSelectedId(id);
+    setDetailLoading(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const data = await api.expertMedicalReviewDetail(id);
+      setDetail(data);
+      const prevDir = data.active_directive;
+      setForm({
+        decision: 'APPROVED',
+        approved_kcal_target: prevDir?.approved_kcal_target ? String(prevDir.approved_kcal_target) : '',
+        guideline_notes: prevDir?.guideline_notes || '',
+        macro_reference_notes: prevDir?.macro_reference_notes || '',
+        source_reference: prevDir?.source_reference || '',
+        expires_days: 90,
+        is_doctor_ordered: Boolean(prevDir?.is_doctor_ordered),
+        reviewer_note: data.reviewer_note || '',
+      });
+    } catch (e) {
+      setDetail(null);
+      setError(e.message || 'Không thể mở chi tiết hồ sơ y tế.');
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function submitDecision(event) {
+    event.preventDefault();
+    if (!detail) return;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const kcalRaw = String(form.approved_kcal_target || '').trim();
+      const payload = {
+        decision: form.decision,
+        approved_kcal_target: kcalRaw ? Number(kcalRaw) : null,
+        guideline_notes: form.guideline_notes?.trim() || null,
+        macro_reference_notes: form.macro_reference_notes?.trim() || null,
+        source_reference: form.source_reference?.trim() || null,
+        expires_days: Number(form.expires_days) || 90,
+        is_doctor_ordered: Boolean(form.is_doctor_ordered),
+        reviewer_note: form.reviewer_note?.trim() || null,
+      };
+      const res = await api.expertDecideMedicalReview(detail.id, payload);
+      setFeedback({ tone: 'success', text: `Đã xử lý hồ sơ với quyết định: ${res.status}.` });
+      setDetail(null);
+      setSelectedId(null);
+      loadList(statusTab);
+    } catch (e) {
+      setError(e.message || 'Không thể lưu quyết định duyệt y tế.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="flex items-center gap-2 font-display text-2xl font-bold text-ink sm:text-3xl">
+          <Stethoscope size={26} className="text-accent-strong" aria-hidden="true" />
+          Duyệt hồ sơ y tế (MEDICAL)
+        </h1>
+        <p className="mt-1 text-base text-ink-2">
+          Xem xét hồ sơ đã che định danh, phê duyệt mức năng lượng mục tiêu và hướng dẫn dinh dưỡng chung.
+          Lưu ý: chuyên gia duyệt mức năng lượng &amp; hướng dẫn chung, không duyệt từng món ăn.
+        </p>
+      </header>
+
+      <div className="flex flex-wrap gap-2 border-b border-paper-3 pb-2">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => { setStatusTab(t.key); setFeedback(null); setError(null); }}
+            className={`rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
+              statusTab === t.key
+                ? 'bg-accent-strong text-white shadow-whisper'
+                : 'bg-paper-2 text-ink-2 hover:bg-paper-3 hover:text-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-5">
+          {loading ? (
+            <Card className="p-6 text-center text-sm text-muted">Đang tải hàng đợi…</Card>
+          ) : items.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-muted">
+              Không có yêu cầu duyệt nào ở trạng thái {statusTab}.
+            </Card>
+          ) : (
+            items.map((item) => {
+              const health = item.health_summary || {};
+              const active = selectedId === item.id;
+              return (
+                <Card
+                  key={item.id}
+                  className={`space-y-2 p-4 transition-colors ${
+                    active ? 'ring-2 ring-accent-strong' : 'hover:bg-paper-3/60'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${STATUS_BADGE[item.status] || 'bg-paper-3 text-ink-2'}`}>
+                      {item.status}
+                    </span>
+                    <span className="text-xs font-medium text-muted">
+                      {new Date(item.created_at).toLocaleString('vi-VN')}
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold text-ink">
+                    {TRIGGER_LABELS[item.trigger_type] || item.trigger_type}
+                    {item.pending_triggers?.length > 0 && ` (+${item.pending_triggers.join(', ')})`}
+                  </p>
+                  {item.has_medical_review_consent ? (
+                    <div className="space-y-1 text-xs text-ink-2">
+                      <p>Mục tiêu: <strong>{GOAL_LABELS[health.goal] || health.goal || '—'}</strong></p>
+                      <p>Bệnh nền: {(health.conditions || []).join(', ') || 'Không có'}</p>
+                      <p>Dị ứng: {(health.allergies || []).join(', ') || 'Không có'}</p>
+                    </div>
+                  ) : (
+                    <p className="flex items-center gap-1 text-xs font-medium text-danger">
+                      <XCircle size={14} /> Người dùng đã rút đồng ý MEDICAL_REVIEW
+                    </p>
+                  )}
+                  <div className="pt-1">
+                    <Btn
+                      size="sm"
+                      variant={active ? 'primary' : 'subtle'}
+                      disabled={!item.has_medical_review_consent}
+                      onClick={() => openDetail(item.id)}
+                    >
+                      {item.status === 'PENDING' ? 'Xem hồ sơ & Duyệt' : 'Xem chi tiết'}
+                    </Btn>
+                  </div>
+                </Card>
+              );
+            })
+          )}
+        </div>
+
+        <div className="lg:col-span-7">
+          {detailLoading ? (
+            <Card className="p-8 text-center text-sm text-muted">Đang tải chi tiết ẩn danh…</Card>
+          ) : !detail ? (
+            <Card className="p-8 text-center text-sm text-muted">
+              Chọn một hồ sơ ở danh sách bên trái để xem chi tiết ẩn danh và đưa ra quyết định.
+            </Card>
+          ) : (
+            <Card className="space-y-5 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-2 pb-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-ink">Chi tiết hồ sơ ẩn danh</h2>
+                  <p className="text-xs text-muted">
+                    Mã yêu cầu: {detail.id} · Nguồn: {TRIGGER_LABELS[detail.trigger_type] || detail.trigger_type}
+                  </p>
+                </div>
+                <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS_BADGE[detail.status] || 'bg-paper-3'}`}>
+                  {detail.status}
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 rounded-md bg-paper-3 p-4 text-sm">
+                <div><span className="text-muted">Giới tính / Khoảng tuổi:</span> <strong>{detail.gender || '—'} · {detail.age_range || '—'}</strong></div>
+                <div><span className="text-muted">Chiều cao / Cân nặng:</span> <strong>{detail.height_cm ?? '—'} cm · {detail.weight_kg ?? '—'} kg</strong></div>
+                <div className="sm:col-span-2">
+                  <span className="text-muted">Mục tiêu:</span>{' '}
+                  <strong>{GOAL_LABELS[detail.health_summary?.goal] || detail.health_summary?.goal || '—'}</strong>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-muted">Bệnh nền:</span>{' '}
+                  <span>{(detail.health_summary?.conditions || []).join(', ') || 'Không có'}</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-muted">Dị ứng:</span>{' '}
+                  <span>{(detail.health_summary?.allergies || []).join(', ') || 'Không có'}</span>
+                </div>
+              </div>
+
+              {detail.user_submitted && Object.keys(detail.user_submitted).length > 0 && (
+                <div className="space-y-1 rounded-md border border-rule-2 bg-paper p-4 text-sm">
+                  <p className="font-semibold text-ink">Thông tin người dùng gửi kèm (đã che định danh):</p>
+                  {Object.entries(detail.user_submitted).map(([k, v]) => (
+                    <p key={k} className="text-ink-2">
+                      <strong>{k}:</strong> {Array.isArray(v) ? v.join(', ') : String(v)}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {detail.checkin_summary && (
+                <div className="space-y-1 rounded-md bg-info-soft p-4 text-sm text-ink">
+                  <p className="font-semibold">Tóm tắt Đợt theo dõi #{detail.checkin_summary.period_number}:</p>
+                  <p>
+                    Trạng thái: {detail.checkin_summary.status} · Tuân thủ: {detail.checkin_summary.adherence_pct ?? '—'}% · Biến thiên cân: {detail.checkin_summary.weight_change_kg ?? '—'} kg
+                  </p>
+                  {detail.checkin_summary.notes && <p>Ghi chú: {detail.checkin_summary.notes}</p>}
+                </div>
+              )}
+
+              {detail.status === 'PENDING' ? (
+                <form onSubmit={submitDecision} className="space-y-4 border-t border-rule-2 pt-4">
+                  <h3 className="font-display text-base font-bold text-ink">Quyết định chuyên môn</h3>
+
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-semibold text-ink">Kết quả duyệt</span>
+                    <Select
+                      value={form.decision}
+                      onChange={(e) => setForm((f) => ({ ...f, decision: e.target.value }))}
+                      className="w-full"
+                    >
+                      <option value="APPROVED">APPROVED — Chấp thuận giữ cấu hình / tiếp tục lộ trình</option>
+                      <option value="ADJUSTED">ADJUSTED — Chỉ định điều chỉnh mới (yêu cầu tạo lại lộ trình)</option>
+                      <option value="SEE_DOCTOR">SEE_DOCTOR — Khuyến nghị đi khám bác sĩ trực tiếp (khóa lộ trình)</option>
+                      <option value="CLEARED" disabled={detail.needs_medical_review}>
+                        CLEARED — Thoát diện kiểm soát y tế {detail.needs_medical_review ? '(không khả dụng vì hồ sơ vẫn thuộc diện duyệt)' : ''}
+                      </option>
+                    </Select>
+                  </label>
+
+                  {(form.decision === 'APPROVED' || form.decision === 'ADJUSTED') && (
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="block space-y-1 text-sm">
+                          <span className="font-semibold text-ink">Mức kcal chỉ định (tùy chọn với APPROVED)</span>
+                          <Field
+                            type="number"
+                            min={detail.gender === 'MALE' ? 1500 : 1200}
+                            max={4000}
+                            placeholder={form.decision === 'APPROVED' ? 'Để trống = giữ công thức chuẩn' : 'VD: 1750'}
+                            value={form.approved_kcal_target}
+                            onChange={(e) => setForm((f) => ({ ...f, approved_kcal_target: e.target.value }))}
+                            className="w-full"
+                          />
+                          <span className="text-xs text-muted">
+                            Sàn an toàn: Nam ≥ 1500 kcal, Nữ ≥ 1200 kcal, trần 4000 kcal.
+                          </span>
+                        </label>
+                        <label className="block space-y-1 text-sm">
+                          <span className="font-semibold text-ink">Hiệu lực chỉ định (ngày)</span>
+                          <Field
+                            type="number"
+                            min={1}
+                            max={365}
+                            value={form.expires_days}
+                            onChange={(e) => setForm((f) => ({ ...f, expires_days: e.target.value }))}
+                            className="w-full"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="block space-y-1 text-sm">
+                        <span className="font-semibold text-ink">Hướng dẫn chung (không gửi tới Gemini)</span>
+                        <textarea
+                          rows={2}
+                          value={form.guideline_notes}
+                          onChange={(e) => setForm((f) => ({ ...f, guideline_notes: e.target.value }))}
+                          placeholder="Ví dụ: Ưu tiên tinh bột hấp thu chậm, chia nhỏ bữa..."
+                          className="w-full rounded-sm bg-paper-2 p-2.5 text-sm text-ink shadow-hairline"
+                        />
+                      </label>
+
+                      <label className="block space-y-1 text-sm">
+                        <span className="font-semibold text-ink">Tham khảo vi chất / đa lượng (chưa tự động kiểm soát)</span>
+                        <textarea
+                          rows={2}
+                          value={form.macro_reference_notes}
+                          onChange={(e) => setForm((f) => ({ ...f, macro_reference_notes: e.target.value }))}
+                          placeholder="Ví dụ: Hạn chế natri < 2000 mg/ngày (chỉ mang tính tham khảo cho người dùng)"
+                          className="w-full rounded-sm bg-paper-2 p-2.5 text-sm text-ink shadow-hairline"
+                        />
+                      </label>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="block space-y-1 text-sm">
+                          <span className="font-semibold text-ink">Nguồn tham khảo y khoa</span>
+                          <Field
+                            type="text"
+                            value={form.source_reference}
+                            onChange={(e) => setForm((f) => ({ ...f, source_reference: e.target.value }))}
+                            placeholder="VD: Khuyến nghị VDD 2024"
+                            className="w-full"
+                          />
+                        </label>
+                        <label className="mt-6 flex items-center gap-2 text-sm text-ink">
+                          <input
+                            type="checkbox"
+                            checked={form.is_doctor_ordered}
+                            onChange={(e) => setForm((f) => ({ ...f, is_doctor_ordered: e.target.checked }))}
+                            className="h-4 w-4 accent-[var(--color-accent-strong)]"
+                          />
+                          <span>Theo y lệnh trực tiếp của bác sĩ</span>
+                        </label>
+                      </div>
+                    </>
+                  )}
+
+                  <label className="block space-y-1 text-sm">
+                    <span className="font-semibold text-ink">Nhận xét gửi người dùng</span>
+                    <textarea
+                      rows={2}
+                      value={form.reviewer_note}
+                      onChange={(e) => setForm((f) => ({ ...f, reviewer_note: e.target.value }))}
+                      placeholder="Giải thích ngắn gọn lý do quyết định…"
+                      className="w-full rounded-sm bg-paper-2 p-2.5 text-sm text-ink shadow-hairline"
+                    />
+                  </label>
+
+                  <div className="flex justify-end gap-2">
+                    <Btn type="submit" variant="primary" disabled={submitting}>
+                      <ClipboardCheck size={16} />
+                      {submitting ? 'Đang lưu…' : 'Xác nhận quyết định'}
+                    </Btn>
+                  </div>
+                </form>
+              ) : (
+                <div className="rounded-md bg-paper-3 p-4 text-sm text-ink-2">
+                  <p className="flex items-center gap-1.5 font-semibold text-ink">
+                    <ShieldCheck size={16} className="text-accent-strong" /> Hồ sơ này đã được xử lý ({detail.status})
+                  </p>
+                  {detail.reviewer_note && <p className="mt-1">Nhận xét: {detail.reviewer_note}</p>}
+                  {detail.active_directive && (
+                    <p className="mt-1">
+                      Chỉ định #{detail.active_directive.version}: {detail.active_directive.approved_kcal_target ? `${detail.active_directive.approved_kcal_target} kcal` : 'Dùng công thức chuẩn'} · Hết hạn: {new Date(detail.active_directive.expires_at).toLocaleDateString('vi-VN')}
+                    </p>
+                  )}
+                </div>
+              )}
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

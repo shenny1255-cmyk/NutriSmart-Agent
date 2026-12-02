@@ -594,3 +594,42 @@ class CrawlSource(Base):
     updated_at      = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class MedicalNutritionDirective(Base):
+    """Chỉ định dinh dưỡng có phiên bản và thời hạn do chuyên gia phê duyệt (Pha 1)."""
+    __tablename__ = "medical_nutrition_directives"
+    id: uuid.UUID              = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)  # type: ignore
+    user_id: uuid.UUID         = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)  # type: ignore
+    version: int               = Column(Integer, nullable=False, default=1)  # type: ignore
+    status: str                = Column(String(20), nullable=False, default="ACTIVE")  # type: ignore
+    user_submitted_snapshot    = Column(JSONB, nullable=False, default=dict, server_default="'{}'::jsonb")
+    approved_kcal_target: int | None = Column(Integer)  # type: ignore
+    guideline_notes: str | None      = Column(Text)  # type: ignore
+    macro_reference_notes: str | None = Column(Text)  # type: ignore
+    source_reference: str | None     = Column(Text)  # type: ignore
+    is_doctor_ordered: bool          = Column(Boolean, nullable=False, default=False)  # type: ignore
+    plan_valid_from            = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    approved_by                = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    approved_at                = Column(DateTime(timezone=True))
+    expires_at                 = Column(DateTime(timezone=True), nullable=False)
+    created_at                 = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MedicalReview(Base):
+    """Yêu cầu duyệt hồ sơ/check-in nhóm đối tượng y tế (Pha 1)."""
+    __tablename__ = "medical_reviews"
+    id: uuid.UUID        = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)  # type: ignore
+    user_id: uuid.UUID   = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)  # type: ignore
+    series_id            = Column(UUID(as_uuid=True), ForeignKey("plan_checkin_series.id", ondelete="SET NULL"))
+    checkin_id           = Column(UUID(as_uuid=True), ForeignKey("plan_checkins.id", ondelete="SET NULL"))
+    trigger_type: str    = Column(String(30), nullable=False)  # type: ignore
+    pending_triggers     = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
+    user_submitted       = Column(JSONB, nullable=False, default=dict, server_default="'{}'::jsonb")
+    status: str          = Column(String(20), nullable=False, default="PENDING")  # type: ignore
+    submitted_hash: str  = Column(String(64), nullable=False)  # type: ignore
+    directive_id         = Column(UUID(as_uuid=True), ForeignKey("medical_nutrition_directives.id", ondelete="SET NULL"))
+    reviewer_note: str | None = Column(Text)  # type: ignore
+    reviewed_by          = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at          = Column(DateTime(timezone=True))
+    created_at           = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+

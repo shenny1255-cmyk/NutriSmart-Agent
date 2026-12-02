@@ -193,6 +193,12 @@ export const api = {
     method: 'PATCH',
     body: payload,
   }),
+  expertMedicalReviews: (status = 'PENDING') => request(`/expert/medical-reviews?status=${encodeURIComponent(status)}`),
+  expertMedicalReviewDetail: (id) => request(`/expert/medical-reviews/${id}`),
+  expertDecideMedicalReview: (id, payload) => request(`/expert/medical-reviews/${id}/decide`, {
+    method: 'PATCH',
+    body: payload,
+  }),
   visionFeedbackQueue: () => request('/expert/vision-feedback'),
   reviewVisionFeedback: (id, payload) => request(`/expert/vision-feedback/${id}/review`, { method: 'PATCH', body: payload }),
   fewShotExamples: () => request('/expert/few-shot'),
@@ -246,6 +252,20 @@ export const api = {
   me: () => request('/auth/me'),
   updateProfile: (payload) => request('/auth/me', { method: 'PUT', body: payload }),
   consents: () => request('/auth/consents'),
+  updateConsent: (consent_type, granted, source = 'PROFILE') => request('/auth/consents', {
+    method: 'PUT',
+    body: { consent_type, granted, source },
+  }),
+  medicalStatus: () => request('/plans/medical-status'),
+  submitMedicalReview: (user_submitted = {}) => request('/plans/medical-reviews', {
+    method: 'POST',
+    body: { user_submitted },
+  }),
+  resubmitMedicalReview: (user_submitted = {}) => request('/plans/medical-reviews/resubmit', {
+    method: 'POST',
+    body: { user_submitted },
+  }),
+  medicalResume: () => request('/plans/medical-resume', { method: 'POST' }),
 
 
 

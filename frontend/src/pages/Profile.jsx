@@ -66,6 +66,8 @@ export default function Profile() {
   };
 
   const [termsConsent, setTermsConsent] = useState(null);
+  const [medReviewConsent, setMedReviewConsent] = useState(false);
+  const [cloudMedConsent, setCloudMedConsent] = useState(false);
 
   // Lấy thông tin người dùng hiện tại + dropdown khi mount
   useEffect(() => {
@@ -103,9 +105,14 @@ export default function Profile() {
       initialFormRef.current = JSON.stringify(loadedForm);
       setLoading(false);
     }).catch(() => setLoading(false));
-    // Lần đồng ý điều khoản gần nhất (mới nhất trước); lỗi thì chỉ ẩn dòng thông tin
+    // Lần đồng ý gần nhất theo từng loại (mới nhất trước)
     api.consents()
-      .then((rows) => setTermsConsent(rows.find((r) => r.consent_type === 'TERMS' && r.granted) || null))
+      .then((rows) => {
+        const list = rows || [];
+        setTermsConsent(list.find((r) => r.consent_type === 'TERMS' && r.granted) || null);
+        setMedReviewConsent(Boolean(list.find((r) => r.consent_type === 'MEDICAL_REVIEW')?.granted));
+        setCloudMedConsent(Boolean(list.find((r) => r.consent_type === 'CLOUD_AI_MEDICAL')?.granted));
+      })
       .catch(() => {});
   }, []);
 
@@ -251,6 +258,29 @@ export default function Profile() {
     } catch (e) {
       setForm((f) => ({ ...f, ai_local_only: !next }));
       show(typeof e.detail === 'string' ? e.detail : 'Không lưu được cài đặt, thử lại sau.', 'danger');
+    } finally {
+      setPrivacySaving(false);
+    }
+  }
+
+  async function toggleMedicalConsent(consentType, next) {
+    setPrivacySaving(true);
+    const prevMed = medReviewConsent;
+    const prevCloudMed = cloudMedConsent;
+    if (consentType === 'MEDICAL_REVIEW') setMedReviewConsent(next);
+    if (consentType === 'CLOUD_AI_MEDICAL') setCloudMedConsent(next);
+    try {
+      await api.updateConsent(consentType, next, 'PROFILE');
+      show(
+        consentType === 'MEDICAL_REVIEW'
+          ? (next ? 'Đã đồng ý cho chuyên gia xem hồ sơ ẩn danh để duyệt y tế.' : 'Đã rút đồng ý duyệt hồ sơ y tế (lộ trình tạm khóa, Nhật ký vẫn dùng bình thường).')
+          : (next ? 'Đã đồng ý gửi mức calo chỉ định y tế tới AI đám mây.' : 'Đã rút đồng ý gửi calo chỉ định tới AI đám mây.'),
+        'success',
+      );
+    } catch (e) {
+      setMedReviewConsent(prevMed);
+      setCloudMedConsent(prevCloudMed);
+      show(typeof e.detail === 'string' ? e.detail : 'Không lưu được đồng ý, thử lại sau.', 'danger');
     } finally {
       setPrivacySaving(false);
     }
@@ -488,6 +518,42 @@ export default function Profile() {
               </span>
             </span>
           </label>
+          <div className="mt-4 space-y-3 border-t border-rule-2 pt-4">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent-strong)]"
+                checked={medReviewConsent}
+                disabled={privacySaving}
+                onChange={(e) => toggleMedicalConsent('MEDICAL_REVIEW', e.target.checked)}
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-ink">
+                  Cho phép chuyên gia xem hồ sơ ẩn danh để duyệt y tế (MEDICAL_REVIEW)
+                </span>
+                <span className="mt-0.5 block text-sm text-ink-2">
+                  Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình, Nhật ký vẫn dùng bình thường.
+                </span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent-strong)]"
+                checked={cloudMedConsent}
+                disabled={privacySaving}
+                onChange={(e) => toggleMedicalConsent('CLOUD_AI_MEDICAL', e.target.checked)}
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-ink">
+                  Cho phép gửi mức calo chỉ định y tế tới AI đám mây (CLOUD_AI_MEDICAL)
+                </span>
+                <span className="mt-0.5 block text-sm text-ink-2">
+                  Nếu tắt, mọi tác vụ AI khi bạn có chỉ định sẽ chỉ chạy AI nội bộ (hoặc dự phòng an toàn). Ghi chú chuyên môn và thông tin tự gửi không bao giờ được gửi tới Gemini.
+                </span>
+              </span>
+            </label>
+          </div>
           <p className="mt-4 border-t border-rule-2 pt-3 text-sm font-medium text-ink-2">
             {termsConsent
               ? `Bạn đã đồng ý Chính sách quyền riêng tư phiên bản ${termsConsent.version} ngày ${new Date(termsConsent.created_at).toLocaleDateString('vi-VN')}. `

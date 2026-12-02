@@ -1,5 +1,5 @@
 from datetime import date
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,10 +8,14 @@ from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user, require_role
 from app.config import settings
-from app.models import User, NutritionPlan, PlanCheckin, PlanCheckinSeries, PlanEvaluation
+from app.models import MedicalReview, User, NutritionPlan, PlanCheckin, PlanCheckinSeries, PlanEvaluation
 from app.schemas import (
     CheckinDecisionIn,
     CheckinSubmitIn,
+    MedicalReviewSubmitIn,
+    MedicalReviewUserOut,
+    MedicalStatusOut,
+    PlanAccessOut,
     PlanCheckinOut,
     PlanExtendIn,
     PlanGenerateIn,
@@ -19,7 +23,9 @@ from app.schemas import (
 )
 from app.services import (
     body_metrics,
+    consent,
     guardrails,
+    plan_access,
     plan_checkin,
     plan_evaluator,
     plan_generator,
@@ -122,13 +128,16 @@ def active_plan(
         if plan.status == "ACTIVE"
         else {"allowed": True, "reason_code": None, "message": None, "reasons": []}
     )
-    if not safety["allowed"]:
+    access = plan_access.get_plan_access(db, user, plan=plan if plan.status == "ACTIVE" else None)
+    res["plan_access"] = access
+    if not access["can_use_current_plan"] or not access["can_generate"] or not safety["allowed"]:
+        block_by_access = (not access["can_use_current_plan"]) or (not access["can_generate"])
         res["blocked"] = True
-        res["block_reason_code"] = safety["reason_code"]
-        res["block_message"] = safety["message"]
+        res["block_reason_code"] = access["reason_code"] if block_by_access else safety["reason_code"]
+        res["block_message"] = access["message"] if block_by_access else safety["message"]
         res["content"] = None
         res["exercise_targets"] = []
-        res["warnings"] = safety["reasons"]
+        res["warnings"] = safety["reasons"] if not safety["allowed"] else []
         res["current_checkin"] = None
         res["program"] = None
         res["daily_progress"] = []
@@ -210,7 +219,16 @@ def current_program_summary(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return plan_checkin.program_summary(db, user, _latest_series_or_404(db, user))
+    series = _latest_series_or_404(db, user)
+    access = plan_access.get_plan_access(db, user)
+    if not access["can_use_current_plan"] or not access["can_generate"]:
+        return {
+            "blocked": True,
+            "reason_code": access["reason_code"],
+            "message": access["message"],
+            "series_id": series.id,
+        }
+    return plan_checkin.program_summary(db, user, series)
 
 
 @router.post("/programs/current/extend")
@@ -228,6 +246,9 @@ def extend_current_program(
             "program": _program_to_dict(db, series, next_period),
             "next_checkin": plan_checkin.checkin_to_dict(next_period),
         }
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, str(exc)) from exc
@@ -245,6 +266,9 @@ def extend_current_program(
 def _progress_call(db: Session, action):
     try:
         return action()
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, str(exc)) from exc
@@ -332,6 +356,17 @@ def generate_plan(
     baseline = body_metrics.latest_body_metric(db, user.id)
     active = plan_evaluator.active_plan(db, user)
 
+    if hasattr(db, "query"):
+        access = plan_access.get_plan_access(db, user, plan=active)
+        if not access["can_generate"]:
+            # Nếu chỉ định hết hạn & mode cho phép, ghi nhận EXPIRED review rồi chặn 403
+            if access["reason_code"] == "MEDICAL_DIRECTIVE_EXPIRED":
+                plan_access.ensure_expired_review_if_allowed(db, user)
+                db.commit()
+            raise HTTPException(403, access["message"] or "Hồ sơ đang chờ duyệt y tế trước khi tạo lộ trình.")
+    elif plan_access.needs_medical_review(user, db=None):
+        raise HTTPException(403, "Hồ sơ đang chờ duyệt y tế trước khi tạo lộ trình.")
+
     if active is not None:
         if not payload.confirm_recreate:
             raise HTTPException(409, "Bạn cần xác nhận trước khi kết thúc chương trình hiện tại")
@@ -339,7 +374,13 @@ def generate_plan(
             raise HTTPException(409, "Lộ trình hiện tại đã thay đổi; vui lòng tải lại trang")
 
         safety = guardrails.active_plan_safety_status(db, user, active)
-        if safety["allowed"]:
+        latest_rev = plan_access.latest_medical_review(db, user.id)
+        allow_bypass_undecided = (
+            (not safety["allowed"])
+            or (not access["can_use_current_plan"])
+            or (latest_rev is not None and str(latest_rev.status) == "ADJUSTED")
+        )
+        if not allow_bypass_undecided:
             current = plan_checkin.get_current_checkin(db, user)
             if current and current.status == "COMPLETED" and not current.decision:
                 raise HTTPException(409, "Vui lòng chốt quyết định check-in trước khi tạo chương trình mới")
@@ -381,6 +422,7 @@ def _save_generation_metrics(
 
     validate_body_metrics(payload.height_cm, payload.weight_kg)
     activity = get_activity_level(db, int(info.activity_level))
+    directive = plan_access.valid_active_directive(db, user.id)
     target = resolve_calorie_target(
         gender=str(info.gender),
         birth_date=info.birth_date,
@@ -388,7 +430,15 @@ def _save_generation_metrics(
         weight_kg=payload.weight_kg,
         activity_multiplier=float(activity.calorie_multiplier),
         goal=str(info.goal),
+        directive=directive,
     )
+    floor = guardrails.min_kcal_for(str(info.gender))
+    if target < floor:
+        raise HTTPException(
+            422,
+            f"Mức calo chỉ định ({target} kcal) thấp hơn sàn an toàn ({floor} kcal). "
+            "Vui lòng liên hệ bác sĩ trực tiếp trước khi tạo lộ trình.",
+        )
     body_metrics.upsert_body_metric(
         db,
         user.id,
@@ -460,10 +510,29 @@ def active_checkin(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    access = plan_access.get_plan_access(db, user)
+    if not access["can_use_current_plan"] or not access["can_generate"]:
+        # Khi bị chặn: chỉ đọc check-in hiện có nếu tồn tại, KHÔNG tự tạo series/kỳ mới và không ghi DB
+        existing = (
+            db.query(PlanCheckin)
+            .filter(PlanCheckin.user_id == user.id)  # type: ignore[arg-type]
+            .order_by(
+                (PlanCheckin.status == "OPEN").desc(),
+                PlanCheckin.period_number.desc(),  # type: ignore[attr-defined]
+                PlanCheckin.start_date.desc(),  # type: ignore[attr-defined]
+            )
+            .first()
+        )
+        if existing is not None:
+            return plan_checkin.checkin_to_dict(existing)
+        raise HTTPException(403, access["message"] or "Lộ trình đang tạm khóa theo quy trình duyệt y tế.")
     try:
         current = _current_checkin_or_create(db, user)
         db.commit()
         return plan_checkin.checkin_to_dict(current)
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except ValueError as exc:
         db.rollback()
         raise HTTPException(400, str(exc)) from exc
@@ -498,6 +567,9 @@ def simulate_current_checkin_due(
         db.commit()
         db.refresh(checkin)
         return plan_checkin.checkin_to_dict(checkin)
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, str(exc)) from exc
@@ -518,6 +590,9 @@ def submit_checkin(
         db.commit()
         db.refresh(checkin)
         return plan_checkin.checkin_to_dict(checkin)
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, str(exc)) from exc
@@ -543,6 +618,9 @@ def reopen_submitted_checkin(
         db.commit()
         db.refresh(checkin)
         return plan_checkin.checkin_to_dict(checkin)
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, str(exc)) from exc
@@ -588,6 +666,9 @@ def decide_checkin(
                 plan_checkin.checkin_to_dict(next_period) if next_period is not None else None
             ),
         }
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, str(exc)) from exc
@@ -625,3 +706,198 @@ def evaluate_all(
 ):
     """Endpoint job cũ đã bị vô hiệu hóa để không sinh plan song song."""
     raise HTTPException(410, "Job đánh giá 7 ngày đã được thay bằng check-in 14 ngày")
+
+
+# ---------- Duyệt y tế Pha 1 (MEDICAL) cho người dùng ----------
+
+@router.get("/medical-status", response_model=MedicalStatusOut)
+def get_medical_status(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Đọc trạng thái duyệt y tế hiện tại của người dùng (CHỈ ĐỌC, không ghi DB)."""
+    active = plan_evaluator.active_plan(db, user)
+    access = plan_access.get_plan_access(db, user, plan=active)
+    latest = plan_access.latest_medical_review(db, user.id)
+    directive = plan_access.active_directive(db, user.id)
+
+    pending_resume = False
+    if access["can_generate"] and latest is not None:
+        if str(latest.status) == "ADJUSTED" or not access["can_use_current_plan"]:
+            pending_resume = True
+        elif str(latest.status) == "APPROVED":
+            latest_chk = (
+                db.query(PlanCheckin)
+                .join(PlanCheckinSeries, PlanCheckinSeries.id == PlanCheckin.series_id)  # type: ignore[arg-type]
+                .filter(
+                    PlanCheckin.user_id == user.id,  # type: ignore[arg-type]
+                    PlanCheckinSeries.status == "ACTIVE",  # type: ignore[arg-type]
+                )
+                .order_by(PlanCheckin.period_number.desc())  # type: ignore[attr-defined]
+                .first()
+            )
+            if latest_chk is not None and (
+                (str(latest_chk.status) == "COMPLETED" and latest_chk.decision is None)
+                or str(latest_chk.status) == "MISSED"
+            ):
+                pending_resume = True
+
+    return MedicalStatusOut(
+        mode=plan_access.medical_review_mode(),
+        can_enter_queue=plan_access.can_enter_medical_queue(user),
+        needs_medical_review=plan_access.needs_medical_review(user, db=db),
+        under_medical_control=plan_access.is_under_medical_control(db, user),
+        has_medical_review_consent=consent.has_consent(db, user.id, "MEDICAL_REVIEW"),
+        has_cloud_ai_medical_consent=consent.has_consent(db, user.id, "CLOUD_AI_MEDICAL"),
+        access=PlanAccessOut(**access),
+        latest_review=latest,  # type: ignore[arg-type]
+        active_directive=directive,  # type: ignore[arg-type]
+        pending_resume=pending_resume,
+        disclaimer=plan_access.MEDICAL_DISCLAIMER,
+    )
+
+
+def _require_medical_queue_and_consent(db: Session, user: User) -> None:
+    if not plan_access.can_enter_medical_queue(user):
+        raise HTTPException(
+            403,
+            "Hệ thống hiện chưa mở tiếp nhận hồ sơ duyệt y tế mới.",
+        )
+    if not consent.has_consent(db, user.id, "MEDICAL_REVIEW"):
+        raise HTTPException(
+            403,
+            "Bạn cần bật đồng ý cho phép chuyên gia xem hồ sơ ẩn danh (MEDICAL_REVIEW) trước khi gửi.",
+        )
+
+
+@router.post("/medical-reviews", response_model=MedicalReviewUserOut)
+def submit_medical_review(
+    payload: MedicalReviewSubmitIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Gửi thông tin bổ sung vào hàng đợi duyệt y tế (chỉ khi mode và đồng ý hợp lệ)."""
+    _require_medical_queue_and_consent(db, user)
+    user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+    db.refresh(user)
+
+    if not (plan_access.is_under_medical_control(db, user) or plan_access.needs_medical_review(user, db=db)):
+        raise HTTPException(422, "Hồ sơ của bạn hiện không thuộc diện cần duyệt y tế.")
+
+    latest = plan_access.latest_medical_review(db, user.id)
+    if latest is not None and str(latest.status) == "SEE_DOCTOR":
+        raise HTTPException(
+            409,
+            "Hồ sơ đang có khuyến nghị gặp bác sĩ trực tiếp. Vui lòng dùng nút Gửi lại sau khi thăm khám.",
+        )
+
+    series_id = None
+    checkin_id = None
+    trigger_type = "INITIAL"
+    if latest is not None:
+        if str(latest.status) == "PENDING":
+            row = plan_access.create_or_update_pending_review(
+                db,
+                user,
+                trigger_type=str(latest.trigger_type),
+                user_submitted=payload.user_submitted,
+                allow_replace_pending=False,
+            )
+            db.commit()
+            db.refresh(row)
+            return row
+
+        access = plan_access.get_plan_access(db, user)
+        if access["reason_code"] == "MEDICAL_DIRECTIVE_EXPIRED":
+            trigger_type = "EXPIRED"
+        elif access["reason_code"] == "MEDICAL_PROFILE_CHANGED":
+            trigger_type = "PROFILE_CHANGED"
+        elif latest.checkin_id is not None:
+            trigger_type = "CHECKIN"
+            series_id = latest.series_id
+            checkin_id = latest.checkin_id
+
+    if trigger_type == "INITIAL":
+        closed = (
+            db.query(PlanCheckin)
+            .filter(
+                PlanCheckin.user_id == user.id,  # type: ignore[arg-type]
+                PlanCheckin.status.in_(("COMPLETED", "MISSED")),  # type: ignore[attr-defined]
+            )
+            .order_by(PlanCheckin.period_number.desc())  # type: ignore[attr-defined]
+            .first()
+        )
+        if closed is not None and (closed.status == "MISSED" or closed.decision is None):
+            trigger_type = "MISSED_CHECKIN" if closed.status == "MISSED" else "CHECKIN"
+            series_id = closed.series_id
+            checkin_id = closed.id
+
+    row = plan_access.create_or_update_pending_review(
+        db,
+        user,
+        trigger_type=trigger_type,
+        series_id=series_id,
+        checkin_id=checkin_id,
+        user_submitted=payload.user_submitted,
+        allow_replace_pending=True,
+    )
+    if row is None:
+        raise HTTPException(403, "Không thể tạo yêu cầu duyệt ở trạng thái hiện tại.")
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.post("/medical-reviews/resubmit", response_model=MedicalReviewUserOut, status_code=201)
+def resubmit_medical_review(
+    payload: MedicalReviewSubmitIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Tạo BẢN GHI MỚI (trigger RESUBMIT) khi kết quả trước là SEE_DOCTOR; không sửa bản ghi cũ."""
+    _require_medical_queue_and_consent(db, user)
+    user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+    db.refresh(user)
+
+    latest = plan_access.latest_medical_review(db, user.id)
+    if latest is None or str(latest.status) != "SEE_DOCTOR":
+        raise HTTPException(409, "Chỉ có thể gửi duyệt lại khi kết quả trước đó là SEE_DOCTOR.")
+
+    row = plan_access.create_or_update_pending_review(
+        db,
+        user,
+        trigger_type="RESUBMIT",
+        series_id=latest.series_id,
+        checkin_id=latest.checkin_id,
+        user_submitted=payload.user_submitted,
+        allow_replace_pending=False,
+    )
+    if row is None:
+        raise HTTPException(403, "Không thể gửi duyệt lại ở trạng thái hiện tại.")
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.post("/medical-resume")
+def medical_resume(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Tiếp tục lộ trình / mở kỳ mới / báo cần tạo lộ trình mới sau khi chuyên gia duyệt."""
+    try:
+        out = plan_checkin.resume_after_medical_review(db, user)
+        db.commit()
+        return out
+    except PermissionError as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
+    except LookupError as exc:
+        db.rollback()
+        raise HTTPException(404, str(exc)) from exc
+    except RuntimeError as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc

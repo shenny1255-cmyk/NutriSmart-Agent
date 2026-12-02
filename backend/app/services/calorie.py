@@ -71,8 +71,17 @@ def resolve_calorie_target(
     weight_kg: float,
     activity_multiplier: float,
     goal: str,
+    *,
+    directive=None,
 ) -> int:
-    """Điểm thống nhất tính mức calo mục tiêu (Pha 0: giữ nguyên công thức & sàn 1500/1200)."""
+    """Điểm thống nhất tính mức calo mục tiêu.
+
+    - Nếu có chỉ định y tế đang ACTIVE còn hạn và `approved_kcal_target` khác NULL:
+      trả thẳng mức đã chỉ định (không tự nâng lên sàn; caller/get_plan_access sẽ chặn nếu dưới sàn).
+    - Ngược lại dùng công thức Mifflin-St Jeor + sàn 1500/1200 của Pha 0.
+    """
+    if directive is not None and getattr(directive, "approved_kcal_target", None) is not None:
+        return int(directive.approved_kcal_target)
     return daily_calorie_target(
         gender=gender,
         birth_date=birth_date,

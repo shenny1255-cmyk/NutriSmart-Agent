@@ -56,9 +56,11 @@ def render_system_prompt(ctx: dict) -> str:
         raw_goal = str(profile.get("goal") or "")
         goal_str = GOAL_MAP.get(raw_goal.upper(), raw_goal)
         lines.append("Hồ sơ người dùng:")
+        kcal_val = profile.get("daily_calorie_target")
+        kcal_str = f"{kcal_val} kcal/ngày" if kcal_val is not None else "chưa công bố (đang chờ duyệt/đồng ý chỉ định y tế)"
         lines.append(
             f"- Mục tiêu: {goal_str} · "
-            f"Mục tiêu calo: {profile['daily_calorie_target']} kcal/ngày"
+            f"Mục tiêu calo: {kcal_str}"
         )
         lines.append(
             f"- Giới tính: {profile['gender']} · Tuổi: {profile['age']} · "
@@ -173,21 +175,31 @@ def gather_context(db: Session, user: User, tracking_days: int = 7) -> dict:
 
     try:
         from app.models import NutritionPlan
+        from app.services import consent, guardrails, plan_access
+
         plan = (
             db.query(NutritionPlan)
             .filter(NutritionPlan.user_id == user.id)
             .order_by(NutritionPlan.version.desc())
             .first()
         )
-        if plan:
-            from app.services import guardrails
-            if guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
-                ctx["active_plan"] = {
-                    "version": plan.version,
-                    "daily_kcal_target": plan.daily_kcal_target,
-                }
+        access = plan_access.get_plan_access(db, user, plan=plan)
+        if plan and access["can_use_current_plan"] and guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
+            ctx["active_plan"] = {
+                "version": plan.version,
+                "daily_kcal_target": plan.daily_kcal_target,
+            }
+
+        # Bảo vệ quyền riêng tư Pha 1: khi chưa bật CLOUD_AI_MEDICAL (hoặc đang bị chặn),
+        # không nạp approved_kcal_target vào ngữ cảnh gửi LLM/Gemini.
+        if ctx["profile"] is not None:
+            has_dir = plan_access.active_directive(db, user.id) is not None
+            allow_medical_cloud = consent.has_consent(db, user.id, "CLOUD_AI_MEDICAL")
+            if (not access["can_generate"]) or (has_dir and not allow_medical_cloud):
+                ctx["profile"]["daily_calorie_target"] = None
     except Exception:
-        pass
+        if ctx["profile"] is not None:
+            ctx["profile"]["daily_calorie_target"] = None
 
     ctx["tracking"] = tracking_summary(db, user.id, tracking_days)
     return ctx

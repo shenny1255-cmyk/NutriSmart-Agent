@@ -6,6 +6,7 @@ AI chỉ diễn giải kết quả đã được hệ thống tính sẵn.
 import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, cast
 
 from sqlalchemy import func, text
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import (
+    MedicalReview,
     NutritionPlan,
     ActivityLog,
     MealLog,
@@ -281,6 +283,23 @@ def _ensure_plan_safe(db: Session, user: User, plan: NutritionPlan) -> None:
         )
 
 
+def _ensure_medical_access(
+    db: Session,
+    user: User,
+    plan: NutritionPlan | None = None,
+    *,
+    require_current_plan: bool = True,
+) -> dict[str, Any]:
+    from app.services import plan_access
+
+    access = plan_access.get_plan_access(db, user, plan=plan)
+    if not access["can_generate"] or (require_current_plan and not access["can_use_current_plan"]):
+        raise PermissionError(
+            access["message"] or "Lộ trình đang tạm khóa theo quy trình duyệt y tế."
+        )
+    return access
+
+
 def start_new_series(
     db: Session,
     user: User,
@@ -292,6 +311,7 @@ def start_new_series(
 ) -> PlanCheckin:
     """Đóng chuỗi/kỳ cũ và tạo kỳ đầu tiên cho plan vừa áp dụng."""
     _lock_user(db, user.id)
+    _ensure_medical_access(db, user, plan=plan, require_current_plan=False)
     today = today or date.today()
     baseline = baseline_weight_kg if baseline_weight_kg is not None else _latest_weight(db, user)
     if baseline is None:
@@ -340,6 +360,7 @@ def create_next_period(
 ) -> PlanCheckin | None:
     """Tạo đúng một kỳ kế tiếp, bắt đầu từ ngày ra quyết định."""
     _lock_user(db, user.id)
+    _ensure_medical_access(db, user, plan=plan, require_current_plan=True)
     _ensure_plan_safe(db, user, plan)
     series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == previous.series_id).one()  # type: ignore
     if series.status == "COMPLETED" or previous.period_number >= len(period_lengths(series)):
@@ -469,6 +490,7 @@ def extend_program(
         .order_by(NutritionPlan.version.desc())
         .first()
     )
+    _ensure_medical_access(db, user, plan=active_plan, require_current_plan=active_plan is not None)
     if active_plan is not None:
         _ensure_plan_safe(db, user, active_plan)
     series = (
@@ -564,7 +586,7 @@ def get_current_checkin(db: Session, user: User, today: date | None = None) -> P
 
 def reconcile_overdue_checkin(db: Session, user: User, today: date | None = None) -> PlanCheckin | None:
     """Đóng kỳ hết gia hạn và tạo kỳ mới với cùng plan; nếu lộ trình bị chặn thì chỉ ghi MISSED."""
-    from app.services import guardrails
+    from app.services import guardrails, plan_access
 
     _lock_user(db, user.id)
     today = today or date.today()
@@ -579,7 +601,21 @@ def reconcile_overdue_checkin(db: Session, user: User, today: date | None = None
     current.status = "MISSED"  # type: ignore
     current.completed_at = datetime.now(timezone.utc)  # type: ignore
     db.flush()
+
+    if plan_access.is_under_medical_control(db, user) or str(current.goal_snapshot) == "MEDICAL":
+        plan_access.create_or_update_pending_review(
+            db,
+            user,
+            trigger_type="MISSED_CHECKIN",
+            series_id=current.series_id,
+            checkin_id=current.id,
+            allow_replace_pending=True,
+        )
+
     plan = db.query(NutritionPlan).filter(NutritionPlan.id == current.plan_id).one()  # type: ignore
+    access = plan_access.get_plan_access(db, user, plan=plan)
+    if not access["can_use_current_plan"]:
+        return current
     if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
         return current
     return create_next_period(db, user, current, plan, today)
@@ -694,7 +730,27 @@ def submit_checkin(db: Session, user: User, checkin_id, payload, today: date | N
     checkin.submitted_at = datetime.now(timezone.utc)  # type: ignore
     checkin.completed_at = datetime.now(timezone.utc)  # type: ignore
     _upsert_weight(db, user, payload.actual_weight_kg, today)
-    db.flush()
+
+    from app.services import plan_access
+
+    if plan_access.is_under_medical_control(db, user) or str(checkin.goal_snapshot) == "MEDICAL":
+        if "MEDICAL_REVIEW" not in (flags or []):
+            flags = [*(flags or []), "MEDICAL_REVIEW"]
+            checkin.safety_flags = flags  # type: ignore
+        checkin.recommendation = "NEEDS_REVIEW"  # type: ignore
+        checkin.recommendation_reason = RECOMMENDATION_REASONS["NEEDS_REVIEW"]  # type: ignore
+        checkin.proposed_kcal_target = None  # type: ignore
+        db.flush()
+        plan_access.create_or_update_pending_review(
+            db,
+            user,
+            trigger_type="CHECKIN",
+            series_id=checkin.series_id,
+            checkin_id=checkin.id,
+            allow_replace_pending=True,
+        )
+    else:
+        db.flush()
     return checkin
 
 
@@ -711,6 +767,20 @@ def reopen_checkin(db: Session, user: User, checkin_id) -> PlanCheckin:
         raise LookupError("Không tìm thấy kỳ check-in")
     if checkin.status != "COMPLETED" or checkin.decision:
         raise RuntimeError("Chỉ có thể sửa báo cáo đã gửi nhưng chưa chọn quyết định")
+
+    # Đóng các lượt duyệt gắn với check-in này để bắt buộc duyệt lại sau khi sửa số liệu
+    linked_reviews = (
+        db.query(MedicalReview)
+        .filter(
+            MedicalReview.user_id == user.id,  # type: ignore[arg-type]
+            MedicalReview.checkin_id == checkin.id,  # type: ignore[arg-type]
+            MedicalReview.status.in_(("PENDING", "APPROVED", "ADJUSTED")),  # type: ignore[attr-defined]
+        )
+        .with_for_update()
+        .all()
+    )
+    for rev in linked_reviews:
+        rev.status = "SUPERSEDED"  # type: ignore[assignment]
 
     checkin.status = "OPEN"  # type: ignore
     checkin.feedback_status = "NOT_REQUESTED"  # type: ignore
@@ -739,6 +809,7 @@ def prepare_adjustment_job_params(db: Session, user: User, checkin_id) -> dict:
         raise RuntimeError("Kỳ check-in đã có quyết định")
 
     plan = db.query(NutritionPlan).filter(NutritionPlan.id == checkin.plan_id).one()  # type: ignore
+    _ensure_medical_access(db, user, plan=plan, require_current_plan=False)
     _ensure_plan_safe(db, user, plan)
     series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == checkin.series_id).one()  # type: ignore
     if checkin.period_number >= len(period_lengths(series)):
@@ -788,6 +859,7 @@ def decide_checkin(
         return checkin, next_period
 
     plan = db.query(NutritionPlan).filter(NutritionPlan.id == checkin.plan_id).one()  # type: ignore
+    _ensure_medical_access(db, user, plan=plan, require_current_plan=(action == "CONTINUE"))
     series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == checkin.series_id).one()  # type: ignore
     is_final_period = checkin.period_number >= len(period_lengths(series))
     next_plan = plan
@@ -821,6 +893,171 @@ def decide_checkin(
     return checkin, next_period
 
 
+def resume_after_medical_review(db: Session, user: User, today: date | None = None) -> dict[str, Any]:
+    """Xử lý bước tiếp tục sau khi chuyên gia đã duyệt (idempotent, khóa `users FOR UPDATE` trước)."""
+    from app.services import guardrails, plan_access
+
+    _lock_user(db, user.id)
+    today = today or date.today()
+
+    active_plan = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE")  # type: ignore[arg-type]
+        .order_by(NutritionPlan.version.desc())
+        .with_for_update()
+        .first()
+    )
+    access = plan_access.get_plan_access(db, user, plan=active_plan)
+    if not access["can_generate"]:
+        raise PermissionError(access["message"] or "Hồ sơ chưa có phê duyệt y tế hợp lệ.")
+
+    latest = plan_access.latest_medical_review(db, user.id)
+    directive = plan_access.valid_active_directive(db, user.id)
+    approved_kcal = directive.approved_kcal_target if directive is not None else None
+
+    if latest is None or str(latest.status) == "ADJUSTED" or not access["can_use_current_plan"] or active_plan is None:
+        return {
+            "action": "NEED_NEW_PLAN",
+            "message": "Chuyên gia đã cập nhật chỉ định mới hoặc lộ trình cũ không còn phù hợp. Hãy bấm tạo lộ trình mới.",
+            "can_generate": True,
+            "can_use_current_plan": False,
+            "approved_kcal_target": approved_kcal,
+            "checkin": None,
+            "next_checkin": None,
+        }
+
+    safety = guardrails.active_plan_safety_status(db, user, active_plan)
+    if not safety["allowed"]:
+        return {
+            "action": "NEED_NEW_PLAN",
+            "message": safety["message"] or "Lộ trình hiện tại không còn an toàn với hồ sơ. Hãy tạo lộ trình mới.",
+            "can_generate": True,
+            "can_use_current_plan": False,
+            "approved_kcal_target": approved_kcal,
+            "checkin": None,
+            "next_checkin": None,
+        }
+
+    series = (
+        db.query(PlanCheckinSeries)
+        .filter(PlanCheckinSeries.user_id == user.id, PlanCheckinSeries.status == "ACTIVE")  # type: ignore[arg-type]
+        .order_by(PlanCheckinSeries.created_at.desc())
+        .with_for_update()
+        .first()
+    )
+    if series is None:
+        latest_series = (
+            db.query(PlanCheckinSeries)
+            .filter(PlanCheckinSeries.user_id == user.id)  # type: ignore[arg-type]
+            .order_by(PlanCheckinSeries.created_at.desc())
+            .first()
+        )
+        if latest_series is not None and str(latest_series.status) == "COMPLETED":
+            return {
+                "action": "COMPLETED_PROGRAM",
+                "message": "Chương trình theo chỉ định đã hoàn tất.",
+                "can_generate": True,
+                "can_use_current_plan": True,
+                "approved_kcal_target": approved_kcal,
+                "checkin": None,
+                "next_checkin": None,
+            }
+        opened = start_new_series(db, user, active_plan, today=today)
+        return {
+            "action": "OPENED_NEXT_PERIOD",
+            "message": f"Đã mở Đợt {opened.period_number}.",
+            "can_generate": True,
+            "can_use_current_plan": True,
+            "approved_kcal_target": approved_kcal,
+            "checkin": None,
+            "next_checkin": checkin_to_dict(opened),
+        }
+
+    latest_chk = (
+        db.query(PlanCheckin)
+        .filter(PlanCheckin.series_id == series.id, PlanCheckin.user_id == user.id)  # type: ignore[arg-type]
+        .order_by(PlanCheckin.period_number.desc())
+        .with_for_update()
+        .first()
+    )
+    if latest_chk is None:
+        opened = start_new_series(db, user, active_plan, today=today)
+        return {
+            "action": "OPENED_NEXT_PERIOD",
+            "message": f"Đã mở Đợt {opened.period_number}.",
+            "can_generate": True,
+            "can_use_current_plan": True,
+            "approved_kcal_target": approved_kcal,
+            "checkin": None,
+            "next_checkin": checkin_to_dict(opened),
+        }
+
+    if latest_chk.status == "OPEN":
+        return {
+            "action": "ALREADY_RESUMED",
+            "message": f"Đợt {latest_chk.period_number} đang mở sẵn.",
+            "can_generate": True,
+            "can_use_current_plan": True,
+            "approved_kcal_target": approved_kcal,
+            "checkin": None,
+            "next_checkin": checkin_to_dict(latest_chk),
+        }
+
+    already_next = (
+        db.query(PlanCheckin)
+        .filter(PlanCheckin.previous_checkin_id == latest_chk.id)  # type: ignore[arg-type]
+        .first()
+    )
+    if already_next is not None:
+        return {
+            "action": "ALREADY_RESUMED",
+            "message": f"Đợt {already_next.period_number} đã được mở trước đó.",
+            "can_generate": True,
+            "can_use_current_plan": True,
+            "approved_kcal_target": approved_kcal,
+            "checkin": checkin_to_dict(latest_chk),
+            "next_checkin": checkin_to_dict(already_next),
+        }
+
+    if latest_chk.status == "COMPLETED" and latest_chk.decision is None:
+        latest_chk.decision = "CONTINUE"  # type: ignore[assignment]
+        latest_chk.decision_at = datetime.now(timezone.utc)  # type: ignore[assignment]
+        db.flush()
+
+    if latest_chk.status not in ("COMPLETED", "MISSED"):
+        return {
+            "action": "NEED_NEW_PLAN",
+            "message": "Không thể tiếp tục Đợt cũ; vui lòng tạo lộ trình mới.",
+            "can_generate": True,
+            "can_use_current_plan": False,
+            "approved_kcal_target": approved_kcal,
+            "checkin": checkin_to_dict(latest_chk),
+            "next_checkin": None,
+        }
+
+    next_period = create_next_period(db, user, latest_chk, active_plan, today=today)
+    db.flush()
+    if next_period is None:
+        return {
+            "action": "COMPLETED_PROGRAM",
+            "message": "Đã hoàn tất Đợt cuối của chương trình.",
+            "can_generate": True,
+            "can_use_current_plan": True,
+            "approved_kcal_target": approved_kcal,
+            "checkin": checkin_to_dict(latest_chk),
+            "next_checkin": None,
+        }
+    return {
+        "action": "OPENED_NEXT_PERIOD",
+        "message": f"Đã mở Đợt {next_period.period_number} sau khi được chuyên gia duyệt.",
+        "can_generate": True,
+        "can_use_current_plan": True,
+        "approved_kcal_target": approved_kcal,
+        "checkin": checkin_to_dict(latest_chk),
+        "next_checkin": checkin_to_dict(next_period),
+    }
+
+
 # ---------- Phản hồi AI nền ----------
 
 def _fallback_feedback(checkin: PlanCheckin) -> str:
@@ -838,9 +1075,12 @@ thay đổi cân nặng: {checkin.weight_change_kg} kg; tuân thủ: {checkin.ad
 năng lượng/đói/ngủ: {checkin.energy_level}/{checkin.hunger_level}/{checkin.sleep_quality};
 recommendation: {checkin.recommendation}; lý do: {checkin.recommendation_reason}."""
     try:
-        # Truyền user để adapter tôn trọng lựa chọn "chỉ xử lý bằng AI nội bộ" kể cả trong job nền
+        effective_user = user if user is not None else (
+            SimpleNamespace(id=checkin.user_id, profile=None) if getattr(checkin, "user_id", None) is not None else None
+        )
+        # Truyền user để adapter tôn trọng lựa chọn AI nội bộ / quyền riêng tư CLOUD_AI_MEDICAL
         feedback = llm.chat(
-            [{"role": "user", "content": prompt}], user=user, purpose="checkin_feedback",
+            [{"role": "user", "content": prompt}], user=effective_user, purpose="checkin_feedback",
             timeout=60.0, max_tokens=180,
         )
         return feedback, "COMPLETED"
