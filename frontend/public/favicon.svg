@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- NutriSmart Agent: bubble chat (AI agent) + la (dinh duong).
+       File doc lap ngoai app nen hardcode OKLCH khop tokens.css:
+       bubble = accent-strong, la = paper-2, gan la = accent-soft -->
+  <path fill="oklch(46% 0.16 155)" d="M20 5 H44 C52.837 5 60 12.163 60 21 V33 C60 41.837 52.837 49 44 49 H27 L15 59.5 V48.2 C8.6 46.1 4 40.1 4 33 V21 C4 12.163 11.163 5 20 5 Z"/>
+  <path fill="oklch(99% 0.006 155)" d="M22 39 C22 26.5 31 17.5 43.5 17.5 C43.5 30 34.5 39 22 39 Z"/>
+  <path fill="none" stroke="oklch(94% 0.05 155)" stroke-width="2" stroke-linecap="round" d="M23.5 37.5 C29.5 31.5 36 25 42 19"/>
+</svg>

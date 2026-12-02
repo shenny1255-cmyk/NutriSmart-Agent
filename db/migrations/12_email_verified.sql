@@ -1,0 +1,1 @@
+-- File migration cũ: email_verified đã được bãi bỏ theo thiết kế đơn giản hóa.

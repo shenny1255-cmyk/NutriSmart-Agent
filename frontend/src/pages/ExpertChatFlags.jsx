@@ -1,0 +1,315 @@
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Clock, Flag, MessageSquareWarning, Send, ShieldAlert, XCircle } from 'lucide-react';
+import { api } from '../lib/api.js';
+import { Alert, Btn, Card } from '../components/ui.jsx';
+import MarkdownText from '../components/MarkdownText.jsx';
+
+const TABS = [
+  { key: 'PENDING', label: 'Chờ xử lý (PENDING)' },
+  { key: 'RESOLVED', label: 'Đã đính chính (RESOLVED)' },
+  { key: 'DISMISSED', label: 'Đã bỏ qua (DISMISSED)' },
+];
+
+const REASON_LABELS = {
+  INACCURATE: 'Thông tin chưa chính xác',
+  UNSAFE_CONDITION: 'Chưa phù hợp bệnh nền / dị ứng',
+  MISSING_CITATION: 'Thiếu nguồn trích dẫn tin cậy',
+  OTHER: 'Lý do khác',
+};
+
+const GOAL_LABELS = {
+  LOSE_WEIGHT: 'Giảm cân',
+  GAIN_WEIGHT: 'Tăng cân',
+  MAINTAIN: 'Duy trì',
+  BUILD_MUSCLE: 'Tăng cơ',
+  MEDICAL: 'Chế độ bệnh lý',
+};
+
+export default function ExpertChatFlags() {
+  const [statusTab, setStatusTab] = useState('PENDING');
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [feedback, setFeedback] = useState(null);   // { tone, text }
+
+  // State riêng cho từng thẻ: { [flagId]: { reply, note, ragQuestion, addToRag, busy } }
+  const [drafts, setDrafts] = useState({});
+
+  function loadFlags(targetStatus = statusTab) {
+    setLoading(true);
+    setError(null);
+    api.expertChatFlags(targetStatus)
+      .then((rows) => {
+        setItems(rows || []);
+        const nextDrafts = {};
+        (rows || []).forEach((r) => {
+          nextDrafts[r.id] = {
+            reply: r.expert_reply || '',
+            note: r.expert_note || '',
+            ragQuestion: '',
+            addToRag: r.add_to_rag !== false,
+            busy: false,
+          };
+        });
+        setDrafts(nextDrafts);
+      })
+      .catch((e) => setError(e.message || 'Không tải được danh sách phản hồi AI.'))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    loadFlags(statusTab);
+  }, [statusTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function updateDraft(id, patch) {
+    setDrafts((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] || { reply: '', note: '', ragQuestion: '', addToRag: true, busy: false }), ...patch },
+    }));
+  }
+
+  async function handleAction(flagId, action) {
+    const draft = drafts[flagId] || { reply: '', note: '', ragQuestion: '', addToRag: true };
+    if (action === 'RESOLVE' && !draft.reply.trim()) {
+      setError('Vui lòng nhập câu trả lời đính chính chuyên môn trước khi gửi.');
+      return;
+    }
+    if (action === 'RESOLVE' && draft.addToRag && !draft.ragQuestion.trim()) {
+      setError('Vui lòng nhập câu hỏi tổng quát phi định danh để lưu vào kho tri thức RAG.');
+      return;
+    }
+
+    setError(null);
+    setFeedback(null);
+    updateDraft(flagId, { busy: true });
+    try {
+      const res = await api.resolveExpertChatFlag(flagId, {
+        action,
+        expert_reply: action === 'RESOLVE' ? draft.reply.trim() : null,
+        expert_note: draft.note?.trim() || null,
+        add_to_rag: Boolean(draft.addToRag),
+        rag_question: action === 'RESOLVE' && draft.addToRag ? draft.ragQuestion.trim() : null,
+      });
+      if (action !== 'RESOLVE') {
+        setFeedback({ tone: 'success', text: 'Đã bỏ qua báo cáo này (AI trả lời đúng).' });
+      } else if (!res.document_id) {
+        setFeedback({ tone: 'success', text: 'Đã gửi đính chính tới người dùng.' });
+      } else if (res.rag_indexed) {
+        setFeedback({ tone: 'success', text: 'Đã gửi đính chính tới người dùng và lưu vào kho tri thức RAG.' });
+      } else {
+        setFeedback({
+          tone: 'warning',
+          text: 'Đã gửi đính chính tới người dùng, nhưng chưa lập được chỉ mục RAG nên AI chưa dùng được nội dung này. Hãy báo quản trị viên kiểm tra dịch vụ embedding (Ollama) và lập chỉ mục lại tài liệu.',
+        });
+      }
+      loadFlags(statusTab);
+    } catch (e) {
+      setError(e.message || 'Không thể xử lý báo cáo.');
+      updateDraft(flagId, { busy: false });
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Duyệt phản hồi AI</h1>
+        <p className="mt-1 text-base text-ink-2">
+          Kiểm duyệt các câu trả lời AI bị người dùng báo cáo, gửi đính chính chuyên môn và bổ sung tri thức vào RAG.
+        </p>
+      </header>
+
+      <div className="flex flex-wrap gap-2 border-b border-paper-3 pb-2">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => { setStatusTab(t.key); setFeedback(null); setError(null); }}
+            className={`rounded-md px-4 py-2 text-sm font-semibold transition-colors ${
+              statusTab === t.key
+                ? 'bg-accent-strong text-white shadow-whisper'
+                : 'bg-paper-2 text-ink-2 hover:bg-paper-3 hover:text-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      {loading ? (
+        <Card className="p-8 text-center text-sm text-muted">Đang tải danh sách phản hồi AI…</Card>
+      ) : items.length === 0 ? (
+        <Card className="p-10 text-center text-base text-muted">
+          Không có báo cáo nào ở trạng thái này.
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {items.map((item) => {
+            const draft = drafts[item.id] || { reply: '', note: '', addToRag: true, busy: false };
+            const health = item.user_health_summary || {};
+            const conditions = health.conditions || [];
+            const allergies = health.allergies || [];
+            const goalLabel = GOAL_LABELS[health.goal] || health.goal;
+
+            return (
+              <Card key={item.id} className="space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-3 pb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-semibold text-warning-strong">
+                      <Flag size={13} />
+                      {REASON_LABELS[item.reason] || item.reason}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {new Date(item.created_at).toLocaleString('vi-VN')}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-paper-3 px-2.5 py-0.5 text-xs font-semibold text-ink-2">
+                    {item.status === 'PENDING' && <Clock size={12} />}
+                    {item.status === 'RESOLVED' && <CheckCircle2 size={12} className="text-accent-strong" />}
+                    {item.status === 'DISMISSED' && <XCircle size={12} />}
+                    {item.status}
+                  </span>
+                </div>
+
+                {/* Hồ sơ sức khỏe ẩn danh */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-ink">Hồ sơ ẩn danh:</span>
+                  {goalLabel && (
+                    <span className="rounded-full bg-paper-3 px-2.5 py-0.5 font-medium text-ink">
+                      Mục tiêu: {goalLabel}
+                    </span>
+                  )}
+                  {conditions.length > 0 ? conditions.map((c, idx) => (
+                    <span key={`c-${idx}`} className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2.5 py-0.5 font-medium text-danger">
+                      <ShieldAlert size={11} />
+                      Bệnh nền: {c}
+                    </span>
+                  )) : (
+                    <span className="text-muted">Không có bệnh nền</span>
+                  )}
+                  {allergies.map((a, idx) => (
+                    <span key={`a-${idx}`} className="rounded-full bg-warning-soft px-2.5 py-0.5 font-medium text-warning-strong">
+                      Dị ứng: {a}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Ngữ cảnh Hỏi & Đáp */}
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-md bg-paper-2 p-3.5 shadow-hairline">
+                    <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">Câu hỏi người dùng</p>
+                    <p className="whitespace-pre-wrap text-sm text-ink">
+                      {item.user_question || '(Không có câu hỏi liền trước)'}
+                    </p>
+                    {item.user_note && (
+                      <div className="mt-2.5 rounded bg-warning-soft/60 p-2 text-xs text-ink">
+                        <span className="font-semibold">Ghi chú báo cáo:</span> {item.user_note}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-md bg-paper-2 p-3.5 shadow-hairline">
+                    <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-danger">
+                      <MessageSquareWarning size={13} />
+                      Câu trả lời AI bị báo cáo
+                    </p>
+                    <div className="text-sm leading-relaxed text-ink-2">
+                      <MarkdownText text={item.ai_answer} />
+                    </div>
+                  </div>
+                </div>
+
+                {item.status === 'PENDING' ? (
+                  <div className="space-y-3 border-t border-paper-3 pt-3">
+                    <div>
+                      <label className="mb-1 block text-sm font-semibold text-ink">
+                        Câu trả lời đính chính của chuyên gia
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={draft.reply}
+                        onChange={(e) => updateDraft(item.id, { reply: e.target.value })}
+                        maxLength={5000}
+                        placeholder="Nhập câu trả lời chuẩn chuyên môn để hiển thị cho người dùng…"
+                        className="w-full rounded-md border border-paper-3 bg-paper p-3 text-sm text-ink outline-none focus:border-accent-strong"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+                        <input
+                          type="checkbox"
+                          checked={draft.addToRag}
+                          onChange={(e) => updateDraft(item.id, { addToRag: e.target.checked })}
+                          className="h-4 w-4 accent-accent-strong"
+                        />
+                        Lưu cặp Hỏi–Đáp này vào kho tri thức RAG cho AI học
+                      </label>
+
+                      {draft.addToRag && (
+                        <div className="w-full">
+                          <label className="mb-1 block text-xs font-semibold text-ink">
+                            Câu hỏi tổng quát để lưu RAG (không chứa thông tin cá nhân)
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.ragQuestion || ''}
+                            onChange={(e) => updateDraft(item.id, { ragQuestion: e.target.value })}
+                            maxLength={500}
+                            placeholder="VD: Người bị tiểu đường và dị ứng đậu phộng có nên dùng bơ đậu phộng không?"
+                            className="w-full rounded-md border border-paper-3 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent-strong"
+                          />
+                          <p className="mt-1 text-xs text-muted">
+                            Câu trả lời đính chính ở trên cũng được lưu vào RAG: hãy viết ở dạng chung, không nhắc tới riêng người hỏi.
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        <Btn
+                          type="button"
+                          variant="ghost"
+                          size="md"
+                          disabled={draft.busy}
+                          onClick={() => handleAction(item.id, 'DISMISS')}
+                        >
+                          <XCircle size={15} />
+                          Bỏ qua (AI trả lời đúng)
+                        </Btn>
+                        <Btn
+                          type="button"
+                          variant="primary"
+                          size="md"
+                          disabled={draft.busy}
+                          onClick={() => handleAction(item.id, 'RESOLVE')}
+                        >
+                          <Send size={15} />
+                          {draft.busy ? 'Đang xử lý…' : 'Gửi đính chính'}
+                        </Btn>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-md bg-accent-soft/40 p-3.5 text-sm">
+                    {item.expert_reply ? (
+                      <>
+                        <p className="mb-1 font-bold text-accent-strong">Đính chính của chuyên gia:</p>
+                        <MarkdownText text={item.expert_reply} />
+                      </>
+                    ) : (
+                      <p className="text-ink-2">
+                        Đã bỏ qua báo cáo.{item.expert_note ? ` Ghi chú: ${item.expert_note}` : ''}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

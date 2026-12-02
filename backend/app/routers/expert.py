@@ -1,0 +1,738 @@
+import logging
+import re
+import unicodedata
+from datetime import datetime, timezone
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, File, Form, Query, UploadFile
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.deps import get_db, require_role
+from app.models import (
+    User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample,
+    ChatMessageFlag, ChatMessage,
+)
+from app.schemas import (
+    DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
+    DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn, DocExtractOut, ImageUploadOut,
+    VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
+    ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
+)
+from app.routers.articles import EXPERT_CORRECTION_SOURCE
+from app.services import few_shot, guardrails, privacy
+from app.services.article_cleaner import noi_dung_hien_thi
+from app.services.audit import write_audit
+from app.services.doc_upload import (
+    AnhKhongHopLe, LoaiFileKhongHoTro, KICH_THUOC_TOI_DA,
+    anh_trong_bai, doc_file_bai_viet, la_anh_he_thong, loc_anh_ngoai, luu_anh_bai_viet,
+    normalize_extracted_text,
+)
+from app.services.indexer import run_indexing_pipeline, split_text
+
+DO_DAI_NOI_DUNG_TOI_THIEU = 100
+CRAWL_DISABLED_MSG = "Chức năng cào web tự động đã được tắt. Hệ thống chỉ tiếp nhận bài viết tự soạn hoặc tải lên có nguồn gốc rõ ràng."
+
+router = APIRouter(prefix="/expert", tags=["expert"])
+
+expert_or_admin = Depends(require_role("EXPERT", "ADMIN"))
+
+
+@router.get("/vision-feedback", response_model=list[VisionFeedbackReviewOut])
+def vision_feedback_queue(limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), _: User = expert_or_admin):
+    """Ca người dùng đã sửa khẩu phần và đang chờ duyệt, cũ nhất trước."""
+    return (
+        db.query(VisionFeedback)
+        .filter(VisionFeedback.status == "CORRECTED", VisionFeedback.review_status == "PENDING")  # type: ignore
+        .order_by(VisionFeedback.created_at)
+        .limit(limit)
+        .all()
+    )
+
+
+@router.patch("/vision-feedback/{feedback_id}/review", response_model=VisionFeedbackReviewOut)
+def review_vision_feedback(
+    feedback_id: UUID, payload: VisionFeedbackReviewIn,
+    db: Session = Depends(get_db), expert: User = expert_or_admin,
+):
+    """Duyệt ca sửa vào kho few-shot hoặc từ chối. Mỗi ca chỉ được xử lý một lần."""
+    row = db.query(VisionFeedback).filter(VisionFeedback.id == feedback_id).with_for_update().first()  # type: ignore
+    if row is None or row.status != "CORRECTED":
+        raise HTTPException(404, "Không tìm thấy ca sửa")
+    if row.review_status != "PENDING":
+        raise HTTPException(409, "Ca sửa này đã được duyệt")
+    try:
+        if payload.action == "APPROVE":
+            items = [c.model_dump() for c in payload.components] if payload.components else None
+            few_shot.approve(db, row, expert, items, payload.note)
+        else:
+            few_shot.reject(row, expert, payload.note)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(422, str(e))
+    write_audit(db, expert.id, payload.action, "vision_feedback", str(row.id), after={"review_status": row.review_status})
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.get("/few-shot", response_model=list[FewShotExampleOut])
+def few_shot_store(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db), _: User = expert_or_admin):
+    return db.query(FewShotExample).order_by(FewShotExample.created_at.desc()).limit(limit).all()
+
+
+@router.patch("/few-shot/{example_id}", response_model=FewShotExampleOut)
+def update_few_shot(
+    example_id: UUID, payload: FewShotExampleUpdateIn,
+    db: Session = Depends(get_db), expert: User = expert_or_admin,
+):
+    """Tắt hoặc bật lại một ví dụ; giữ bản ghi để truy vết các lần dự đoán đã dùng ví dụ này."""
+    row = db.get(FewShotExample, example_id)
+    if row is None:
+        raise HTTPException(404, "Không tìm thấy ví dụ")
+    row.is_active = payload.is_active
+    write_audit(db, expert.id, "UPDATE", "few_shot_examples", str(row.id), after={"is_active": row.is_active})
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.get("/documents/pending", response_model=list[DocumentOut])
+def pending_documents(db: Session = Depends(get_db), _: User = expert_or_admin):
+    """Tài liệu đang chờ duyệt."""
+    return (
+        db.query(Document)
+        .filter(Document.status == "PENDING", Document.deleted_at.is_(None))  # type: ignore
+        .order_by(Document.created_at)
+        .all()
+    )
+
+
+@router.get("/documents/{doc_id}/preview", response_model=DocPreviewOut)
+def preview_document(
+    doc_id: UUID,
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Xem trước tiêu đề, nội dung bóc tách và các đoạn chunks dự kiến sẽ được index RAG."""
+    doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).first()  # type: ignore
+    if not doc:
+        raise HTTPException(404, "Không tìm thấy tài liệu")
+
+    noi_dung = noi_dung_hien_thi(doc.raw_text, doc.source_url)  # cùng nội dung sẽ được index
+    chunks = split_text(noi_dung, title=doc.title, source_name=doc.source_name)
+    estimated_chunks = [
+        {"chunk_index": i, "content": c, "token_count": len(c.split())}
+        for i, c in enumerate(chunks)
+    ]
+
+    return {
+        "id": doc.id,
+        "title": doc.title,
+        "source_name": doc.source_name,
+        "source_url": doc.source_url,
+        "category_id": doc.category_id,
+        "status": doc.status,
+        "raw_text": doc.raw_text or "",
+        "estimated_chunks": estimated_chunks,
+    }
+
+
+@router.patch("/documents/{doc_id}/review", response_model=DocumentOut)
+def review_document(
+    doc_id: UUID, payload: DocumentReviewIn,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Duyệt hoặc từ chối tài liệu. Duyệt xong mới đưa vào RAG (indexing)."""
+    doc = db.query(Document).filter(Document.id == doc_id).first()  # type: ignore
+    if not doc:
+        raise HTTPException(404, "Không tìm thấy tài liệu")
+
+    before = {"status": doc.status, "category_id": doc.category_id}
+    doc.status = payload.status  # type: ignore
+    if payload.category_id is not None:
+        doc.category_id = payload.category_id
+    doc.approved_by = actor.id  # type: ignore
+    doc.approved_at = datetime.now(timezone.utc)  # type: ignore
+
+    write_audit(db, actor.id, "APPROVE", "documents", str(doc_id),
+                before=before, after={"status": payload.status, "category_id": doc.category_id})
+    db.commit()
+    db.refresh(doc)
+
+    if payload.status == "APPROVED":
+        background_tasks.add_task(run_indexing_pipeline, str(doc.id))
+
+    return doc
+
+
+@router.patch("/documents/{doc_id}/category", response_model=DocumentOut)
+def update_document_category(
+    doc_id: UUID,
+    payload: DocumentCategoryUpdateIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Cập nhật hoặc gỡ danh mục cho tài liệu bất kỳ (kể cả đã duyệt)."""
+    doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).first()  # type: ignore
+    if not doc:
+        raise HTTPException(404, "Không tìm thấy tài liệu")
+
+    before = {"category_id": doc.category_id}
+    doc.category_id = payload.category_id
+    write_audit(
+        db, actor.id, "UPDATE", "documents", str(doc_id),
+        before=before, after={"category_id": payload.category_id},
+    )
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+@router.post("/documents/crawl", response_model=CrawlOut)
+def crawl_documents(
+    payload: CrawlIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
+
+
+@router.post("/documents/crawl-preset", response_model=CrawlOut)
+def crawl_preset_documents(
+    payload: CrawlPresetIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
+
+
+@router.get("/crawl-sources", response_model=list[CrawlSourceOut])
+def list_crawl_sources(
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
+
+
+@router.post("/crawl-sources", response_model=CrawlSourceOut, status_code=201)
+def create_crawl_source(
+    payload: CrawlSourceCreateIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
+
+
+@router.delete("/crawl-sources/{source_id}")
+def delete_crawl_source(
+    source_id: UUID,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Đã tắt cào web tự động."""
+    raise HTTPException(410, CRAWL_DISABLED_MSG)
+
+
+from urllib.parse import urlsplit
+
+def luu_tai_lieu_upload(
+    db: Session, actor: User, title: str, raw_text: str,
+    category_id: int | None = None, source_name: str | None = None, source_url: str | None = None,
+    summary: str | None = None, cover_image_url: str | None = None, image_credit: str | None = None,
+) -> Document:
+    """Tạo tài liệu PENDING từ nội dung tải lên. Vẫn phải qua duyệt mới vào RAG."""
+    tieu_de = (title or "").strip()
+    if len(tieu_de) < 2:
+        raise HTTPException(400, "Tiêu đề bài viết phải có ít nhất 2 ký tự.")
+
+    nguon = (source_name or "").strip()
+    if len(nguon) < 2:
+        raise HTTPException(400, "Vui lòng nhập tên nguồn phát hành (vd: Viện Dinh Dưỡng Quốc Gia, Bộ Y Tế).")
+
+    # Chỉ giữ ảnh do hệ thống lưu; ảnh trỏ link ngoài bị bỏ (không lấy nội dung từ trang khác)
+    noi_dung = normalize_extracted_text(loc_anh_ngoai(raw_text or ""), ext=".md")
+    if len(noi_dung.strip()) < DO_DAI_NOI_DUNG_TOI_THIEU:
+        raise HTTPException(
+            400,
+            f"Nội dung quá ngắn ({len(noi_dung)} ký tự). Tài liệu cần ít nhất "
+            f"{DO_DAI_NOI_DUNG_TOI_THIEU} ký tự để chia đoạn cho RAG. "
+            "Nếu là PDF ảnh scan thì phải OCR trước."
+        )
+
+    anh_bia = (cover_image_url or "").strip() or None
+    if anh_bia and not la_anh_he_thong(anh_bia):
+        raise HTTPException(400, "Ảnh bìa phải là ảnh tải lên từ máy hoặc tách từ file Word, không dùng link ngoài.")
+    nguon_anh = (image_credit or "").strip() or None
+    if (anh_bia or anh_trong_bai(noi_dung)) and not nguon_anh:
+        raise HTTPException(400, "Bài có ảnh: vui lòng ghi nguồn ảnh (ảnh do ai chụp hoặc lấy từ đâu).")
+    tom_tat = (summary or "").strip() or None
+    if tom_tat and len(tom_tat) > 300:
+        raise HTTPException(400, "Tóm tắt tối đa 300 ký tự.")
+
+    source_url = (source_url or "").strip() or None
+    if source_url:
+        try:
+            parsed = urlsplit(source_url)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password or len(source_url) > 2048 or any(c.isspace() for c in source_url):
+                raise ValueError()
+        except ValueError:
+            raise HTTPException(400, "URL nguồn phải là địa chỉ HTTP/HTTPS hợp lệ.")
+
+    doc = Document(
+        title=tieu_de,
+        category_id=category_id,
+        source_name=nguon[:150],
+        source_url=source_url,
+        raw_text=noi_dung,
+        summary=tom_tat,
+        cover_image_url=anh_bia,
+        image_credit=nguon_anh[:200] if nguon_anh else None,
+        status="PENDING",
+        uploaded_by=actor.id,
+    )
+    db.add(doc)
+    db.flush()
+    write_audit(db, actor.id, "CREATE", "documents", str(doc.id),
+                after={"title": doc.title, "source_name": doc.source_name})
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+@router.post("/documents", response_model=DocumentOut, status_code=201)
+def create_manual_document(
+    payload: DocumentCreateIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Tạo bài viết thủ công (JSON) với tiêu đề, nguồn gốc và nội dung."""
+    return luu_tai_lieu_upload(
+        db, actor,
+        title=payload.title,
+        raw_text=payload.content,
+        category_id=payload.category_id,
+        source_name=payload.source_name,
+        source_url=payload.source_url,
+        summary=payload.summary,
+        cover_image_url=payload.cover_image_url,
+        image_credit=payload.image_credit,
+    )
+
+
+async def _doc_file_upload(file: UploadFile):
+    du_lieu = await file.read()
+    if len(du_lieu) > KICH_THUOC_TOI_DA:
+        raise HTTPException(413, f"File vượt quá {KICH_THUOC_TOI_DA // (1024 * 1024)} MB.")
+    try:
+        return doc_file_bai_viet(file.filename or "", du_lieu)
+    except LoaiFileKhongHoTro as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/documents/extract", response_model=DocExtractOut)
+async def extract_document(
+    file: UploadFile = File(...),
+    _: User = expert_or_admin,
+):
+    """Tách chữ, tiêu đề mục và ảnh từ file PDF/Word/TXT/Markdown để Chuyên gia chỉnh trong trình soạn trước khi gửi."""
+    ket_qua = await _doc_file_upload(file)
+    tieu_de = ket_qua.title or next(
+        (dong[3:].strip() for dong in ket_qua.text.split("\n") if dong.startswith("## ")),
+        (file.filename or "").rsplit(".", 1)[0].replace("-", " ").replace("_", " ").strip(),
+    )
+    return DocExtractOut(
+        title_guess=tieu_de[:300],
+        content=ket_qua.text,
+        images=ket_qua.images,
+        word_count=len(ket_qua.text.split()),
+    )
+
+
+@router.post("/documents/images", response_model=ImageUploadOut, status_code=201)
+async def upload_article_image(
+    file: UploadFile = File(...),
+    _: User = expert_or_admin,
+):
+    """Tải ảnh bìa hoặc ảnh chèn trong bài (JPG/PNG/WEBP, tối đa 5 MB)."""
+    try:
+        return ImageUploadOut(url=luu_anh_bai_viet(await file.read()))
+    except AnhKhongHopLe as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/documents/upload", response_model=DocumentOut, status_code=201)
+async def upload_document(
+    title: str = Form(...),
+    source_name: str = Form(...),
+    source_url: str | None = Form(None),
+    category_id: int | None = Form(None),
+    raw_text: str | None = Form(None),
+    summary: str | None = Form(None),
+    cover_image_url: str | None = Form(None),
+    image_credit: str | None = Form(None),
+    file: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Đăng bài: tải file PDF/Word/TXT/Markdown hoặc tự viết nội dung; bắt buộc có tác giả/nguồn."""
+    noi_dung = raw_text or ""
+    if file and file.filename:
+        noi_dung = (await _doc_file_upload(file)).text
+
+    return luu_tai_lieu_upload(
+        db, actor, title=title, raw_text=noi_dung,
+        category_id=category_id, source_name=source_name, source_url=source_url,
+        summary=summary, cover_image_url=cover_image_url, image_credit=image_credit,
+    )
+
+
+@router.post("/documents/reset")
+def reset_demo_documents(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_role("ADMIN")),
+):
+    """Xóa vĩnh viễn toàn bộ tài liệu và vector chunks để demo cào và duyệt lại từ đầu.
+
+    Chỉ Admin được dùng. Không đụng tới lịch sử chat của người dùng: tin nhắn không tham chiếu tài liệu.
+    """
+    chunks = db.query(DocChunk).delete()
+    documents = db.query(Document).delete()
+    # Ghi nhật ký trước khi commit để audit nằm cùng transaction với thao tác xóa.
+    write_audit(db, actor.id, "DELETE", "documents", "ALL_RESET",
+                after={"documents_deleted": documents, "chunks_deleted": chunks})
+    db.commit()
+    return {"message": f"Đã xóa {documents} tài liệu và {chunks} đoạn vector."}
+
+
+# ---------- Kiểm duyệt phản hồi AI Chat (HITL Flag) ----------
+
+_logger_expert = logging.getLogger(__name__)
+
+# Từ đứng trước tên gọi. Tên một chữ chỉ bị che khi đứng sau các từ này và viết hoa,
+# vì nhiều tên trùng từ thường gặp (Mật, Cam, An...).
+_TRUOC_TEN = (
+    r"(?i:chào|chao|bạn|ban|anh/chị|anh|chị|chi|em|cô|chú|bác|ông|bà|cảm\s+ơn|cam\s+on|"
+    r"tên\s+tôi\s*:|ten\s+toi\s*:|tên|ten|"
+    r"(?:tên|ten|tôi|toi|mình|minh|em)\s+(?:là|la))"
+)
+_GIOI_THIEU_TEN = (
+    r"(?i:(?:tôi|toi|mình|minh|em)\s+(?:là|la)|tên\s+(?:tôi\s+)?(?:là|:)|ten\s+(?:toi\s+)?(?:la|:))"
+)
+_SAU_TEN = r"(?i:ơi|oi|thân\s+mến|than\s+men|nhé|nhe)"
+
+
+def _bo_dau(text: str) -> str:
+    tach = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in tach if not unicodedata.combining(c))
+
+
+def _name_variants(full_name: str | None) -> tuple[list[str], list[str]]:
+    ten = unicodedata.normalize("NFC", full_name or "").split()
+    if not ten:
+        return [], []
+    ten = [t[:1].upper() + t[1:] for t in ten]
+    khong_dau = [_bo_dau(t) for t in ten]
+    return ten, khong_dau
+
+
+def _mask_name(text: str, full_name: str | None) -> str:
+    """Che họ tên trong hội thoại:
+    - Họ tên >= 3 từ (hoặc đứng sau cụm giới thiệu): không phân biệt hoa/thường.
+    - Họ tên 2 từ (Thanh Long, Kim Chi...): chỉ che khi viết hoa chữ cái đầu để giữ tên thực phẩm.
+    - Tên cuối đứng sau từ xưng hô/cảm ơn/tên tôi: hoặc trước 'ơi'/'thân mến': che khi viết hoa chữ cái đầu.
+    """
+    ten, khong_dau = _name_variants(full_name)
+    if not ten:
+        return text
+    text = unicodedata.normalize("NFC", text)
+
+    for tu in (ten, khong_dau):
+        # Sau cụm giới thiệu ("tôi là thanh long", "tên tôi: kim chi") -> che cả chữ thường
+        if len(tu) >= 2:
+            full_pat = r"\s+".join(re.escape(t) for t in tu)
+            text = re.sub(
+                rf"(?<!\w)({_GIOI_THIEU_TEN}\s+){full_pat}(?!\w)",
+                lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+                text,
+                flags=re.IGNORECASE,
+            )
+            # "Chào Nguyễn Mật" (họ + tên cuối)
+            if len(tu) >= 3:
+                ho_ten = rf"{re.escape(tu[0])}\s+{re.escape(tu[-1])}"
+                text = re.sub(
+                    rf"(?<!\w)((?i:chào|chao|cảm\s+ơn|cam\s+on)\s+){ho_ten}(?!\w)",
+                    lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+                    text,
+                )
+        for dau in range(len(tu) - 1):
+            mau = r"\s+".join(re.escape(t) for t in tu[dau:])
+            co = re.IGNORECASE if (dau == 0 and len(tu) >= 3) else 0
+            text = re.sub(rf"(?<!\w){mau}(?!\w)", privacy.NAME_PLACEHOLDER, text, flags=co)
+
+    for goi in dict.fromkeys((ten[-1], ten[-1].upper(), khong_dau[-1], khong_dau[-1].upper())):
+        text = re.sub(
+            rf"(?<!\w)({_TRUOC_TEN}\s+){re.escape(goi)}(?!\w)",
+            lambda m: m.group(1) + privacy.NAME_PLACEHOLDER,
+            text,
+        )
+        text = re.sub(
+            rf"(?<!\w){re.escape(goi)}(\s+{_SAU_TEN})(?!\w)",
+            lambda m: privacy.NAME_PLACEHOLDER + m.group(1),
+            text,
+        )
+    return text
+
+
+def _contains_user_name(text: str, full_name: str | None) -> bool:
+    """Kiểm tra văn bản chuyên gia viết có còn tên người dùng viết hoa hay xưng hô trực tiếp không."""
+    ten, khong_dau = _name_variants(full_name)
+    if not ten:
+        return False
+    norm = unicodedata.normalize("NFC", text)
+    for tu in (ten, khong_dau):
+        for dau in range(len(tu) - 1):
+            mau = r"\s+".join(re.escape(t) for t in tu[dau:])
+            if re.search(rf"(?<!\w){mau}(?!\w)", norm):
+                return True
+        if len(tu) >= 3:
+            if re.search(rf"(?<!\w){re.escape(tu[0])}\s+{re.escape(tu[-1])}(?!\w)", norm):
+                return True
+    for goi in dict.fromkeys((ten[-1], ten[-1].upper(), khong_dau[-1], khong_dau[-1].upper())):
+        if re.search(rf"(?<!\w){_TRUOC_TEN}\s+{re.escape(goi)}(?!\w)", norm):
+            return True
+        if re.search(rf"(?<!\w){re.escape(goi)}\s+{_SAU_TEN}(?!\w)", norm):
+            return True
+    return False
+
+
+def _mask_contacts(text: str) -> str:
+    """Chỉ che email và SĐT trong văn bản chuyên gia lưu RAG, tuyệt đối không đổi từ ngữ y khoa."""
+    text = unicodedata.normalize("NFC", text)
+    text = privacy._EMAIL.sub("[email]", text)
+    return privacy._PHONE.sub("[số điện thoại]", text)
+
+
+def _anonymize_text(text: str | None, full_name: str | None = None) -> str | None:
+    """Ẩn danh nội dung hội thoại trước khi chuyên gia xem: tên, email, SĐT và tuổi cụ thể."""
+    if text is None:
+        return None
+    masked = _mask_contacts(_mask_name(text, full_name))
+    cleaned, _ = privacy.anonymize_messages([{"content": masked}])
+    return str(cleaned[0]["content"])
+
+
+def _owner_full_name(owner: User | None) -> str | None:
+    if owner is None:
+        return None
+    prof_name = getattr(getattr(owner, "profile", None), "full_name", None)
+    return getattr(owner, "full_name", None) or prof_name
+
+
+def _anonymized_health_summary(user: User | None) -> dict:
+    """Chỉ trả thông tin sức khỏe ẩn danh (mục tiêu, bệnh nền, dị ứng), tuyệt đối không lộ PII."""
+    if user is None:
+        return {"goal": None, "conditions": [], "allergies": []}
+    gp = guardrails.profile_from_user(user)
+    info = getattr(user, "profile", None)
+    ten = _owner_full_name(user)
+    return {
+        "goal": getattr(info, "goal", None) if info is not None else None,
+        # Ô tự khai báo là chữ tự do nên cũng có thể chứa thông tin định danh
+        "conditions": [_anonymize_text(c, ten) for c in gp.conditions],
+        "allergies": [_anonymize_text(a, ten) for a in gp.allergens],
+    }
+
+
+def _rag_ready(db: Session, doc_id: UUID) -> bool:
+    """Tài liệu chỉ tìm được qua RAG khi có đoạn và mọi đoạn đều có embedding."""
+    tong, co_vector = (
+        db.query(func.count(DocChunk.id), func.count(DocChunk.embedding))
+        .filter(DocChunk.document_id == doc_id)  # type: ignore[arg-type]
+        .one()
+    )
+    return tong > 0 and tong == co_vector
+
+
+def _preceding_user_question(db: Session, session_id, message_id: int) -> str | None:
+    q = (
+        db.query(ChatMessage.content)
+        .filter(
+            ChatMessage.session_id == session_id,
+            ChatMessage.role == "user",  # type: ignore[arg-type]
+            ChatMessage.id < message_id,  # type: ignore[arg-type]
+        )
+        .order_by(ChatMessage.id.desc())
+        .first()
+    )
+    return str(q[0]) if q else None
+
+
+@router.get("/chat-flags", response_model=list[ExpertChatFlagOut])
+def list_chat_flags(
+    status: str = Query("PENDING", pattern="^(PENDING|RESOLVED|DISMISSED|ALL)$"),
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Danh sách tin nhắn AI bị người dùng gắn cờ kèm ngữ cảnh hỏi-đáp đã ẩn danh PII."""
+    from app.routers.chat import _citations_by_message
+
+    q = db.query(ChatMessageFlag, ChatMessage).join(
+        ChatMessage, ChatMessage.id == ChatMessageFlag.message_id
+    )
+    if status != "ALL":
+        q = q.filter(ChatMessageFlag.status == status)  # type: ignore[arg-type]
+    rows = q.order_by(ChatMessageFlag.created_at.desc()).limit(100).all()
+
+    msg_ids = [int(msg.id) for _, msg in rows]  # type: ignore[arg-type]
+    cites_map = _citations_by_message(db, msg_ids)
+
+    user_ids = list({flag.user_id for flag, _ in rows})
+    users_by_id = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}  # type: ignore[arg-type]
+        if user_ids else {}
+    )
+
+    out: list[ExpertChatFlagOut] = []
+    for flag, msg in rows:
+        mid = int(msg.id)  # type: ignore[arg-type]
+        owner = users_by_id.get(flag.user_id)
+        owner_name = _owner_full_name(owner)
+        raw_question = _preceding_user_question(db, flag.session_id, mid)
+        out.append(
+            ExpertChatFlagOut(
+                id=flag.id,  # type: ignore[arg-type]
+                message_id=mid,
+                user_question=_anonymize_text(raw_question, owner_name),
+                ai_answer=_anonymize_text(str(msg.content), owner_name) or "",
+                citations=cites_map.get(mid, []),
+                reason=str(flag.reason),
+                user_note=_anonymize_text(flag.user_note, owner_name),  # type: ignore[arg-type]
+                status=str(flag.status),
+                expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+                expert_note=flag.expert_note,  # type: ignore[arg-type]
+                add_to_rag=bool(flag.add_to_rag),
+                user_health_summary=_anonymized_health_summary(owner),
+                created_at=flag.created_at,  # type: ignore[arg-type]
+                resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+            )
+        )
+    return out
+
+
+@router.patch("/chat-flags/{flag_id}/resolve", response_model=ExpertChatFlagResolveOut)
+def resolve_chat_flag(
+    flag_id: UUID,
+    payload: ExpertChatFlagResolveIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Chuyên gia đính chính (RESOLVE -> lưu & index RAG từ rag_question phi định danh) hoặc bỏ qua (DISMISS)."""
+    row = (
+        db.query(ChatMessageFlag, ChatMessage)
+        .join(ChatMessage, ChatMessage.id == ChatMessageFlag.message_id)
+        .filter(ChatMessageFlag.id == flag_id)  # type: ignore[arg-type]
+        .with_for_update(of=ChatMessageFlag)
+        .first()
+    )
+    if not row:
+        raise HTTPException(404, "Không tìm thấy báo cáo phản hồi AI này.")
+    flag, _ai_msg = row
+    if str(flag.status) != "PENDING":
+        raise HTTPException(status_code=409, detail="Báo cáo này đã được xử lý trước đó.")
+
+    now = datetime.now(timezone.utc)
+    note_clean = (payload.expert_note or "").strip() or None
+    doc_id = None
+    rag_indexed = None
+
+    if payload.action == "RESOLVE":
+        reply_clean = (payload.expert_reply or "").strip()
+        if not reply_clean:
+            raise HTTPException(400, "Vui lòng nhập câu trả lời đính chính chuyên môn.")
+
+        rag_question_clean = (payload.rag_question or "").strip()
+        if payload.add_to_rag and not rag_question_clean:
+            raise HTTPException(
+                400,
+                "Vui lòng nhập câu hỏi tổng quát phi định danh (rag_question) để lưu vào kho tri thức RAG.",
+            )
+
+        flag.status = "RESOLVED"  # type: ignore
+        flag.expert_reply = reply_clean  # type: ignore
+        flag.expert_note = note_clean  # type: ignore
+        flag.add_to_rag = bool(payload.add_to_rag)  # type: ignore
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+
+        if payload.add_to_rag:
+            owner = db.query(User).filter(User.id == flag.user_id).first()  # type: ignore[arg-type]
+            owner_name = _owner_full_name(owner)
+            if _contains_user_name(rag_question_clean, owner_name) or _contains_user_name(reply_clean, owner_name):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Nội dung lưu kho tri thức vẫn còn chứa tên người dùng, vui lòng viết lại ở dạng tổng quát trước khi lưu.",
+                )
+            safe_q = _mask_contacts(rag_question_clean)
+            safe_a = _mask_contacts(reply_clean)
+            doc = Document(
+                title=f"Đính chính chuyên môn: {safe_q[:120]}",
+                source_name=EXPERT_CORRECTION_SOURCE,
+                raw_text=(
+                    f"## Câu hỏi tổng quát\n{safe_q}\n\n"
+                    f"## Giải đáp chuẩn chuyên môn\n{safe_a}"
+                ),
+                status="APPROVED",
+                uploaded_by=actor.id,
+                approved_by=actor.id,
+                approved_at=now,
+            )
+            db.add(doc)
+            db.flush()
+            doc_id = doc.id
+
+        write_audit(
+            db, actor.id, "RESOLVE", "chat_message_flags", str(flag.id),
+            after={"status": "RESOLVED", "add_to_rag": bool(payload.add_to_rag), "document_id": str(doc_id) if doc_id else None},
+        )
+        db.commit()
+        db.refresh(flag)
+
+        if doc_id is not None:
+            rag_indexed = False
+            try:
+                # Pipeline tự nuốt lỗi Ollama (lưu chunk không có embedding) nên phải kiểm tra lại
+                run_indexing_pipeline(str(doc_id))
+                rag_indexed = _rag_ready(db, doc_id)
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()   # phần cập nhật flag đã commit ở trên, không bị ảnh hưởng
+                _logger_expert.warning("Index RAG sau khi đính chính flag %s thất bại (Ollama có thể offline): %s", flag.id, exc)
+    else:
+        flag.status = "DISMISSED"  # type: ignore
+        flag.expert_note = note_clean  # type: ignore
+        flag.add_to_rag = False  # type: ignore
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+        write_audit(
+            db, actor.id, "DISMISS", "chat_message_flags", str(flag.id),
+            after={"status": "DISMISSED"},
+        )
+        db.commit()
+        db.refresh(flag)
+
+    return ExpertChatFlagResolveOut(
+        id=flag.id,  # type: ignore[arg-type]
+        status=str(flag.status),
+        expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+        expert_note=flag.expert_note,  # type: ignore[arg-type]
+        add_to_rag=bool(flag.add_to_rag),
+        document_id=doc_id,  # type: ignore[arg-type]
+        rag_indexed=rag_indexed,
+        resolved_at=flag.resolved_at,  # type: ignore[arg-type]
+    )
