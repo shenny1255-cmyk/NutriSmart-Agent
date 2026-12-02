@@ -18,11 +18,11 @@ from app.security import (
     decode_verification_token,
     create_pin_verified_token, decode_pin_verified_token,
 )
-from app.services.calorie import resolve_calorie_target
+from app.services.calorie import CalorieSafetyError, resolve_calorie_target
 from app.services.email import send_pin_email
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services.activity_levels import get_activity_level
-from app.services import consent, email_policy
+from app.services import consent, email_policy, plan_generator
 from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -204,14 +204,21 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
 
         # 2. user_profile + tính mục tiêu calo
         activity_level = get_activity_level(db, p.activity_level)
-        target = resolve_calorie_target(
-            gender=p.gender,
-            birth_date=p.birth_date,
-            height_cm=p.height_cm,
-            weight_kg=p.weight_kg,
-            activity_multiplier=float(activity_level.calorie_multiplier),
-            goal=p.goal,
-        )
+        try:
+            target = resolve_calorie_target(
+                gender=p.gender,
+                birth_date=p.birth_date,
+                height_cm=p.height_cm,
+                weight_kg=p.weight_kg,
+                activity_multiplier=float(activity_level.calorie_multiplier),
+                goal=p.goal,
+                db=db,
+                user=user,
+                enforce_floor=True,
+            )
+        except CalorieSafetyError:
+            # Không tự nâng khống lên ngưỡng sàn; cho phép tạo tài khoản và chặn ở bước tạo lộ trình.
+            target = None
 
         info = UserProfile(
             user_id=user.id,
@@ -320,9 +327,6 @@ def update_me(
     user: User = Depends(get_current_user),
 ):
     """Cập nhật thông tin cá nhân + hồ sơ sức khỏe của chính mình."""
-    # Khóa dòng users FOR UPDATE trước khi đọc/ghi để đồng bộ với job nền sinh lộ trình
-    user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
-    db.refresh(user)
     info = user.profile
     if info is None:
         info = UserProfile(user_id=user.id)
@@ -361,25 +365,6 @@ def update_me(
             setattr(info, field, val)
             changed_profile = True
 
-    # Tính lại calo mục tiêu nếu hồ sơ đầy đủ và có thay đổi
-    if changed_profile and all([
-        info.gender, info.birth_date,
-        metric and metric.height_cm, metric and metric.weight_kg,
-        info.activity_level, info.goal,
-    ]):
-        info.daily_calorie_target = resolve_calorie_target(  # type: ignore
-            gender=str(info.gender),
-            birth_date=info.birth_date,  # type: ignore
-            height_cm=float(metric.height_cm),  # type: ignore
-            weight_kg=float(metric.weight_kg),  # type: ignore
-            activity_multiplier=float(
-                selected_activity_level.calorie_multiplier
-                if selected_activity_level is not None
-                else info.activity_level_ref.calorie_multiplier
-            ),
-            goal=str(info.goal),
-        )
-
     # Cập nhật bệnh nền + dị ứng nếu có gửi lên
     if payload.condition_ids is not None:
         db.query(UserMedicalCondition).filter(
@@ -405,6 +390,38 @@ def update_me(
         info.ai_local_only = payload.ai_local_only  # type: ignore
         # Bật "chỉ AI nội bộ" = rút lại đồng ý gửi dữ liệu ra AI đám mây (và ngược lại)
         consent.record(db, user.id, "CLOUD_AI", not payload.ai_local_only, source="PROFILE")
+
+    db.flush()
+    db.refresh(user)
+    db.refresh(info)
+
+    # Tính lại calo mục tiêu nếu hồ sơ đầy đủ và có thay đổi
+    if changed_profile and all([
+        info.gender, info.birth_date,
+        metric and metric.height_cm, metric and metric.weight_kg,
+        info.activity_level, info.goal,
+    ]):
+        try:
+            info.daily_calorie_target = resolve_calorie_target(  # type: ignore
+                gender=str(info.gender),
+                birth_date=info.birth_date,  # type: ignore
+                height_cm=float(metric.height_cm),  # type: ignore
+                weight_kg=float(metric.weight_kg),  # type: ignore
+                activity_multiplier=float(
+                    selected_activity_level.calorie_multiplier
+                    if selected_activity_level is not None
+                    else info.activity_level_ref.calorie_multiplier
+                ),
+                goal=str(info.goal),
+                db=db,
+                user=user,
+                enforce_floor=True,
+            )
+        except CalorieSafetyError:
+            info.daily_calorie_target = None  # type: ignore
+
+    # Kiểm tra lại lộ trình đang ACTIVE theo dị ứng/bệnh nền mới; nếu mất an toàn thì ngừng gợi ý.
+    plan_generator.deactivate_unsafe_active_plans(db, user)
 
     db.commit()
     db.refresh(user)

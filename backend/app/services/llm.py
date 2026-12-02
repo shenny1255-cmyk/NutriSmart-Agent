@@ -134,23 +134,12 @@ def _usage(resp, model: str) -> dict:
             "output_tokens": getattr(um, "candidates_token_count", None)}
 
 
-def _remaining_timeout(timeout: float, deadline_monotonic: float | None) -> float:
-    """Giới hạn timeout mỗi thao tác mạng theo hạn chung (SDK chỉ giới hạn từng request đơn lẻ)."""
-    if deadline_monotonic is None:
-        return timeout
-    rem = deadline_monotonic - time.monotonic()
-    if rem <= 0:
-        raise LLMError("Đã vượt quá thời gian xử lý tối đa.")
-    return max(1.0, min(timeout, rem))
-
-
 def _gemini_chat(messages: list[dict], *, timeout=180.0, max_tokens=None, temperature=None,
-                 json_schema=None, deadline_monotonic: float | None = None) -> tuple[str, dict]:
+                 json_schema=None) -> tuple[str, dict]:
+    client = _gemini_client(timeout)
     system, contents = to_gemini_contents(messages)
     last: Exception | None = None
     for model in _gemini_models():
-        per_call_timeout = _remaining_timeout(timeout, deadline_monotonic)
-        client = _gemini_client(per_call_timeout)
         try:
             resp = client.models.generate_content(
                 model=model, contents=contents,
@@ -163,8 +152,6 @@ def _gemini_chat(messages: list[dict], *, timeout=180.0, max_tokens=None, temper
         except Exception as e:  # noqa: BLE001 - thử model kế tiếp (ngừng phục vụ, quá tải, quota)
             last = e
             log.warning("Gemini %s lỗi: %s", model, e)
-            if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
-                break
     raise LLMError(f"Không gọi được Gemini: {last}")
 
 
@@ -250,13 +237,11 @@ def _friendly_local_error(user, *, is_fallback: bool = False) -> LLMError:
 
 def chat(messages: list[dict], *, user=None, purpose: str = "chat", ollama_model: str | None = None,
          timeout: float = 180.0, max_tokens: int | None = None, temperature: float | None = None,
-         json_schema: dict | None = None, ollama_options: dict | None = None,
-         deadline_monotonic: float | None = None) -> str:
+         json_schema: dict | None = None, ollama_options: dict | None = None) -> str:
     """Trả về toàn bộ câu trả lời. Ném LLMError nếu mọi nhà cung cấp đều thất bại."""
     provider = resolve_provider(user)
-    effective_timeout = _remaining_timeout(timeout, deadline_monotonic)
-    local = dict(model=ollama_model, timeout=effective_timeout, max_tokens=max_tokens,
-                 temperature=temperature, json_schema=json_schema, ollama_options=ollama_options)
+    local = dict(model=ollama_model, timeout=timeout, max_tokens=max_tokens, temperature=temperature,
+                 json_schema=json_schema, ollama_options=ollama_options)
     if provider == "ollama":
         try:
             return _ollama_chat(messages, **local)
@@ -269,17 +254,15 @@ def chat(messages: list[dict], *, user=None, purpose: str = "chat", ollama_model
     safe, report = privacy.anonymize_messages(messages, full_name=_full_name(user))
     t0 = time.perf_counter()
     try:
-        text, usage = _gemini_chat(safe, timeout=effective_timeout, max_tokens=max_tokens,
-                                   temperature=temperature, json_schema=json_schema,
-                                   deadline_monotonic=deadline_monotonic)
+        text, usage = _gemini_chat(safe, timeout=timeout, max_tokens=max_tokens,
+                                   temperature=temperature, json_schema=json_schema)
     except Exception as e:  # noqa: BLE001
         _audit_external_call(**_audit_kwargs(user, purpose, safe, report, t0),
                              model=None, ok=False, error=str(e)[:300])
-        if settings.LLM_FALLBACK_LOCAL and (deadline_monotonic is None or time.monotonic() < deadline_monotonic):
+        if settings.LLM_FALLBACK_LOCAL:
             log.warning("Cloud LLM lỗi (%s) - chuyển sang Ollama nội bộ", e)
             try:
-                fb_timeout = _remaining_timeout(timeout, deadline_monotonic)
-                return _ollama_chat(messages, **{**local, "timeout": fb_timeout})   # chạy nội bộ: không cần ẩn danh
+                return _ollama_chat(messages, **local)   # chạy nội bộ: không cần ẩn danh
             except LLMError as fallback_err:
                 log.warning("Fallback Ollama chat lỗi: %s", fallback_err)
                 raise _friendly_local_error(user, is_fallback=True) from fallback_err

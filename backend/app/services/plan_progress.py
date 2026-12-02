@@ -142,11 +142,6 @@ def _context(
     if plan is None:
         raise LookupError("Không tìm thấy lộ trình")
 
-    from app.services import guardrails
-    safety = guardrails.active_plan_safety_status(db, user, plan)
-    if not safety["allowed"]:
-        raise RuntimeError(safety["message"] or "Lộ trình hiện tại không còn an toàn với hồ sơ; vui lòng tạo lại lộ trình mới.")
-
     checkin = db.query(PlanCheckin).filter(
         PlanCheckin.user_id == user.id,
         PlanCheckin.plan_id == plan.id,
@@ -239,26 +234,11 @@ def _mobile_plan_context(
     user: User,
     progress_date: date,
 ) -> tuple[NutritionPlan, PlanCheckin, PlanCheckinSeries, dict] | None:
-    # Ưu tiên kỳ OPEN thuộc chương trình ACTIVE (tránh lấy nhầm kỳ cũ đã CANCELLED khi tạo lại lộ trình cùng ngày)
-    checkin = (
-        db.query(PlanCheckin)
-        .join(PlanCheckinSeries, PlanCheckinSeries.id == PlanCheckin.series_id)  # type: ignore[arg-type]
-        .filter(
-            PlanCheckin.user_id == user.id,
-            PlanCheckin.status == "OPEN",  # type: ignore[arg-type]
-            PlanCheckinSeries.status == "ACTIVE",  # type: ignore[arg-type]
-            PlanCheckin.start_date <= progress_date,  # type: ignore[arg-type]
-            PlanCheckin.period_end >= progress_date,  # type: ignore[arg-type]
-        )
-        .order_by(PlanCheckin.created_at.desc(), PlanCheckin.period_number.desc())  # type: ignore[arg-type]
-        .first()
-    )
-    if checkin is None:
-        checkin = db.query(PlanCheckin).filter(
-            PlanCheckin.user_id == user.id,
-            PlanCheckin.start_date <= progress_date,  # type: ignore[arg-type]
-            PlanCheckin.period_end >= progress_date,  # type: ignore[arg-type]
-        ).order_by(PlanCheckin.created_at.desc(), PlanCheckin.period_number.desc()).first()  # type: ignore[arg-type]
+    checkin = db.query(PlanCheckin).filter(
+        PlanCheckin.user_id == user.id,
+        PlanCheckin.start_date <= progress_date,  # type: ignore[arg-type]
+        PlanCheckin.period_end >= progress_date,  # type: ignore[arg-type]
+    ).order_by(PlanCheckin.period_number.desc()).first()  # type: ignore[arg-type]
     if checkin is None:
         return None
 
@@ -292,9 +272,6 @@ def mobile_exercise_status(
     if context is None:
         return None
     plan, checkin, series, day = context
-    from app.services import guardrails
-    if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
-        return None
     exercise_name, _, plan_kcal = _resolve_exercise_data(db, user, day)
     required_kcal = max(float(settings.MOBILE_EXERCISE_MIN_KCAL), plan_kcal)
 
@@ -765,9 +742,6 @@ def sync_meal_log_with_plan(
     plan, checkin, series, _ = context
     if series.status != "ACTIVE" or checkin.status != "OPEN":
         return None
-    from app.services import guardrails
-    if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
-        return None
 
     progress = (
         db.query(PlanDailyProgress)
@@ -827,9 +801,6 @@ def sync_activity_log_with_plan(
 
     plan, checkin, series, day = context
     if series.status != "ACTIVE" or checkin.status != "OPEN":
-        return None
-    from app.services import guardrails
-    if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
         return None
 
     _, target_minutes, target_kcal = _resolve_exercise_data(db, user, day)

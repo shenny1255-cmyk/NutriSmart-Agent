@@ -176,12 +176,10 @@ def gather_context(db: Session, user: User, tracking_days: int = 7) -> dict:
             .first()
         )
         if plan:
-            from app.services import guardrails
-            if guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
-                ctx["active_plan"] = {
-                    "version": plan.version,
-                    "daily_kcal_target": plan.daily_kcal_target,
-                }
+            ctx["active_plan"] = {
+                "version": plan.version,
+                "daily_kcal_target": plan.daily_kcal_target,
+            }
     except Exception:
         pass
 

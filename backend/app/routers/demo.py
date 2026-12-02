@@ -11,7 +11,7 @@ from app.models import (
     User, UserProfile, NutritionPlan, UserMedicalCondition, UserAllergen
 )
 from app.security import hash_password, create_access_token
-from app.services.calorie import resolve_calorie_target
+from app.services.calorie import CalorieSafetyError, resolve_calorie_target
 from app.services import guardrails, plan_checkin, plan_generator
 from app.services.activity_levels import get_activity_level
 
@@ -107,16 +107,22 @@ def seed_demo(db: Session = Depends(get_db)):
         "activity_level": 3,
         "goal": "LOSE_WEIGHT",
     }
-    target = resolve_calorie_target(  # type: ignore
-        gender=str(profile_args["gender"]),
-        birth_date=profile_args["birth_date"],  # type: ignore
-        height_cm=float(profile_args["height_cm"]),  # type: ignore
-        weight_kg=float(profile_args["weight_kg"]),  # type: ignore
-        activity_multiplier=float(
-            get_activity_level(db, int(profile_args["activity_level"])).calorie_multiplier
-        ),
-        goal=str(profile_args["goal"]),
-    )
+    try:
+        target = resolve_calorie_target(
+            gender=str(profile_args["gender"]),
+            birth_date=profile_args["birth_date"],
+            height_cm=float(profile_args["height_cm"]),
+            weight_kg=float(profile_args["weight_kg"]),
+            activity_multiplier=float(
+                get_activity_level(db, int(profile_args["activity_level"])).calorie_multiplier
+            ),
+            goal=str(profile_args["goal"]),
+            db=db,
+            user=user,
+            enforce_floor=True,
+        )
+    except CalorieSafetyError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
     if not user.profile:
         user.profile = UserProfile(user_id=user.id, full_name=DEMO_NAME)
@@ -189,22 +195,16 @@ def seed_demo(db: Session = Depends(get_db)):
             "w": round(float(profile_args["weight_kg"]) + d * 0.1, 2),  # type: ignore
         })
 
-    # 7. Một lộ trình đang active và đã đến hạn check-in 14 ngày (qua kiểm tra an toàn Pha 0)
+    # 7. Một lộ trình đang active và đã đến hạn check-in 14 ngày (qua kiểm duyệt an toàn)
     db.flush()
     db.refresh(user)
     demo_profile = guardrails.profile_from_user(user)
-    plan_content = plan_generator.fallback_content(target, profile=demo_profile)
     exercises_catalog = plan_generator.load_exercises_catalog(db)
-    ok, reasons, sanitized = guardrails.validate_plan_for_activation(
-        plan_content,
-        demo_profile,
-        target_kcal=target,
+    plan_content = plan_generator.fallback_content(
+        target,
+        profile=demo_profile,
         exercises_catalog=exercises_catalog,
-        weight_kg=float(profile_args["weight_kg"]),
     )
-    if not ok or sanitized is None:
-        raise HTTPException(422, f"Thực đơn demo không đạt kiểm tra an toàn: {reasons}")
-    plan_content = sanitized
     plan = NutritionPlan(
         user_id=user.id,
         version=1,

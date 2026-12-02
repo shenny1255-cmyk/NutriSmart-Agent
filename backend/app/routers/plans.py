@@ -1,9 +1,10 @@
+from dataclasses import replace
 from datetime import date
+import time
 from typing import cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user, require_role
@@ -27,7 +28,7 @@ from app.services import (
     plan_progress,
 )
 from app.services.activity_levels import get_activity_level
-from app.services.calorie import resolve_calorie_target
+from app.services.calorie import CalorieSafetyError, resolve_calorie_target
 from app.services.nutrition_context import gather_context
 from app.schemas import validate_body_metrics
 
@@ -72,10 +73,39 @@ def _active_plan_or_404(db: Session, user: User) -> NutritionPlan:
     return plan
 
 
+def _is_plan_unsafe(db: Session, user: User, plan: NutritionPlan) -> bool:
+    if not isinstance(getattr(plan, "content", None), dict) or not plan.content.get("days"):
+        return False
+    catalog = plan_generator.load_exercises_catalog(db)
+    prof = replace(guardrails.profile_from_user(user), daily_kcal_target=plan.daily_kcal_target)
+    warnings = guardrails.check_plan(
+        plan.content,
+        prof,
+        exercises_catalog=catalog,
+        check_target_deviation=False,
+    )
+    return bool(guardrails.blocking_violations(warnings))
+
+
+def _ensure_active_plan_safe_or_409(db: Session, user: User) -> None:
+    if plan_generator.deactivate_unsafe_active_plans(db, user):
+        db.commit()
+        raise HTTPException(
+            409,
+            "Lộ trình hiện tại không còn an toàn với hồ sơ sức khỏe và đã được ngừng gợi ý.",
+        )
+
+
 def _visible_plan_or_404(db: Session, user: User) -> NutritionPlan:
     plan = plan_evaluator.active_plan(db, user)
+    deactivated_unsafe = False
+    if plan is not None and _is_plan_unsafe(db, user, plan):
+        plan_generator.deactivate_unsafe_active_plans(db, user)
+        db.commit()
+        plan = None
+        deactivated_unsafe = True
     if plan is None:
-        plan = (
+        completed = (
             db.query(NutritionPlan)
             .filter(
                 NutritionPlan.user_id == user.id,
@@ -84,7 +114,14 @@ def _visible_plan_or_404(db: Session, user: User) -> NutritionPlan:
             .order_by(NutritionPlan.version.desc())  # type: ignore
             .first()
         )
+        if completed is not None and not _is_plan_unsafe(db, user, completed):
+            plan = completed
     if plan is None:
+        if deactivated_unsafe:
+            raise HTTPException(
+                404,
+                "Lộ trình hiện tại không còn an toàn với hồ sơ sức khỏe và đã được ngừng gợi ý. Vui lòng tạo lộ trình mới.",
+            )
         raise HTTPException(404, "Chưa có lộ trình nào")
     return plan
 
@@ -117,29 +154,6 @@ def active_plan(
 
     res = plan_generator.plan_to_dict(db, plan, user)
     res["days_elapsed"] = (plan_progress.today_vn() - plan.start_date).days  # type: ignore
-    safety = (
-        guardrails.active_plan_safety_status(db, user, plan)
-        if plan.status == "ACTIVE"
-        else {"allowed": True, "reason_code": None, "message": None, "reasons": []}
-    )
-    if not safety["allowed"]:
-        res["blocked"] = True
-        res["block_reason_code"] = safety["reason_code"]
-        res["block_message"] = safety["message"]
-        res["content"] = None
-        res["exercise_targets"] = []
-        res["warnings"] = safety["reasons"]
-        res["current_checkin"] = None
-        res["program"] = None
-        res["daily_progress"] = []
-        res["program_days"] = []
-        res["program_checkins"] = []
-        res["program_summary"] = None
-        return res
-
-    res["blocked"] = False
-    res["block_reason_code"] = None
-    res["block_message"] = None
     # Ngưỡng kcal vận động theo ngày mẫu - UI hiển thị đúng con số logic tự tick dùng
     res["exercise_targets"] = plan_progress.exercise_targets(db, user, plan)
     try:
@@ -266,6 +280,7 @@ def day_progress(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    _ensure_active_plan_safe_or_409(db, user)
     return _progress_call(db,
         lambda: plan_progress.get_progress(db, user, plan_id, progress_date)
     )
@@ -279,6 +294,7 @@ def save_day_progress(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    _ensure_active_plan_safe_or_409(db, user)
     def action():
         result = plan_progress.save_progress(
             db, user, plan_id, progress_date, cast(list[str], payload.checked_items)
@@ -296,6 +312,7 @@ def complete_day_progress(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    _ensure_active_plan_safe_or_409(db, user)
     def action():
         result = plan_progress.complete_progress(
             db, user, plan_id, progress_date, cast(list[str], payload.checked_items)
@@ -312,6 +329,7 @@ def reset_day_progress(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    _ensure_active_plan_safe_or_409(db, user)
     def action():
         result = plan_progress.reset_progress(db, user, plan_id, progress_date)
         db.commit()
@@ -327,8 +345,6 @@ def generate_plan(
 ):
     """Sinh thực đơn bằng LLM dựa trên profile + bệnh nền + dị ứng + calo mục tiêu."""
     _require_complete_profile_for_plan(db, user)
-    if hasattr(db, "query"):
-        user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()  # type: ignore
     baseline = body_metrics.latest_body_metric(db, user.id)
     active = plan_evaluator.active_plan(db, user)
 
@@ -338,8 +354,7 @@ def generate_plan(
         if payload.expected_active_plan_id != active.id:
             raise HTTPException(409, "Lộ trình hiện tại đã thay đổi; vui lòng tải lại trang")
 
-        safety = guardrails.active_plan_safety_status(db, user, active)
-        if safety["allowed"]:
+        if not (hasattr(db, "query") and _is_plan_unsafe(db, user, active)):
             current = plan_checkin.get_current_checkin(db, user)
             if current and current.status == "COMPLETED" and not current.decision:
                 raise HTTPException(409, "Vui lòng chốt quyết định check-in trước khi tạo chương trình mới")
@@ -354,17 +369,25 @@ def generate_plan(
             )
 
     target, profile_snapshot = _save_generation_metrics(db, user, payload)
-    try:
-        job = plan_jobs.enqueue(
-            user.id,
-            target_kcal=target,
-            duration_months=payload.duration_months,
-            expected_active_plan_id=active.id if active else None,
-            profile_data=profile_snapshot,
-            baseline_weight_kg=payload.weight_kg,
-        )
-    except RuntimeError as exc:
-        raise HTTPException(409, str(exc)) from exc
+    plan_generator.pop_last_safety_error(user.id)
+    job = plan_jobs.enqueue(
+        user.id,
+        target_kcal=target,
+        duration_months=payload.duration_months,
+        expected_active_plan_id=active.id if active else None,
+        profile_data=profile_snapshot,
+        baseline_weight_kg=payload.weight_kg,
+    )
+    if isinstance(job, plan_jobs.PlanJob):
+        deadline = time.monotonic() + 1.5
+        while job.status in ("QUEUED", "RUNNING") and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if job.status == "FAILED":
+            safety_err = plan_generator.pop_last_safety_error(user.id)
+            if safety_err is not None or (
+                job.error and job.error.startswith("Thực đơn không đạt kiểm tra an toàn:")
+            ):
+                raise HTTPException(422, detail=str(safety_err or job.error))
     return {"job_id": job.id, "status": job.status}
 
 
@@ -380,14 +403,21 @@ def _save_generation_metrics(
 
     validate_body_metrics(payload.height_cm, payload.weight_kg)
     activity = get_activity_level(db, int(info.activity_level))
-    target = resolve_calorie_target(
-        gender=str(info.gender),
-        birth_date=info.birth_date,
-        height_cm=payload.height_cm,
-        weight_kg=payload.weight_kg,
-        activity_multiplier=float(activity.calorie_multiplier),
-        goal=str(info.goal),
-    )
+    try:
+        target = resolve_calorie_target(
+            gender=str(info.gender),
+            birth_date=info.birth_date,
+            height_cm=payload.height_cm,
+            weight_kg=payload.weight_kg,
+            activity_multiplier=float(activity.calorie_multiplier),
+            goal=str(info.goal),
+            db=db,
+            user=user,
+            enforce_floor=True,
+        )
+    except CalorieSafetyError as exc:
+        db.rollback()
+        raise HTTPException(422, detail=str(exc)) from exc
     body_metrics.upsert_body_metric(
         db,
         user.id,
@@ -415,23 +445,16 @@ def generate_plan_status(
     if not job:
         raise HTTPException(404, "Không tìm thấy tác vụ sinh lộ trình")
     if job.status == "DONE":
-        return {
-            "job_id": job.id,
-            "job_type": job.job_type,
-            "status": job.status,
-            "plan_id": job.plan_id,
-            "next_checkin_id": job.next_checkin_id,
-        }
+        return {"job_id": job.id, "status": job.status, "plan_id": job.plan_id}
     if job.status == "FAILED":
-        return {
-            "job_id": job.id,
-            "job_type": job.job_type,
-            "status": job.status,
-            "error_code": job.error_code,
-            "error_message": job.error_message or job.error or "Không thể tạo lộ trình",
-            "error": job.error or job.error_message or "Không thể tạo lộ trình",
-        }
-    return {"job_id": job.id, "job_type": job.job_type, "status": job.status}
+        safety_err = plan_generator.pop_last_safety_error(user.id)
+        if safety_err is not None or (
+            job.error and job.error.startswith("Thực đơn không đạt kiểm tra an toàn:")
+        ):
+            raise HTTPException(422, detail=str(safety_err or job.error))
+        return {"job_id": job.id, "status": job.status,
+                "error": job.error or "Không thể tạo lộ trình"}
+    return {"job_id": job.id, "status": job.status}
 
 
 @router.post("/evaluate", include_in_schema=False)
@@ -445,6 +468,7 @@ def evaluate_plan(
 
 
 def _current_checkin_or_create(db: Session, user: User) -> PlanCheckin:
+    _ensure_active_plan_safe_or_409(db, user)
     current = plan_checkin.get_current_checkin(db, user)
     if current and current.status == "OPEN":
         return current
@@ -558,27 +582,6 @@ def decide_checkin(
     user: User = Depends(get_current_user),
 ):
     try:
-        if payload.action == "APPLY_ADJUSTMENT":
-            params = plan_checkin.prepare_adjustment_job_params(db, user, checkin_id)
-            db.commit()
-            job = plan_jobs.enqueue(
-                user.id,
-                job_type="ADJUSTMENT",
-                target_id=params["checkin_id"],
-                target_kcal=params["target_kcal"],
-                expected_active_plan_id=params["expected_active_plan_id"],
-                note=params["note"],
-                expected_recommendation=params["expected_recommendation"],
-                expected_proposed_kcal=params["expected_proposed_kcal"],
-            )
-            return JSONResponse(
-                status_code=202,
-                content={
-                    "job_id": job.id,
-                    "status": job.status,
-                    "job_type": job.job_type,
-                },
-            )
         checkin, next_period = plan_checkin.decide_checkin(db, user, checkin_id, payload.action)
         db.commit()
         return {
@@ -590,6 +593,9 @@ def decide_checkin(
     except LookupError as exc:
         db.rollback()
         raise HTTPException(404, str(exc)) from exc
+    except (CalorieSafetyError, plan_generator.PlanSafetyError) as exc:
+        db.rollback()
+        raise HTTPException(422, detail=str(exc)) from exc
     except (RuntimeError, ValueError) as exc:
         db.rollback()
         raise HTTPException(409, str(exc)) from exc

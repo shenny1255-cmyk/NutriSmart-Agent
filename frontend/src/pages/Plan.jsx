@@ -320,9 +320,6 @@ function adherenceValue(value) {
 
 function CheckinPanel({ checkin, onChanged, onError }) {
   const [busy, setBusy] = useState(false);
-  const [adjusting, setAdjusting] = useState(false);
-  const adjustJobKey = 'nutrismart_plan_adjust_job';
-  const adjustPollRef = useRef(0);
   const canSimulate = localStorage.getItem('role') === 'ADMIN';
   const draftKey = checkin ? `nutrismart_checkin_draft_${checkin.id}` : null;
   const [form, setForm] = useState({
@@ -393,64 +390,11 @@ function CheckinPanel({ checkin, onChanged, onError }) {
     }
   }
 
-  async function waitForAdjustment(jobId) {
-    const runId = ++adjustPollRef.current;
-    setAdjusting(true);
-    try {
-      let job = { status: 'QUEUED' };
-      while (job.status === 'QUEUED' || job.status === 'RUNNING') {
-        await new Promise((resolve) => window.setTimeout(resolve, 3000));
-        if (adjustPollRef.current !== runId) return;
-        job = await api.generatePlanStatus(jobId);
-      }
-      if (adjustPollRef.current !== runId) return;
-      window.localStorage.removeItem(adjustJobKey);
-      if (job.status !== 'DONE') {
-        onError(job.error_message || job.error || 'Không áp dụng được điều chỉnh lộ trình.');
-        return;
-      }
-      onChanged();
-    } catch (error) {
-      if (adjustPollRef.current !== runId) return;
-      window.localStorage.removeItem(adjustJobKey);
-      if (error.status === 404) {
-        onError('Tác vụ điều chỉnh không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử bấm Áp dụng lại.');
-      } else {
-        onError(typeof error.detail === 'string' ? error.detail : (error.message || 'Không áp dụng được điều chỉnh.'));
-      }
-    } finally {
-      if (adjustPollRef.current === runId) setAdjusting(false);
-    }
-  }
-
-  useEffect(() => {
-    const raw = window.localStorage.getItem(adjustJobKey);
-    if (!raw) return undefined;
-    try {
-      const saved = JSON.parse(raw);
-      if (checkin?.decision || (saved?.checkinId && checkin?.id && saved.checkinId !== checkin.id)) {
-        window.localStorage.removeItem(adjustJobKey);
-        return undefined;
-      }
-      if (saved?.jobId && checkin?.id && saved.checkinId === checkin.id) {
-        waitForAdjustment(saved.jobId);
-      }
-    } catch {
-      window.localStorage.removeItem(adjustJobKey);
-    }
-    return () => { adjustPollRef.current += 1; };
-  }, [checkin?.id, checkin?.decision]);
-
   async function decide(action) {
     setBusy(true);
     onError(null);
     try {
-      const res = await api.decideCheckin(checkin.id, action);
-      if (action === 'APPLY_ADJUSTMENT' && res?.job_id) {
-        window.localStorage.setItem(adjustJobKey, JSON.stringify({ jobId: res.job_id, checkinId: checkin.id }));
-        await waitForAdjustment(res.job_id);
-        return;
-      }
+      await api.decideCheckin(checkin.id, action);
       onChanged();
     } catch (error) {
       onError(typeof error.detail === 'string' ? error.detail : 'Không áp dụng được quyết định.');
@@ -583,7 +527,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
         </form>
       )}
 
-      {checkin.status === 'COMPLETED' && <CheckinResult checkin={checkin} busy={busy || adjusting} adjusting={adjusting} onDecide={decide} onReopen={reopen} />}
+      {checkin.status === 'COMPLETED' && <CheckinResult checkin={checkin} busy={busy} onDecide={decide} onReopen={reopen} />}
       {checkin.status === 'MISSED' && <p className="text-sm text-danger">Đợt này đã quá thời gian theo dõi.</p>}
       {checkin.status === 'CANCELLED' && <p className="text-sm font-medium text-ink-2">Đợt này đã bị hủy do lộ trình thay đổi.</p>}
     </section>
@@ -619,7 +563,7 @@ function RatingField({ label, value, onChange }) {
   );
 }
 
-function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
+function CheckinResult({ checkin, busy, onDecide, onReopen }) {
   const hasSafety = checkin.safety_flags?.length > 0;
   return (
     <div className="space-y-4">
@@ -645,12 +589,6 @@ function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
           ? 'Đang tạo nhận xét cá nhân hóa…'
           : 'Hãy tiếp tục theo dõi và ghi nhật ký đều đặn.')}
       </p>
-      {adjusting && (
-        <div className="flex items-center gap-2 rounded-md bg-info-soft p-3 text-sm font-medium text-info">
-          <RefreshCw size={16} className="animate-spin shrink-0" />
-          <span>AI đang điều chỉnh thực đơn theo mức {checkin.proposed_kcal_target} kcal, bạn có thể chờ hoặc tải lại trang sau…</span>
-        </div>
-      )}
       {!checkin.decision && (
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" disabled={busy} onClick={onReopen}

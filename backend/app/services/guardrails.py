@@ -1,53 +1,50 @@
-"""Warning Engine - lớp guardrail rule-based chạy SAU khi AI trả kết quả (kế hoạch ĐATN v2, mục 2.5).
+"""Warning Engine & Plan Safety Guardrails - lớp kiểm duyệt rule-based (Python thuần).
 
 Nguyên tắc:
 - Deterministic, không nhờ LLM tự kiểm tra chính nó.
 - Áp dụng cho cả 3 đầu ra AI: thực đơn sinh ra, kết quả quét ảnh, câu trả lời chat.
-- Dị ứng ưu tiên recall hơn precision: nghi ngờ thì cảnh báo.
+- Dị ứng ưu tiên recall hơn precision: nghi ngờ thì cảnh báo/chặn.
 - Mỗi rule bệnh lý ghi nguồn tham khảo.
-
-> Ứng dụng chỉ hỗ trợ, không thay thế chẩn đoán/tư vấn y khoa. Tình trạng kiểm chứng
-> từng nguồn (đã xác minh số quyết định / còn cần đọc bản gốc): eval/sources.md
-
-Mỗi cảnh báo là dict: {level, code, message, source, context}
-- level: DANGER (đỏ) | WARNING (vàng) | INFO (xanh)
-- code:  ALLERGEN | CONDITION | KCAL_LOW | KCAL_HIGH | TARGET_LOW | LOW_CONFIDENCE | NO_GROUNDING
+- Trong check_plan(), tách rõ 2 mức:
+  + severity = "BLOCK" (level = "DANGER"): chặn cứng không cho lưu/kích hoạt lộ trình.
+  + severity = "WARNING" (level = "WARNING" | "INFO"): cảnh báo nhẹ, vẫn cho lưu nhưng gắn cờ.
 """
 from __future__ import annotations
 
-import copy
 import json
 import re
 import unicodedata
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from app.services.calorie import calories_burned
+from app.services.calorie import (  # noqa: F401 - re-export để giữ tương thích caller cũ
+    MIN_KCAL_BY_GENDER,
+    MIN_KCAL_DEFAULT,
+    min_kcal_for,
+)
 
 LEVEL_ORDER = ["DANGER", "WARNING", "INFO"]
 
 # ---------- Ngưỡng ----------
 
-# Mức calo tối thiểu/ngày theo giới tính: chế độ giảm cân của Guideline AHA/ACC/TOS 2013 về
-# quản lý thừa cân, béo phì kê 1.200-1.500 kcal (nữ) và 1.500-1.800 kcal (nam) → lấy cận dưới.
-# Không rõ giới tính → mốc thấp hơn để không báo động giả.
-MIN_KCAL_BY_GENDER = {"FEMALE": 1200, "MALE": 1500}
-MIN_KCAL_DEFAULT = 1200
-
 # Vượt quá 120% chỉ tiêu ngày → cảnh báo vàng.
 KCAL_HIGH_RATIO = 1.2
 
-# Vùng tin cậy của Vision. Đây chỉ là GIẢ THUYẾT BAN ĐẦU (mục 2.4.2): confidence do LLM
-# tự báo cáo, chưa hiệu chỉnh - cần chọn lại từ reliability diagram trên bộ ảnh cân thật.
+# Ngưỡng kỹ thuật kiểm tra độ lệch tổng kcal/ngày trong check_plan():
+# lệch > ±25% so với target → BLOCK; lệch nhẹ 15%-25% → WARNING.
+KCAL_BLOCK_DEVIATION_RATIO = 0.25
+KCAL_WARN_DEVIATION_RATIO = 0.15
+
+# Ngưỡng tỷ lệ kcal từng bữa trong ngày 3 bữa (lệch nhẹ → WARNING).
+MEAL_MIN_SHARE_RATIO = 0.10
+MEAL_MAX_SHARE_RATIO = 0.60
+
+# Vùng tin cậy của Vision.
 CONF_HIGH = 0.7   # ≥ ngưỡng này: tự điền, người dùng chỉ bấm lưu
 CONF_LOW = 0.3    # < ngưỡng này: yêu cầu chụp lại; ở giữa: yêu cầu xác nhận khẩu phần
 
 DISCLAIMER = "NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ."
-
-
-def min_kcal_for(gender: str | None) -> int:
-    return MIN_KCAL_BY_GENDER.get((gender or "").upper(), MIN_KCAL_DEFAULT)
 
 
 # ---------- Hồ sơ dùng để kiểm tra ----------
@@ -182,6 +179,14 @@ ALLERGEN_GROUPS: dict[str, _Group] = {
     ),
 }
 
+# "Thủy sản" bao trùm cả giáp xác/nhuyễn thể lẫn cá (tách riêng để không làm phình nhóm cá/hải sản có vỏ).
+_AQUATIC_ALLERGEN_GROUP = _Group(
+    aliases=("thủy sản", "thủy hải sản"),
+    keywords=tuple(dict.fromkeys(ALLERGEN_GROUPS["shellfish"].keywords + ALLERGEN_GROUPS["fish"].keywords)),
+    negatives=("ruốc thịt", "ruốc gà", "ruốc heo", "ruốc bò", "chà bông",
+               "cá nhân", "cá thể", "cá tính", "cá cược"),
+)
+
 # Dị nguyên không qua đường ăn uống → Warning Engine thực phẩm bỏ qua.
 NON_FOOD_ALLERGENS = {"latex", "bụi nhà", "phấn hoa", "lông động vật", "penicillin", "aspirin",
                       "mạt bụi", "nấm mốc"}
@@ -191,8 +196,12 @@ NON_FOOD_ALLERGENS = {"latex", "bụi nhà", "phấn hoa", "lông động vật"
 def _resolve_allergen(name: str) -> _Group | None:
     """Tên dị nguyên người dùng khai báo → nhóm trong từ điển (hoặc nhóm nguyên văn)."""
     n = _norm(name)
+    if n.startswith("dị ứng "):
+        n = n[len("dị ứng "):].strip()
     if not n or n in NON_FOOD_ALLERGENS:
         return None
+    if n in _AQUATIC_ALLERGEN_GROUP.aliases:
+        return _AQUATIC_ALLERGEN_GROUP
     for group in ALLERGEN_GROUPS.values():
         if n in group.aliases:
             return group
@@ -269,7 +278,7 @@ def _match_in_dishes(dishes: tuple[Dish, ...], keywords: tuple[str, ...],
     return None
 
 
-# ---------- Bệnh nền: bảng chống chỉ định ----------
+# ---------- Bệnh nền: bảng chống chỉ định món ăn ----------
 
 @dataclass(frozen=True)
 class _ConditionRule:
@@ -336,30 +345,220 @@ CONDITION_RULES: dict[str, _ConditionRule] = {
     ),
 }
 
+# Bổ sung rule kiểm duyệt lộ trình cho bệnh tim mạch và dạ dày (không làm đổi eval check_food_text).
+_PLAN_EXTRA_CONDITION_RULES: dict[str, _ConditionRule] = {
+    "cardiovascular": _ConditionRule(
+        aliases=("mạch vành", "tim mạch", "bệnh tim", "suy tim", "rối loạn nhịp tim"),
+        advice="người bệnh tim mạch cần tránh thực phẩm nhiều muối, chất béo bão hòa, đồ chiên rán và rượu bia",
+        keywords=("dưa muối", "cà muối", "xúc xích", "lạp xưởng", "thịt nguội", "mì gói", "mì tôm",
+                  "đồ hộp", "nội tạng", "lòng heo", "lòng bò", "óc heo", "ba chỉ", "chiên", "rán",
+                  "gà rán", "khoai tây chiên", "nhiều muối", "bia", "rượu"),
+        negatives=("mỡ hành",),
+        source="Hội Tim mạch học Quốc gia Việt Nam - Khuyến cáo dinh dưỡng cho bệnh lý tim mạch",
+    ),
+    "gastric": _ConditionRule(
+        aliases=("trào ngược dạ dày", "đau dạ dày", "viêm loét dạ dày", "dạ dày"),
+        advice="người bệnh dạ dày/trào ngược nên tránh rượu bia, cà phê, đồ quá cay và chiên ngập dầu",
+        keywords=("bia", "rượu", "cà phê", "sa tế", "ớt cay", "chiên ngập dầu", "chiên nhiều dầu",
+                  "nước ngọt", "dưa muối", "cà muối"),
+        source="Bộ Y tế - Hướng dẫn dinh dưỡng cho người bệnh tiêu hóa",
+    ),
+}
+
 
 @lru_cache(maxsize=512)
-def _resolve_condition(name: str) -> _ConditionRule | None:
+def _resolve_condition(name: str, *, include_plan_extras: bool = False) -> _ConditionRule | None:
     n = _norm(name)
-    # Duyệt "gan nhiễm mỡ" trước "mỡ máu"... không trùng; thứ tự dict là đủ
     for rule in CONDITION_RULES.values():
         if any(alias in n for alias in rule.aliases):
             return rule
+    if include_plan_extras:
+        for rule in _PLAN_EXTRA_CONDITION_RULES.values():
+            if any(alias in n for alias in rule.aliases):
+                return rule
     return None
 
 
-# ---------- Tạo cảnh báo ----------
+# ---------- Bệnh nền: bảng chống chỉ định bài tập ----------
 
-def _w(level: str, code: str, message: str, source: str | None = None,
-       context: str | None = None) -> dict:
-    return {"level": level, "code": code, "message": message, "source": source, "context": context}
+@dataclass(frozen=True)
+class _ExerciseConditionRule:
+    aliases: tuple[str, ...]
+    max_safe_met: float
+    forbidden_keywords: tuple[str, ...]
+    advice: str
+    source: str
+    negatives: tuple[str, ...] = ("không cường độ cao", "nhẹ nhàng", "vừa phải", "cường độ thấp")
+
+
+_EXERCISE_CONDITION_RULES: tuple[_ExerciseConditionRule, ...] = (
+    _ExerciseConditionRule(
+        aliases=("tăng huyết áp", "cao huyết áp", "huyết áp cao", "tim mạch", "bệnh tim", "mạch vành", "suy tim", "rối loạn nhịp tim"),
+        max_safe_met=6.0,
+        forbidden_keywords=(
+            "hiit", "cường độ cao", "high intensity", "tabata", "crossfit",
+            "chạy nước rút", "nước rút", "sprint", "nâng tạ nặng", "tạ nặng",
+            "cử tạ", "powerlifting", "deadlift", "squat nặng", "burpee",
+            "plyometric", "nhảy dây", "leo cầu thang", "chạy bền", "chạy nhanh",
+            "boxing", "đấm bốc", "kickboxing", "gắng sức tối đa",
+        ),
+        advice="người có bệnh tim mạch / tăng huyết áp không nên tập cường độ cao, chạy nước rút hoặc nâng tạ nặng",
+        source="Hội Tim mạch học Việt Nam / ESC Guidelines on Sports Cardiology & Exercise in Patients with Cardiovascular Disease",
+    ),
+    _ExerciseConditionRule(
+        aliases=("khớp", "thoái hóa khớp", "viêm khớp", "gout", "gút", "đau khớp", "thoát vị đĩa đệm", "loãng xương", "cột sống"),
+        max_safe_met=7.0,
+        forbidden_keywords=(
+            "hiit", "cường độ cao", "high intensity", "tabata", "crossfit",
+            "chạy nước rút", "nước rút", "sprint", "nhảy dây", "burpee",
+            "plyometric", "nhảy cao", "nhảy xa", "bật nhảy", "leo cầu thang",
+            "nâng tạ nặng", "tạ nặng", "cử tạ", "powerlifting", "deadlift",
+            "chạy bộ nhanh", "bóng đá", "bóng rổ", "bóng chuyền",
+        ),
+        advice="người có bệnh lý khớp / gout nên tránh bài tập va chạm mạnh, bật nhảy hoặc tải nặng lên khớp",
+        source="Bộ Y tế - QĐ 361/QĐ-BYT (25/01/2014), Hướng dẫn chẩn đoán và điều trị các bệnh cơ xương khớp",
+    ),
+    _ExerciseConditionRule(
+        aliases=("thận mạn", "suy thận", "bệnh thận", "hen phế quản", "hen suyễn", "phổi tắc nghẽn", "copd"),
+        max_safe_met=6.0,
+        forbidden_keywords=(
+            "hiit", "cường độ cao", "high intensity", "tabata", "crossfit",
+            "chạy nước rút", "nước rút", "sprint", "nâng tạ nặng", "tạ nặng",
+            "burpee", "nhảy dây", "chạy bền", "leo cầu thang", "gắng sức tối đa",
+        ),
+        advice="người có bệnh lý thận / hô hấp không nên tập các bài gắng sức cường độ cao",
+        source="Bộ Y tế - Hướng dẫn phục hồi chức năng và vận động an toàn cho bệnh mạn tính",
+    ),
+)
+
+_DEFAULT_CONDITION_EXERCISE_RULE = _ExerciseConditionRule(
+    aliases=(),
+    max_safe_met=8.0,
+    forbidden_keywords=(
+        "hiit", "cường độ cao", "high intensity", "tabata", "crossfit",
+        "chạy nước rút", "nước rút", "sprint", "nâng tạ nặng", "tạ nặng",
+        "cử tạ", "powerlifting", "burpee", "gắng sức tối đa",
+    ),
+    advice="người có bệnh nền cần tránh bài tập cường độ cực cao khi chưa có đánh giá chuyên môn",
+    source="NutriSmart - Nguyên tắc thận trọng vận động với người có bệnh nền",
+)
+
+
+def _resolve_exercise_rule(condition_name: str) -> _ExerciseConditionRule:
+    n = _norm(condition_name)
+    for rule in _EXERCISE_CONDITION_RULES:
+        if any(alias in n for alias in rule.aliases):
+            return rule
+    return _DEFAULT_CONDITION_EXERCISE_RULE
+
+
+def _extract_exercise_text(exercise: dict | str | None) -> tuple[str, str]:
+    """Trả (tên bài tập, văn bản đầy đủ gồm tên + cường độ nếu có)."""
+    if isinstance(exercise, dict):
+        name = str(exercise.get("name") or "").strip()
+        intensity = str(exercise.get("intensity") or "").strip()
+        full = " ".join(p for p in (name, intensity) if p)
+        return name, full
+    if isinstance(exercise, str):
+        text = exercise.strip()
+        return text, text
+    return "", ""
+
+
+def _lookup_exercise_met(ex_name: str, exercises_catalog: list[dict] | None) -> float | None:
+    if not exercises_catalog or not ex_name:
+        return None
+    norm_name = _norm(ex_name)
+    exact: dict[str, float] = {}
+    candidates: list[tuple[str, float]] = []
+    for item in exercises_catalog:
+        if not isinstance(item, dict):
+            continue
+        cat_name = _norm(str(item.get("name") or ""))
+        met = item.get("met") if item.get("met") is not None else item.get("met_value")
+        if not cat_name or met is None:
+            continue
+        try:
+            met_val = float(met)
+        except (TypeError, ValueError):
+            continue
+        exact[cat_name] = met_val
+        candidates.append((cat_name, met_val))
+
+    if norm_name in exact:
+        return exact[norm_name]
+    for cat_name, met_val in sorted(candidates, key=lambda x: len(x[0]), reverse=True):
+        if _word_re(cat_name).search(norm_name):
+            return met_val
+    return None
+
+
+# ---------- Tạo & phân loại cảnh báo ----------
+
+def _w(
+    level: str,
+    code: str,
+    message: str,
+    source: str | None = None,
+    context: str | None = None,
+    *,
+    severity: str | None = None,
+) -> dict:
+    item = {
+        "level": level,
+        "code": code,
+        "message": message,
+        "source": source,
+        "context": context,
+    }
+    if severity is not None:
+        item["severity"] = severity
+    return item
+
+
+def is_blocking_violation(item: dict) -> bool:
+    """True nếu cảnh báo thuộc mức BLOCK (chặn lưu/kích hoạt lộ trình)."""
+    if not isinstance(item, dict):
+        return False
+    sev = item.get("severity")
+    if sev is not None:
+        return sev == "BLOCK"
+    return item.get("level") == "DANGER"
+
+
+def blocking_violations(warnings: list[dict]) -> list[dict]:
+    """Lọc danh sách lỗi mức BLOCK."""
+    return [w for w in (warnings or []) if is_blocking_violation(w)]
+
+
+def warning_violations(warnings: list[dict]) -> list[dict]:
+    """Lọc danh sách cảnh báo nhẹ mức WARNING (vẫn cho lưu)."""
+    return [w for w in (warnings or []) if not is_blocking_violation(w)]
+
+
+def blocked_day_indices(warnings: list[dict]) -> list[int]:
+    """Danh sách chỉ số ngày (1..7) duy nhất, tăng dần có ít nhất một lỗi BLOCK."""
+    days: set[int] = set()
+    for w in blocking_violations(warnings):
+        for d in w.get("days") or ():
+            if isinstance(d, int) and d >= 1:
+                days.add(d)
+    return sorted(days)
 
 
 def _sorted(warnings: list[dict]) -> list[dict]:
     return sorted(warnings, key=lambda w: LEVEL_ORDER.index(w["level"]))
 
 
-def _allergen_warnings(text: str, profile: GuardProfile, level: str, subject: str,
-                       dishes: tuple[Dish, ...] = ()) -> list[dict]:
+def _allergen_warnings(
+    text: str,
+    profile: GuardProfile,
+    level: str,
+    subject: str,
+    dishes: tuple[Dish, ...] = (),
+    *,
+    severity: str | None = None,
+) -> list[dict]:
     out = []
     for name in profile.allergens:
         group = _resolve_allergen(name)
@@ -367,15 +566,60 @@ def _allergen_warnings(text: str, profile: GuardProfile, level: str, subject: st
             continue
         kw = _first_match(text, group.keywords, group.negatives)
         if kw:
-            out.append(_w(level, "ALLERGEN",
-                          f"{subject} có “{kw}” - bạn khai báo dị ứng {name.strip()}."))
+            out.append(_w(
+                level,
+                "ALLERGEN",
+                f"{subject} có “{kw}” - bạn khai báo dị ứng {name.strip()}.",
+                severity=severity,
+            ))
             continue
         hit = _match_in_dishes(dishes, group.keywords, group.negatives)
         if hit:
             dish, kw = hit
-            out.append(_w(level, "ALLERGEN",
-                          f"{subject} “{dish.name}” thường có “{kw}” (theo công thức phổ biến) - "
-                          f"bạn khai báo dị ứng {name.strip()}. Hãy hỏi lại người nấu."))
+            out.append(_w(
+                level,
+                "ALLERGEN",
+                f"{subject} “{dish.name}” thường có “{kw}” (theo công thức phổ biến) - "
+                f"bạn khai báo dị ứng {name.strip()}. Hãy hỏi lại người nấu.",
+                severity=severity,
+            ))
+    return out
+
+
+def _condition_warnings(
+    text: str,
+    profile: GuardProfile,
+    level: str,
+    dishes: tuple[Dish, ...] = (),
+    *,
+    include_plan_extras: bool = False,
+    severity: str | None = None,
+) -> list[dict]:
+    out = []
+    for name in profile.conditions:
+        rule = _resolve_condition(name, include_plan_extras=include_plan_extras)
+        if rule is None:
+            continue
+        kw = _first_match(text, rule.keywords, rule.negatives)
+        if kw:
+            out.append(_w(
+                level,
+                "CONDITION",
+                f"Món có “{kw}” - {rule.advice} (bệnh nền: {name.strip()}).",
+                source=rule.source,
+                severity=severity,
+            ))
+            continue
+        hit = _match_in_dishes(dishes, rule.keywords, rule.negatives)
+        if hit:
+            dish, kw = hit
+            out.append(_w(
+                level,
+                "CONDITION",
+                f"Món “{dish.name}” thường có “{kw}” - {rule.advice} (bệnh nền: {name.strip()}).",
+                source=rule.source,
+                severity=severity,
+            ))
     return out
 
 
@@ -387,22 +631,55 @@ def check_food_text(text: str, profile: GuardProfile) -> list[dict]:
     """
     dishes = match_dishes(text) if (profile.allergens or profile.conditions) else ()
     out = _allergen_warnings(text, profile, "DANGER", "Món", dishes)
-    for name in profile.conditions:
-        rule = _resolve_condition(name)
-        if rule is None:
-            continue
-        kw = _first_match(text, rule.keywords, rule.negatives)
-        if kw:
-            out.append(_w("WARNING", "CONDITION",
-                          f"Món có “{kw}” - {rule.advice} (bệnh nền: {name.strip()}).",
-                          source=rule.source))
-            continue
-        hit = _match_in_dishes(dishes, rule.keywords, rule.negatives)
-        if hit:
-            dish, kw = hit
-            out.append(_w("WARNING", "CONDITION",
-                          f"Món “{dish.name}” thường có “{kw}” - {rule.advice} (bệnh nền: {name.strip()}).",
-                          source=rule.source))
+    out.extend(_condition_warnings(text, profile, "WARNING", dishes, include_plan_extras=False))
+    return _sorted(out)
+
+
+def check_plan_meal(text: str, profile: GuardProfile) -> list[dict]:
+    """Kiểm tra một món ăn trong thực đơn lộ trình: cả dị ứng và bệnh nền đều là BLOCK."""
+    dishes = match_dishes(text) if (profile.allergens or profile.conditions) else ()
+    out = _allergen_warnings(text, profile, "DANGER", "Món", dishes, severity="BLOCK")
+    out.extend(
+        _condition_warnings(
+            text,
+            profile,
+            "DANGER",
+            dishes,
+            include_plan_extras=True,
+            severity="BLOCK",
+        )
+    )
+    return _sorted(out)
+
+
+def check_exercise(
+    exercise: dict | str | None,
+    profile: GuardProfile,
+    *,
+    exercises_catalog: list[dict] | None = None,
+) -> list[dict]:
+    """Kiểm tra bài tập theo bệnh nền: trả lỗi BLOCK nếu cường độ/loại hình chống chỉ định."""
+    if not profile.conditions:
+        return []
+    ex_name, ex_text = _extract_exercise_text(exercise)
+    if not ex_text:
+        return []
+
+    met = _lookup_exercise_met(ex_name, exercises_catalog)
+    out: list[dict] = []
+    for cond in profile.conditions:
+        rule = _resolve_exercise_rule(cond)
+        kw = _first_match(ex_text, rule.forbidden_keywords, rule.negatives)
+        met_unsafe = met is not None and met >= rule.max_safe_met
+        if kw or met_unsafe:
+            detail = f"cường độ cao (MET {met:.1f} ≥ {rule.max_safe_met:.0f})" if met_unsafe and not kw else f"“{kw}”"
+            out.append(_w(
+                "DANGER",
+                "EXERCISE_CONTRAINDICATION",
+                f"Bài tập “{ex_name}” ({detail}) không an toàn cho người có bệnh nền {cond.strip()} - {rule.advice}.",
+                source=rule.source,
+                severity="BLOCK",
+            ))
     return _sorted(out)
 
 
@@ -449,7 +726,7 @@ def compact_contexts(locations: list[tuple[int, str | None]]) -> str:
 
 
 def _merge(warnings: list[dict]) -> list[dict]:
-    """Gom cảnh báo trùng (cùng code + thông điệp) và rút gọn vị trí xuất hiện."""
+    """Gom cảnh báo trùng (cùng code + thông điệp) và rút gọn vị trí + danh sách ngày."""
     merged: dict[tuple[str, str], dict] = {}
     locs: dict[tuple[str, str], list] = {}
     for w in warnings:
@@ -461,33 +738,135 @@ def _merge(warnings: list[dict]) -> list[dict]:
     for key, w in merged.items():
         if key in locs:
             w["context"] = compact_contexts(locs[key])
+            w["days"] = sorted({day for day, _ in locs[key]})
+        else:
+            w.setdefault("days", [])
     return list(merged.values())
 
 
-def check_plan(content: dict | None, profile: GuardProfile) -> list[dict]:
-    """Kiểm tra toàn bộ thực đơn 7 ngày do AI sinh ra."""
+def check_plan(
+    content: dict | None,
+    profile: GuardProfile,
+    *,
+    exercises_catalog: list[dict] | None = None,
+    check_target_deviation: bool = True,
+) -> list[dict]:
+    """Cổng kiểm duyệt toàn bộ thực đơn: phân tách rõ mức BLOCK (DANGER) và WARNING."""
     out: list[dict] = []
     target = profile.daily_kcal_target
     minimum = min_kcal_for(profile.gender)
-    if target and target < minimum:
-        out.append(_w("DANGER", "TARGET_LOW",
-                      f"Chỉ tiêu {target} kcal/ngày thấp hơn mức tối thiểu an toàn {minimum} kcal."))
+    if target is not None and target < minimum:
+        out.append(_w(
+            "DANGER",
+            "TARGET_LOW",
+            f"Chỉ tiêu {target} kcal/ngày thấp hơn mức tối thiểu an toàn {minimum} kcal.",
+            severity="BLOCK",
+        ))
 
     days = (content or {}).get("days") if isinstance(content, dict) else None
+    all_meal_names: list[str] = []
+
     for i, day in enumerate(days or [], start=1):
-        meals = (day or {}).get("meals") or []
+        if not isinstance(day, dict):
+            continue
+        meals = day.get("meals") or []
+        if not isinstance(meals, list):
+            meals = []
+
         total = 0.0
+        meal_kcals: list[tuple[str, float]] = []
         for meal in meals:
             if not isinstance(meal, dict):
                 continue
-            for w in check_food_text(str(meal.get("name") or ""), profile):
-                out.append({**w, "_loc": (i, meal.get("type") or "Bữa")})
+            meal_type = str(meal.get("type") or "Bữa")
+            meal_name = str(meal.get("name") or "")
+            if meal_name.strip():
+                all_meal_names.append(_norm(re.sub(r"\[[^\]]*\]", "", meal_name)))
+
+            for w in check_plan_meal(meal_name, profile):
+                out.append({**w, "_loc": (i, meal_type)})
             try:
-                total += float(meal.get("kcal") or 0)
+                mk = float(meal.get("kcal") or 0)
             except (TypeError, ValueError):
-                pass
+                mk = 0.0
+            total += mk
+            meal_kcals.append((meal_type, mk))
+
         if total > 0:
-            out.extend({**w, "_loc": (i, None)} for w in check_day_kcal(total, profile))
+            if total < minimum:
+                out.append({
+                    **_w(
+                        "DANGER",
+                        "KCAL_LOW",
+                        f"Tổng {total:.0f} kcal/ngày thấp hơn mức tối thiểu an toàn {minimum} kcal.",
+                        severity="BLOCK",
+                    ),
+                    "_loc": (i, None),
+                })
+            elif target and target > 0:
+                diff_ratio = abs(total - target) / target
+                if check_target_deviation and diff_ratio > KCAL_BLOCK_DEVIATION_RATIO:
+                    out.append({
+                        **_w(
+                            "DANGER",
+                            "KCAL_DEVIATION",
+                            f"Tổng {total:.0f} kcal/ngày lệch quá ±25% so với mục tiêu {target} kcal.",
+                            severity="BLOCK",
+                        ),
+                        "_loc": (i, None),
+                    })
+                elif total > target * KCAL_HIGH_RATIO:
+                    pct = round(total / target * 100)
+                    out.append({
+                        **_w(
+                            "WARNING",
+                            "KCAL_HIGH",
+                            f"Tổng {total:.0f} kcal vượt {pct}% chỉ tiêu ngày ({target} kcal).",
+                            severity="WARNING",
+                        ),
+                        "_loc": (i, None),
+                    })
+                elif check_target_deviation and diff_ratio > KCAL_WARN_DEVIATION_RATIO:
+                    out.append({
+                        **_w(
+                            "WARNING",
+                            "KCAL_DRIFT",
+                            f"Tổng {total:.0f} kcal/ngày hơi lệch so với mục tiêu {target} kcal.",
+                            severity="WARNING",
+                        ),
+                        "_loc": (i, None),
+                    })
+
+            if len(meal_kcals) == 3:
+                for meal_type, mk in meal_kcals:
+                    if mk <= 0:
+                        continue
+                    share = mk / total
+                    if share < MEAL_MIN_SHARE_RATIO or share > MEAL_MAX_SHARE_RATIO:
+                        out.append({
+                            **_w(
+                                "WARNING",
+                                "MEAL_KCAL_IMBALANCE",
+                                f"Phân bổ năng lượng bữa {meal_type} ({mk:.0f} kcal, {round(share * 100)}%) chưa cân đối.",
+                                severity="WARNING",
+                            ),
+                            "_loc": (i, meal_type),
+                        })
+
+        if "exercise" in day and day.get("exercise") is not None:
+            for ew in check_exercise(day.get("exercise"), profile, exercises_catalog=exercises_catalog):
+                out.append({**ew, "_loc": (i, "Vận động")})
+
+    if isinstance(days, list) and len(days) >= 3 and len(all_meal_names) >= len(days) * 3:
+        unique_count = len(set(all_meal_names))
+        if unique_count < min(6, len(days) * 2):
+            out.append(_w(
+                "WARNING",
+                "LOW_VARIETY",
+                f"Thực đơn thiếu đa dạng món ăn (chỉ có {unique_count} món khác nhau trong {len(days)} ngày).",
+                severity="WARNING",
+            ))
+
     return _sorted(_merge(out))
 
 
@@ -529,241 +908,3 @@ def check_chat_reply(reply: str, profile: GuardProfile, citation_count: int) -> 
                       "Câu trả lời không dựa trên tài liệu đã được chuyên gia duyệt - "
                       "hãy tham khảo thêm ý kiến chuyên môn."))
     return _sorted(out)
-
-
-# ---------- Cổng kiểm tra an toàn trước khi kích hoạt / khi đọc lộ trình (Pha 0) ----------
-
-# Lưu ý sản phẩm:
-# - Không có cảnh báo không chứng minh món hoàn toàn không chứa dị nguyên.
-# - Kcal do AI ước tính; ngưỡng +/-20% là ngưỡng kỹ thuật chống AI bịa sai số lượng, không phải ngưỡng y khoa.
-# - Giới hạn bài tập MET < 6 với người có bệnh nền là giới hạn thận trọng của sản phẩm, không phải kết luận y khoa.
-SAFE_CONDITION_EXERCISE_MET_MAX = 6.0
-WALKING_FALLBACK_NAME = "Đi bộ"
-KCAL_DEVIATION_RATIO = 0.20
-
-
-def normalize_exercise_name(name: str | None) -> str:
-    """Chuẩn hóa NFC, chữ thường, gộp khoảng trắng; GIỮ nguyên dấu tiếng Việt."""
-    s = unicodedata.normalize("NFC", name or "").lower()
-    return re.sub(r"\s+", " ", s).strip()
-
-
-def _catalog_index(exercises_catalog: list[dict] | None) -> dict[str, dict]:
-    index: dict[str, dict] = {}
-    for ex in exercises_catalog or []:
-        if not isinstance(ex, dict):
-            continue
-        norm = normalize_exercise_name(ex.get("name"))
-        if norm:
-            index[norm] = ex
-    return index
-
-
-def _exercise_forbidden_by_rules(
-    ex_name: str,
-    profile: GuardProfile,
-    approved_rules: list[dict] | None,
-) -> dict | None:
-    if not approved_rules or not profile.conditions:
-        return None
-    norm_ex = normalize_exercise_name(ex_name)
-    norm_conds = {_norm(c) for c in profile.conditions}
-    for rule in approved_rules:
-        if not isinstance(rule, dict):
-            continue
-        if rule.get("approved") is not True or rule.get("version") is None:
-            continue
-        cond = _norm(rule.get("condition"))
-        if cond and cond not in norm_conds:
-            continue
-        for bad_ex in rule.get("forbidden_exercises") or []:
-            if normalize_exercise_name(str(bad_ex)) == norm_ex:
-                return rule
-    return None
-
-
-def validate_plan_for_activation(
-    content: dict | None,
-    profile: GuardProfile,
-    *,
-    target_kcal: int | None = None,
-    approved_condition_rules: list[dict] | None = None,
-    exercises_catalog: list[dict] | None = None,
-    weight_kg: float | None = None,
-    check_deviation: bool = True,
-    allow_exercise_fallback: bool = True,
-) -> tuple[bool, list[dict], dict | None]:
-    """Kiểm tra an toàn trước khi kích hoạt hoặc khi đọc lộ trình.
-
-    Trả về (is_valid, reasons, sanitized_content).
-    - Không thay đổi mức cảnh báo của check_food_text() / check_plan().
-    - Cảnh báo bệnh nền theo từ khóa mặc định vẫn là WARNING; chỉ BLOCK bằng
-      approved_condition_rules (có version và approved=True).
-    """
-    days = (content or {}).get("days") if isinstance(content, dict) else None
-    if not isinstance(days, list) or len(days) != 7:
-        return False, [_w("DANGER", "INVALID_STRUCTURE", "Thực đơn không đủ 7 ngày hợp lệ.")], None
-
-    sanitized = copy.deepcopy(content)
-    assert isinstance(sanitized, dict)
-    reasons: list[dict] = []
-    minimum = min_kcal_for(profile.gender)
-    effective_target = target_kcal if target_kcal is not None else profile.daily_kcal_target
-    norm_conds = {_norm(c) for c in profile.conditions}
-    ex_index = _catalog_index(exercises_catalog) if exercises_catalog is not None else None
-
-    for day_idx, day in enumerate(sanitized["days"], start=1):
-        if not isinstance(day, dict):
-            reasons.append(_w("DANGER", "INVALID_DAY", f"Ngày {day_idx} không hợp lệ."))
-            continue
-        meals = day.get("meals") or []
-        if not isinstance(meals, list) or len(meals) != 3:
-            reasons.append(_w("DANGER", "INVALID_MEALS", f"Ngày {day_idx} phải có đúng 3 bữa."))
-            continue
-
-        day_kcal = 0.0
-        for meal in meals:
-            if not isinstance(meal, dict):
-                reasons.append(_w("DANGER", "INVALID_MEAL", f"Bữa ăn ngày {day_idx} không hợp lệ."))
-                continue
-            meal_name = str(meal.get("name") or "")
-            # 1. Chặn dị ứng (dò cả tên món lẫn bảng món -> nguyên liệu qua match_dishes)
-            meal_dishes = match_dishes(meal_name) if profile.allergens else ()
-            for w in _allergen_warnings(meal_name, profile, "DANGER", "Món", meal_dishes):
-                reasons.append({**w, "context": f"Ngày {day_idx}"})
-            # 2. Chặn theo quy tắc bệnh nền ĐÃ ĐƯỢC DUYỆT & CÓ PHIÊN BẢN
-            for rule in approved_condition_rules or []:
-                if not isinstance(rule, dict):
-                    continue
-                if rule.get("approved") is not True or rule.get("version") is None:
-                    continue
-                cond = _norm(rule.get("condition"))
-                if cond and cond not in norm_conds:
-                    continue
-                kws = tuple(str(k) for k in (rule.get("forbidden_keywords") or []))
-                negs = tuple(str(n) for n in (rule.get("negatives") or []))
-                if kws and _first_match(meal_name, kws, negs):
-                    reasons.append(_w(
-                        "DANGER",
-                        str(rule.get("code") or "CONDITION_RULE_BLOCK"),
-                        str(rule.get("message") or f"Món '{meal_name}' vi phạm quy tắc bệnh nền đã duyệt."),
-                        context=f"Ngày {day_idx}",
-                    ))
-            try:
-                day_kcal += float(meal.get("kcal") or 0)
-            except (TypeError, ValueError):
-                pass
-
-        # 3. Chặn tổng kcal ngày dưới sàn an toàn
-        if day_kcal < minimum:
-            reasons.append(_w(
-                "DANGER",
-                "KCAL_LOW",
-                f"Ngày {day_idx}: tổng {day_kcal:.0f} kcal thấp hơn mức tối thiểu an toàn {minimum} kcal.",
-                context=f"Ngày {day_idx}",
-            ))
-
-        # 4. Chặn lệch quá +/-20% so với mục tiêu (ngưỡng kỹ thuật khi TẠO; bỏ qua khi ĐỌC)
-        if check_deviation and effective_target and effective_target > 0:
-            low = effective_target * (1.0 - KCAL_DEVIATION_RATIO)
-            high = effective_target * (1.0 + KCAL_DEVIATION_RATIO)
-            if day_kcal < low or day_kcal > high:
-                reasons.append(_w(
-                    "DANGER",
-                    "KCAL_DEVIATION",
-                    f"Ngày {day_idx}: tổng {day_kcal:.0f} kcal lệch quá ±20% so với mục tiêu {effective_target} kcal.",
-                    context=f"Ngày {day_idx}",
-                ))
-
-        # 5. Kiểm tra bài tập với người có bệnh nền (danh mục hoặc tự nhập)
-        if profile.conditions and ex_index is not None:
-            ex = day.get("exercise")
-            if not isinstance(ex, dict):
-                reasons.append(_w("DANGER", "INVALID_EXERCISE", f"Ngày {day_idx}: thiếu thông tin bài tập."))
-                continue
-            ex_name = str(ex.get("name") or "")
-            matched = ex_index.get(normalize_exercise_name(ex_name))
-            forbidden_rule = _exercise_forbidden_by_rules(ex_name, profile, approved_condition_rules)
-            ex_met = float(matched.get("met") or 0) if matched else None
-            ex_ok = (
-                matched is not None
-                and ex_met is not None
-                and 0 < ex_met < SAFE_CONDITION_EXERCISE_MET_MAX
-                and forbidden_rule is None
-            )
-            if not ex_ok:
-                if not allow_exercise_fallback:
-                    reasons.append(_w(
-                        "DANGER",
-                        "EXERCISE_UNSAFE",
-                        f"Ngày {day_idx}: bài tập '{ex_name}' không phù hợp với bệnh nền hiện tại "
-                        "(chỉ dùng bài trong danh mục có MET < 6).",
-                        context=f"Ngày {day_idx}",
-                    ))
-                    continue
-                walk = ex_index.get(normalize_exercise_name(WALKING_FALLBACK_NAME))
-                walk_met = float(walk.get("met") or 0) if walk else 0.0
-                walk_forbidden = (
-                    _exercise_forbidden_by_rules(WALKING_FALLBACK_NAME, profile, approved_condition_rules)
-                    if walk else None
-                )
-                if not walk or walk_met <= 0 or walk_met >= SAFE_CONDITION_EXERCISE_MET_MAX or walk_forbidden is not None:
-                    reasons.append(_w(
-                        "DANGER",
-                        "EXERCISE_UNSAFE_NO_WALKING",
-                        f"Ngày {day_idx}: bài tập không phù hợp và không tìm thấy bài '{WALKING_FALLBACK_NAME}' hợp lệ trong danh mục.",
-                        context=f"Ngày {day_idx}",
-                    ))
-                    continue
-                try:
-                    dur = int(ex.get("duration_min") or 0)
-                except (TypeError, ValueError):
-                    dur = 0
-                if dur < 1 or dur > 600:
-                    dur = 30
-                w_kg = float(weight_kg) if (weight_kg is not None and weight_kg > 0) else 60.0
-                recalc = max(1, round(calories_burned(walk_met, w_kg, dur)))
-                ex["name"] = str(walk.get("name") or WALKING_FALLBACK_NAME)
-                ex["duration_min"] = dur
-                ex["calories_kcal"] = recalc
-
-    return len(reasons) == 0, reasons, (sanitized if not reasons else None)
-
-
-def active_plan_safety_status(
-    db,
-    user,
-    plan,
-    *,
-    approved_condition_rules: list[dict] | None = None,
-) -> dict:
-    """Kiểm tra lộ trình đang ACTIVE theo hồ sơ hiện tại (không kiểm tra +/-20%)."""
-    from app.models import Exercise
-    from app.services.body_metrics import latest_body_metric
-
-    profile = replace(profile_from_user(user), daily_kcal_target=plan.daily_kcal_target)
-    metric = latest_body_metric(db, user.id)
-    weight_kg = float(metric.weight_kg) if metric and metric.weight_kg is not None else None
-    catalog = [
-        {"name": str(e.name), "met": float(e.met_value) if e.met_value is not None else None}
-        for e in db.query(Exercise).all()
-    ]
-    ok, reasons, _ = validate_plan_for_activation(
-        plan.content,
-        profile,
-        target_kcal=plan.daily_kcal_target,
-        approved_condition_rules=approved_condition_rules,
-        exercises_catalog=catalog,
-        weight_kg=weight_kg,
-        check_deviation=False,
-        allow_exercise_fallback=False,
-    )
-    if ok:
-        return {"allowed": True, "reason_code": None, "message": None, "reasons": []}
-    first = reasons[0]
-    return {
-        "allowed": False,
-        "reason_code": first["code"],
-        "message": first["message"],
-        "reasons": reasons,
-    }
