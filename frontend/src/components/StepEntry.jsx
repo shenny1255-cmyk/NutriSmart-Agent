@@ -1,7 +1,9 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import {useState,useEffect} from 'react';
 import {Footprints,Loader2,RefreshCw,CheckCircle2,AlertCircle} from 'lucide-react';
 import {api} from '../lib/api.js';
 export default function StepEntry({onSaved}) {
+  const { tr } = usePageTranslation();
   const [stepInput, setStepInput] = useState('');
   const [stepSaving, setStepSaving] = useState(false);
   const [stepFeedback, setStepFeedback] = useState(null);
@@ -12,7 +14,7 @@ export default function StepEntry({onSaved}) {
     e.preventDefault();
     const val = Number(stepInput);
     if (!stepInput.trim() || !Number.isInteger(val) || val < 0 || val > 100000) {
-      setStepFeedback('Vui lòng nhập số bước hợp lệ từ 0 đến 100.000.');
+      setStepFeedback(tr("Vui lòng nhập số bước hợp lệ từ 0 đến 100.000."));
       setStepFeedbackType('error');
       return;
     }
@@ -39,7 +41,7 @@ export default function StepEntry({onSaved}) {
         setStepFeedbackType('success');
       }
     } catch (err) {
-      setStepFeedback(typeof err.detail === 'string' ? err.detail : 'Không thể cập nhật bước chân. Vui lòng thử lại.');
+      setStepFeedback(typeof err.detail === 'string' ? err.detail : tr("Không thể cập nhật bước chân. Vui lòng thử lại."));
       setStepFeedbackType('error');
     } finally {
       setStepSaving(false);
@@ -54,10 +56,8 @@ return (
               <Footprints size={20} />
             </span>
             <div>
-              <h2 className="font-display text-base font-semibold text-ink">Ghi nhận bước chân hôm nay</h2>
-              <p className="text-xs text-ink-2 mt-0.5">
-                Xem số bước trên điện thoại (Apple Health, Samsung Health, Google Fit) rồi nhập vào đây để tự tính calo tiêu hao và cập nhật Lộ trình.
-              </p>
+              <h2 className="font-display text-base font-semibold text-ink">{tr("Ghi nhận bước chân hôm nay")}</h2>
+              <p className="text-xs text-ink-2 mt-0.5">{tr("Xem số bước trên điện thoại (Apple Health, Samsung Health, Google Fit) rồi nhập vào đây để tự tính calo tiêu hao và cập nhật Lộ trình.")}{' '}</p>
             </div>
           </div>
 
@@ -70,10 +70,10 @@ return (
                 inputMode="numeric"
                 value={stepInput}
                 onChange={(e) => setStepInput(e.target.value)}
-                placeholder="Số bước (VD: 7500)"
-                className="min-h-10 w-44 rounded-md border border-rule-2 bg-paper-2 px-3 py-1.5 text-sm font-medium text-ink placeholder:text-muted focus:border-accent-strong focus:outline-none focus:ring-1 focus:ring-accent-strong"
+                placeholder={tr("Số bước (VD: 7500)")} aria-label={tr("Bước chân")}
+                className="min-h-10 w-52 pr-14 rounded-md border border-rule-2 bg-paper-2 pl-3 py-1.5 text-sm font-medium text-ink placeholder:text-muted focus:border-accent-strong focus:outline-none focus:ring-1 focus:ring-accent-strong"
               />
-              <span className="pointer-events-none absolute right-3 top-2.5 text-xs text-muted">bước</span>
+              <span className="pointer-events-none absolute right-3 top-2.5 text-xs text-muted">{tr("bước")}</span>
             </div>
             <button
               type="submit"
@@ -83,12 +83,12 @@ return (
               {stepSaving ? (
                 <>
                   <Loader2 size={15} className="animate-spin" />
-                  <span>Đang lưu...</span>
+                  <span>{tr("Đang lưu...")}</span>
                 </>
               ) : (
                 <>
                   <RefreshCw size={15} />
-                  <span>Cập nhật</span>
+                  <span>{tr("Cập nhật")}</span>
                 </>
               )}
             </button>

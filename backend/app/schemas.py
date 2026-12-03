@@ -894,6 +894,7 @@ class AuditListOut(BaseModel):
 # ---------- Chat (Trợ lý AI) ----------
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    language: Literal["vi", "en", "zh"] = "vi"
 
 
 class CitationOut(BaseModel):

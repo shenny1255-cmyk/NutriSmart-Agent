@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
@@ -85,6 +86,7 @@ function fireConfetti() {
 }
 
 export default function MealScan() {
+  const { tr } = usePageTranslation();
   const navigate = useNavigate();
   const sessionRef = useRef(mealScanCache);
   const [preview, setPreview] = useState(sessionRef.current.preview ?? null);
@@ -140,7 +142,7 @@ export default function MealScan() {
         saveScannedMealImage(res.food_name, dataUrl);
       }
     } catch (error) {
-      setResult({ error: error.detail || 'Dịch vụ phân tích ảnh chưa sẵn sàng. Vui lòng thử lại sau.' });
+      setResult({ error: error.detail || tr("Dịch vụ phân tích ảnh chưa sẵn sàng. Vui lòng thử lại sau.") });
     } finally {
       setLoading(false);
     }
@@ -165,7 +167,7 @@ export default function MealScan() {
         saveScannedMealImage(apiResult.food_name, sample.img);
       }
     } catch (error) {
-      setResult({ error: error.detail || 'Dịch vụ phân tích ảnh chưa sẵn sàng. Vui lòng thử lại sau.' });
+      setResult({ error: error.detail || tr("Dịch vụ phân tích ảnh chưa sẵn sàng. Vui lòng thử lại sau.") });
     } finally {
       setLoading(false);
     }
@@ -194,7 +196,7 @@ export default function MealScan() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="font-display text-2xl font-bold tracking-tight text-ink">Phân tích hình ảnh món ăn</h1>
+      <h1 className="font-display text-2xl font-bold tracking-tight text-ink">{tr("Phân tích hình ảnh món ăn")}</h1>
 
       <div className="glass-card rounded-2xl p-6 sm:p-8">
         {!preview && (
@@ -213,21 +215,11 @@ export default function MealScan() {
               <CloudUpload size={28} />
             </span>
 
-            <p className="mt-4 text-sm text-ink-2">
-              Kéo thả,{' '}
-              <span className="font-bold text-accent-strong underline decoration-accent/40 underline-offset-2">
-                chọn
-              </span>{' '}
-              hoặc{' '}
-              <span className="font-bold text-accent-strong">
-                chụp trực tiếp
-              </span>{' '}
-              ảnh món ăn của bạn
-            </p>
+            <p className="mt-4 text-sm text-ink-2">{tr("Kéo thả,")}{' '}
+              <span className="font-bold text-accent-strong underline decoration-accent/40 underline-offset-2">{tr("chọn")}{' '}</span>{' '}{tr("hoặc")}{' '}
+              <span className="font-bold text-accent-strong">{tr("chụp trực tiếp")}{' '}</span>{' '}{tr("ảnh món ăn của bạn")}{' '}</p>
 
-            <p className="mt-2 text-sm font-medium text-ink-2">
-              Hỗ trợ định dạng <b>PNG, JPG</b>. Tải ảnh từ thư viện hoặc chụp trực tiếp.
-            </p>
+            <p className="mt-2 text-sm font-medium text-ink-2">{tr("Hỗ trợ định dạng")}{' '}<b>PNG, JPG</b>{tr(". Tải ảnh từ thư viện hoặc chụp trực tiếp.")}{' '}</p>
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -235,17 +227,13 @@ export default function MealScan() {
                 onClick={() => galleryInputRef.current?.click()}
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-accent-strong px-5 py-2 text-sm font-semibold text-white shadow-whisper transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card active:translate-y-0"
               >
-                <ImagePlus size={17} />
-                Chọn từ Album
-              </button>
+                <ImagePlus size={17} />{tr("Chọn từ Album")}{' '}</button>
               <button
                 type="button"
                 onClick={() => cameraInputRef.current?.click()}
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-accent-strong bg-white px-5 py-2 text-sm font-semibold text-accent-strong shadow-hairline transition-all duration-short ease-out hover:-translate-y-0.5 hover:bg-accent-soft active:translate-y-0"
               >
-                <Camera size={17} />
-                Chụp ảnh ngay
-              </button>
+                <Camera size={17} />{tr("Chụp ảnh ngay")}{' '}</button>
             </div>
           </label>
         )}
@@ -274,17 +262,16 @@ export default function MealScan() {
             <div
               className="group relative mx-auto max-h-72 cursor-pointer overflow-hidden rounded-lg"
               onClick={() => setShowLightbox(true)}
-              title="Bấm để phóng to ảnh"
+              title={tr("Bấm để phóng to ảnh")}
             >
               <img
                 src={preview}
-                alt="Ảnh món ăn"
+                alt={tr("Ảnh món ăn")}
                 className="mx-auto max-h-72 rounded-lg object-contain transition-transform duration-300 group-hover:scale-105"
               />
               <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                 <span className="flex items-center gap-1.5 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md backdrop-blur-sm">
-                  <Maximize2 size={14} /> Phóng to ảnh
-                </span>
+                  <Maximize2 size={14} />{' '}{tr("Phóng to ảnh")}{' '}</span>
               </div>
             </div>
             <div className="flex flex-wrap justify-center gap-2.5 p-3 pb-1">
@@ -294,18 +281,14 @@ export default function MealScan() {
                 disabled={loading}
                 className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-accent-strong shadow-hairline transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <ImagePlus size={16} />
-                Chọn từ Album
-              </button>
+                <ImagePlus size={16} />{tr("Chọn từ Album")}{' '}</button>
               <button
                 type="button"
                 onClick={() => cameraInputRef.current?.click()}
                 disabled={loading}
                 className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-accent-soft px-4 py-2 text-sm font-semibold text-accent-strong transition-all duration-short ease-out hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Camera size={16} />
-                Chụp ảnh lại
-              </button>
+                <Camera size={16} />{tr("Chụp ảnh lại")}{' '}</button>
             </div>
           </div>
         )}
@@ -313,7 +296,7 @@ export default function MealScan() {
 
       {!loading && !result && (
         <div className="space-y-3">
-          <p className="text-sm font-medium text-ink-2">Hoặc thử với ảnh mẫu:</p>
+          <p className="text-sm font-medium text-ink-2">{tr("Hoặc thử với ảnh mẫu:")}</p>
           <div className="flex flex-wrap gap-4">
             {SAMPLE_FOODS.map((sample, idx) => (
               <button
@@ -322,10 +305,10 @@ export default function MealScan() {
                 className="group flex flex-col items-center gap-1.5 transition-transform duration-short hover:scale-105"
               >
                 <div className="h-16 w-16 overflow-hidden rounded-full border-2 border-white/60 shadow-whisper transition-all group-hover:border-accent-strong group-hover:shadow-card">
-                  <img src={sample.img} alt={sample.name} className="h-full w-full object-cover" />
+                  <img src={sample.img} alt={tr(sample.name)} className="h-full w-full object-cover" />
                 </div>
                 <span className="text-xs font-medium text-ink-2 group-hover:text-accent-strong">
-                  {sample.name}
+                  {tr(sample.name)}
                 </span>
               </button>
             ))}
@@ -339,8 +322,8 @@ export default function MealScan() {
             <ScanLine size={20} className="animate-pulse" />
           </span>
           <div>
-            <p className="font-semibold text-ink">Gemini AI đang phân tích đĩa thức ăn…</p>
-            <p className="text-sm font-medium text-ink-2">Nhận diện tên món, lượng calo và thành phần dinh dưỡng</p>
+            <p className="font-semibold text-ink">{tr("Gemini AI đang phân tích đĩa thức ăn…")}</p>
+            <p className="text-sm font-medium text-ink-2">{tr("Nhận diện tên món, lượng calo và thành phần dinh dưỡng")}</p>
           </div>
         </div>
       )}
@@ -349,15 +332,15 @@ export default function MealScan() {
         <div className="glass-card space-y-5 rounded-2xl p-6">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-black/5 pb-4">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wide text-accent-strong">Món ăn nhận diện</span>
-              <h2 className="font-display text-xl font-bold text-ink">{result.food_name ?? 'Kết quả'}</h2>
+              <span className="text-xs font-semibold uppercase tracking-wide text-accent-strong">{tr("Món ăn nhận diện")}</span>
+              <h2 className="font-display text-xl font-bold text-ink">{result.food_name ?? tr("Kết quả")}</h2>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-ink-2">Độ tin cậy</span>
+              <span className="text-sm font-semibold text-ink-2">{tr("Độ tin cậy")}</span>
               <span
                 className="h-2 w-20 overflow-hidden rounded-full bg-black/10"
                 role="img"
-                aria-label={`Độ tin cậy ${confidence}%`}
+                aria-label={`${tr("Độ tin cậy")} ${confidence}%`}
               >
                 <span
                   className="block h-full rounded-full bg-accent-strong transition-[width] duration-long ease-out"
@@ -371,7 +354,7 @@ export default function MealScan() {
           {!isSaved && (
             <div className={`grid grid-cols-1 gap-4 rounded-xl border border-black/5 bg-black/5 p-4 ${hasComponents ? '' : 'sm:grid-cols-2'}`}>
               {!hasComponents && <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-2">Khẩu phần ăn</label>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-2">{tr("Khẩu phần ăn")}</label>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {PORTIONS.map((p) => (
                     <button
@@ -385,14 +368,14 @@ export default function MealScan() {
                           : 'bg-white text-ink-2 hover:bg-paper-3',
                       ].join(' ')}
                     >
-                      {p.label}
+                      {tr(p.label)}
                     </button>
                   ))}
                 </div>
               </div>}
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-2">Bữa ăn</label>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-ink-2">{tr("Bữa ăn")}</label>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {MEAL_TYPES.map((m) => (
                     <button
@@ -406,7 +389,7 @@ export default function MealScan() {
                           : 'bg-white text-ink-2 hover:bg-paper-3',
                       ].join(' ')}
                     >
-                      {m.label}
+                      {tr(m.label)}
                     </button>
                   ))}
                 </div>
@@ -415,9 +398,7 @@ export default function MealScan() {
           )}
 
           {hasComponents && !isSaved && result.few_shot_used > 0 && (
-            <p className="rounded-lg bg-accent-soft px-3 py-2 text-xs font-medium text-accent-strong">
-              Khẩu phần đã tham khảo {result.few_shot_used} ca do chuyên gia duyệt.
-            </p>
+            <p className="rounded-lg bg-accent-soft px-3 py-2 text-xs font-medium text-accent-strong">{tr("Khẩu phần đã tham khảo")}{' '}{result.few_shot_used}{' '}{tr("ca do chuyên gia duyệt.")}{' '}</p>
           )}
           {hasComponents && !isSaved && <PortionAdjuster items={items} onChange={setItems} />}
 
@@ -437,7 +418,7 @@ export default function MealScan() {
             >
               <AlertTriangle size={20} className="mt-0.5 shrink-0 text-warning-strong" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-warning-strong">Lưu ý sức khỏe</p>
+                <p className="text-sm font-semibold text-warning-strong">{tr("Lưu ý sức khỏe")}</p>
                 <p className="mt-1 text-sm text-ink-2">{result.suitability_note}</p>
               </div>
             </aside>
@@ -477,14 +458,14 @@ export default function MealScan() {
                     });
                     setIsSaved(true);
                     fireConfetti();
-                    const mealLabel = MEAL_TYPES.find((m) => m.value === mealType)?.label || 'Bữa ăn';
+                    const mealLabel = MEAL_TYPES.find((m) => m.value === mealType)?.label || tr("Bữa ăn");
                     const planMsg = res.plan_synced?.auto_checked
                       ? ` và tự động hoàn thành ${mealLabel} trên Lộ trình!`
                       : '!';
                     const amount = hasComponents ? '' : ` (${portion} phần)`;
                     setSavedMsg(`✅ Đã lưu ${result.food_name}${amount} vào Nhật ký (+${Math.round(res.added_calories)} kcal)${planMsg}`);
                   } catch (e) {
-                    alert(e.detail || 'Vui lòng đăng nhập để lưu bữa ăn.');
+                    alert(e.detail || tr("Vui lòng đăng nhập để lưu bữa ăn."));
                   } finally {
                     setSaving(false);
                   }
@@ -493,7 +474,7 @@ export default function MealScan() {
                 className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent-strong px-4 py-2.5 text-sm font-semibold text-white shadow-whisper transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card disabled:opacity-50"
               >
                 <Utensils size={16} />
-                {saving ? 'Đang lưu...' : `Lưu vào Nhật ký bữa ăn (+${kcalVal} kcal)`}
+                {saving ? tr("Đang lưu...") : `${tr("Lưu")} (+${kcalVal} kcal)`}
               </button>
             ) : (
               <div className="space-y-3">
@@ -502,8 +483,7 @@ export default function MealScan() {
                   disabled
                   className="flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-paper-3 px-4 py-2.5 text-sm font-semibold text-ink-2 opacity-90 shadow-hairline"
                 >
-                  <Check size={18} className="text-accent-strong" />
-                  Đã lưu vào Nhật ký bữa ăn (+{kcalVal} kcal)
+                  <Check size={18} className="text-accent-strong" />{tr("Đã lưu vào Nhật ký bữa ăn (+")}{kcalVal} kcal)
                 </button>
                 <div className="flex gap-3">
                   <button
@@ -511,9 +491,7 @@ export default function MealScan() {
                     onClick={() => navigate('/diary')}
                     className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-accent-strong px-4 py-2 text-sm font-semibold text-white shadow-whisper hover:bg-accent-strong/90"
                   >
-                    <Calendar size={16} />
-                    Xem Nhật ký
-                  </button>
+                    <Calendar size={16} />{tr("Xem Nhật ký")}{' '}</button>
                   <button
                     type="button"
                     onClick={() => {
@@ -524,9 +502,7 @@ export default function MealScan() {
                     }}
                     className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-black/10 bg-white px-4 py-2 text-sm font-semibold text-ink-2 shadow-hairline hover:bg-paper-3"
                   >
-                    <RefreshCw size={16} />
-                    Quét món khác
-                  </button>
+                    <RefreshCw size={16} />{tr("Quét món khác")}{' '}</button>
                 </div>
               </div>
             )}
@@ -544,10 +520,8 @@ export default function MealScan() {
         <div className="glass-card flex items-start gap-4 rounded-xl border-l-4 border-warning-strong p-5">
           <AlertTriangle size={24} className="mt-0.5 shrink-0 text-warning-strong" />
           <div className="space-y-1">
-            <h3 className="font-semibold text-ink">Không nhận diện được món ăn</h3>
-            <p className="text-sm text-ink-2">
-              Ảnh tải lên dường như không phải là món ăn hoặc quá mờ. Vui lòng chụp rõ đĩa thức ăn và thử lại nhé!
-            </p>
+            <h3 className="font-semibold text-ink">{tr("Không nhận diện được món ăn")}</h3>
+            <p className="text-sm text-ink-2">{tr("Ảnh tải lên dường như không phải là món ăn hoặc quá mờ. Vui lòng chụp rõ đĩa thức ăn và thử lại nhé!")}{' '}</p>
             <button
               type="button"
               onClick={() => {
@@ -556,8 +530,7 @@ export default function MealScan() {
               }}
               className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-accent-strong hover:underline"
             >
-              <RefreshCw size={14} /> Thử lại với ảnh khác
-            </button>
+              <RefreshCw size={14} />{' '}{tr("Thử lại với ảnh khác")}{' '}</button>
           </div>
         </div>
       )}
@@ -566,7 +539,7 @@ export default function MealScan() {
         <div className="glass-card flex items-start gap-4 rounded-xl border-l-4 border-danger p-5">
           <AlertTriangle size={24} className="mt-0.5 shrink-0 text-danger" />
           <div className="space-y-1">
-            <h3 className="font-semibold text-ink">Lỗi phân tích hình ảnh</h3>
+            <h3 className="font-semibold text-ink">{tr("Lỗi phân tích hình ảnh")}</h3>
             <p className="text-sm text-ink-2">{result.error}</p>
             <button
               type="button"
@@ -576,8 +549,7 @@ export default function MealScan() {
               }}
               className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-accent-strong hover:underline"
             >
-              <RefreshCw size={14} /> Thử lại
-            </button>
+              <RefreshCw size={14} />{' '}{tr("Thử lại")}{' '}</button>
           </div>
         </div>
       )}
@@ -593,13 +565,13 @@ export default function MealScan() {
               type="button"
               onClick={() => setShowLightbox(false)}
               className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-transform hover:scale-110 active:scale-95"
-              aria-label="Đóng"
+              aria-label={tr("Đóng")}
             >
               <X size={18} />
             </button>
             <img
               src={preview}
-              alt="Món ăn phóng to"
+              alt={tr("Món ăn phóng to")}
               className="max-h-[75vh] w-full rounded-xl object-contain"
             />
             {result?.food_name && (

@@ -59,6 +59,9 @@ def has_domain_term(message: str) -> bool:
     Không bỏ dấu câu có dấu: "có" bỏ dấu thành "co" sẽ trùng "cơ", câu nào cũng lọt.
     """
     text = _norm(message)
+    from app.services.chat_locale import has_multilingual_domain_term
+    if has_multilingual_domain_term(text):
+        return True
     if has_diacritics(text):
         return any(_contains(text, p) for p in _DOMAIN)
     return any(_contains(text, strip_accents(p)) for p in _DOMAIN)

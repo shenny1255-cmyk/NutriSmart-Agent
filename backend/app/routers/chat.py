@@ -15,6 +15,7 @@ from app.services import llm
 from app.services import retrieval
 from app.services import guardrails
 from app.services import topic_guard
+from app.services.chat_locale import refusal_for, language_instruction, service_error, localized_chat_warnings
 from app.services.nutrition_context import gather_context, render_system_prompt
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -244,14 +245,14 @@ def send_message(
     hits = retrieval.search_chunks(db, payload.message, k=TOP_K)
 
     if not _in_scope(db, session, payload.message, hits):
-        db.add(ChatMessage(session_id=session.id, role="assistant", content=topic_guard.REFUSAL))
+        db.add(ChatMessage(session_id=session.id, role="assistant", content=refusal_for(payload.language)))
         db.commit()
-        return ChatReplyOut(reply=topic_guard.REFUSAL, citations=[], warnings=[])
+        return ChatReplyOut(reply=refusal_for(payload.language), citations=[], warnings=[])
 
     rag_block = retrieval.render_context_block(hits)
     # Chỉ thị dược phẩm chỉ chèn khi câu hỏi về thuốc - nó ra lệnh ghi đè lên RAG nên
     # gắn vô điều kiện sẽ làm trợ lý từ chối trả lời câu hỏi dinh dưỡng.
-    system_prompt = render_system_prompt(ctx) + rag_block
+    system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
 
     recent = (
         db.query(ChatMessage)
@@ -268,9 +269,10 @@ def send_message(
     try:
         reply = _chat(messages, user)
     except llm.LLMError as e:
+        log.warning("Chat provider failed: %s", e)
         raise HTTPException(
             503,
-            str(e) or "Trợ lý AI tạm thời không phản hồi được, vui lòng thử lại sau ít phút.",
+            service_error(payload.language),
         )
 
     answer = ChatMessage(session_id=session.id, role="assistant", content=reply)
@@ -288,7 +290,7 @@ def send_message(
     db.commit()
 
     # Guardrail chạy SAU LLM: dị nguyên trong câu trả lời, thiếu trích dẫn đã duyệt
-    warnings = guardrails.check_chat_reply(reply, guardrails.profile_from_user(user), len(hits))
+    warnings = localized_chat_warnings(reply, guardrails.profile_from_user(user), len(hits), payload.language)
 
     return ChatReplyOut(
         reply=reply,
@@ -315,21 +317,21 @@ def stream_message(
     hits = retrieval.search_chunks(db, payload.message, k=TOP_K)
 
     if not _in_scope(db, session, payload.message, hits):
-        refusal_msg = ChatMessage(session_id=session.id, role="assistant", content=topic_guard.REFUSAL)
+        refusal_msg = ChatMessage(session_id=session.id, role="assistant", content=refusal_for(payload.language))
         db.add(refusal_msg)
         db.commit()
         db.refresh(refusal_msg)
         refusal_id = int(refusal_msg.id)  # type: ignore[arg-type]
 
         def refusal_events():
-            yield f"data: {json.dumps({'token': topic_guard.REFUSAL}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'token': refusal_for(payload.language)}, ensure_ascii=False)}\n\n"
             yield f"data: {json.dumps({'done': True, 'message_id': refusal_id, 'citations': [], 'warnings': []}, ensure_ascii=False)}\n\n"
         return StreamingResponse(refusal_events(), media_type="text/event-stream")
 
     guard_profile = guardrails.profile_from_user(user)
     cites = _citations_for_hits(db, hits)
     rag_block = retrieval.render_context_block(hits)
-    system_prompt = render_system_prompt(ctx) + rag_block
+    system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
 
     recent = (
         db.query(ChatMessage)
@@ -350,11 +352,12 @@ def stream_message(
                 full_reply.append(token)
                 yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
         except llm.LLMError as e:
-            yield f"data: {json.dumps({'error': str(e) or 'Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.'}, ensure_ascii=False)}\n\n"
+            log.warning("Chat stream provider failed: %s", e)
+            yield f"data: {json.dumps({'error': service_error(payload.language)}, ensure_ascii=False)}\n\n"
             return
         except Exception as e:  # noqa: BLE001
             log.exception("Lỗi không mong muốn khi stream chat: %s", e)
-            yield f"data: {json.dumps({'error': 'Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.'}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'error': service_error(payload.language)}, ensure_ascii=False)}\n\n"
             return
 
         answer_id = None
@@ -373,7 +376,7 @@ def stream_message(
             db.commit()
 
         # Guardrail chạy SAU LLM, gửi kèm sự kiện kết thúc
-        warnings = guardrails.check_chat_reply(full_text, guard_profile, len(hits))
+        warnings = localized_chat_warnings(full_text, guard_profile, len(hits), payload.language)
         done = {"done": True, "message_id": answer_id, "citations": cites, "warnings": warnings}
         yield f"data: {json.dumps(done, ensure_ascii=False)}\n\n"
 

@@ -11,7 +11,7 @@ from app.services.body_metrics import latest_body_metric
 _SAFETY = (
     "Bạn là trợ lý dinh dưỡng NutriSmart Agent, tư vấn sức khỏe và dinh dưỡng cá nhân hóa. "
     "Bạn không phải bác sĩ hay chuyên gia y tế, không thay thế chẩn đoán hay điều trị y khoa. "
-    "Bạn trả lời bằng tiếng Việt, lịch sự, ngắn gọn và có căn cứ khoa học."
+    "Bạn trả lời lịch sự, ngắn gọn và có căn cứ khoa học."
 )
 
 
@@ -42,8 +42,9 @@ GOAL_MAP = {
 }
 
 
-def render_system_prompt(ctx: dict) -> str:
-    lines = [_SAFETY, "", _CONSTRAINTS, ""]
+def render_system_prompt(ctx: dict, language: str = "vi") -> str:
+    from app.services.chat_locale import language_instruction
+    lines = [_SAFETY, language_instruction(language), "", _CONSTRAINTS, ""]
 
     name = ctx.get("full_name")
     if name:

@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Send, Bot, User, BookOpenText, ChevronDown, Trash2, Sparkles, Flag, CheckCircle2, Clock } from 'lucide-react';
@@ -25,6 +26,7 @@ function nextClientKey() {
 }
 
 export default function Chat() {
+  const { tr, lang } = usePageTranslation();
   const [messages, setMessages] = useState([]);   // { id?, role, content, citations?, flag? }
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -70,6 +72,7 @@ export default function Chat() {
     setSending(true);
 
     await api.streamChat(promptText, {
+      language: lang,
       onToken: (token) => {
         setMessages((m) => {
           const next = [...m];
@@ -100,7 +103,7 @@ export default function Chat() {
         setSending(false);
       },
       onError: (err) => {
-        setError(err || 'Trợ lý AI chưa phản hồi được.');
+        setError(err || tr("Trợ lý AI chưa phản hồi được."));
         setSending(false);
       },
     });
@@ -118,7 +121,7 @@ export default function Chat() {
       setMessages([]);
       setConfirmClearOpen(false);
     } catch {
-      setError('Không thể xóa lịch sử trò chuyện.');
+      setError(tr("Không thể xóa lịch sử trò chuyện."));
     } finally {
       setClearing(false);
     }
@@ -128,35 +131,29 @@ export default function Chat() {
     <div className="nutri-chat mx-auto flex max-w-3xl flex-col">
       <header className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">Trợ lý AI</h1>
-          <p className="text-sm font-medium text-ink-2">
-            Tư vấn dinh dưỡng cá nhân hóa dựa trên hồ sơ và lộ trình của bạn.
-          </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">{tr("Trợ lý AI")}</h1>
+          <p className="text-sm font-medium text-ink-2">{tr("Tư vấn dinh dưỡng cá nhân hóa dựa trên hồ sơ và lộ trình của bạn.")}{' '}</p>
         </div>
         {messages.length > 0 && (
           <button
             onClick={() => setConfirmClearOpen(true)}
-            className="flex items-center gap-1.5 rounded-xl border border-danger-soft bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger-soft transition-colors shadow-whisper"
-            title="Xóa lịch sử chat"
+            className="flex items-center gap-1.5 rounded-xl border border-danger-soft bg-paper-2 px-3.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger-soft transition-colors shadow-whisper"
+            title={tr("Xóa lịch sử chat")}
           >
-            <Trash2 size={14} />
-            Xóa lịch sử
-          </button>
+            <Trash2 size={14} />{tr("Xóa lịch sử")}{' '}</button>
         )}
       </header>
 
       {/* Khung chứa tin nhắn với Viền Gradient Glassmorphic Sang trọng (Luxurious Aura Ring) */}
-      <div className="nutri-chat-panel relative flex-1 min-h-0 rounded-xl border border-rule-2 bg-white">
-        <div className="flex h-full flex-col space-y-4 overflow-y-auto rounded-xl bg-white p-5 pt-6 backdrop-blur-xl md:p-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-black/15 hover:[&::-webkit-scrollbar-thumb]:bg-black/30">
+      <div className="nutri-chat-panel relative flex-1 min-h-0 rounded-xl border border-rule-2 bg-paper-2">
+        <div className="flex h-full flex-col space-y-4 overflow-y-auto rounded-xl bg-paper-2 p-5 pt-6 backdrop-blur-xl md:p-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-rule-2 hover:[&::-webkit-scrollbar-thumb]:bg-rule">
           {messages.length === 0 && !sending && (
             <div className="flex h-full flex-col items-center justify-center p-4 text-center">
-              <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-accent-soft to-emerald-100 text-accent-strong shadow-whisper border border-accent/20">
+              <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong shadow-whisper border border-accent/20">
                 <Bot size={32} />
               </span>
-              <h2 className="font-display text-lg font-bold text-ink">Xin chào! Tôi có thể giúp gì cho dinh dưỡng của bạn?</h2>
-              <p className="mt-1 max-w-md text-sm font-medium text-ink-2">
-                Bấm chọn nhanh câu hỏi gợi ý bên dưới hoặc tự nhập thắc mắc của bạn để bắt đầu.
-              </p>
+              <h2 className="font-display text-lg font-bold text-ink">{tr("Xin chào! Tôi có thể giúp gì cho dinh dưỡng của bạn?")}</h2>
+              <p className="mt-1 max-w-md text-sm font-medium text-ink-2">{tr("Bấm chọn nhanh câu hỏi gợi ý bên dưới hoặc tự nhập thắc mắc của bạn để bắt đầu.")}{' '}</p>
 
               {/* Quick Suggestion Chips nổi bật sắc nét */}
               <div className="mt-6 flex flex-wrap justify-center gap-2.5 max-w-xl">
@@ -164,11 +161,11 @@ export default function Chat() {
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => sendPrompt(prompt)}
-                    className="flex items-center gap-2 rounded-xl border border-accent/30 bg-white/90 px-4 py-2.5 text-xs font-semibold text-accent-strong shadow-whisper transition-all duration-short hover:scale-[1.02] hover:bg-accent-soft/80 hover:border-accent-strong hover:shadow-card active:scale-100"
+                    onClick={() => sendPrompt(tr(prompt))}
+                    className="flex items-center gap-2 rounded-xl border border-rule-2 bg-paper-3 px-4 py-2.5 text-xs font-semibold text-ink shadow-whisper transition-all duration-short hover:scale-[1.02] hover:bg-accent-soft hover:border-accent-strong hover:shadow-card active:scale-100"
                   >
                     <Sparkles size={14} className="shrink-0 text-accent-strong" />
-                    {prompt}
+                    {tr(prompt)}
                   </button>
                 ))}
               </div>
@@ -183,7 +180,7 @@ export default function Chat() {
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-strong border border-accent/20">
                     <Bot size={16} />
                   </span>
-                  <span className="flex items-center gap-1 rounded-2xl bg-paper-2 px-4 py-3 shadow-whisper border border-black/5" aria-label="Đang soạn câu trả lời">
+                  <span className="flex items-center gap-1 rounded-2xl bg-paper-2 px-4 py-3 shadow-whisper border border-rule-2" aria-label={tr("Đang soạn câu trả lời")}>
                     <Dot delay="0ms" /><Dot delay="150ms" /><Dot delay="300ms" />
                   </span>
                 </div>
@@ -211,16 +208,16 @@ export default function Chat() {
       </div>
 
       {error && (
-        <p className="mt-2 rounded-lg bg-danger-soft px-3.5 py-2 text-xs font-medium text-danger">{error}</p>
+        <p className="mt-2 rounded-lg bg-danger-soft px-3.5 py-2 text-xs font-medium text-danger">{tr(error)}</p>
       )}
 
       {/* Input controls hợp nhất với Viền Gradient Sang trọng */}
-      <form onSubmit={send} className="mt-3.5 flex items-center gap-2 rounded-2xl p-[1.5px] bg-gradient-to-r from-accent-strong/40 via-emerald-400/25 to-accent-strong/40 shadow-card shrink-0">
-        <div className="flex w-full items-center gap-2 rounded-[14px] bg-white/95 p-1.5 pl-4 backdrop-blur-md">
+      <form onSubmit={send} className="mt-3.5 flex items-center gap-2 rounded-2xl p-[1.5px] bg-rule-2 shadow-card shrink-0">
+        <div className="flex w-full items-center gap-2 rounded-[14px] bg-paper-2 p-1.5 pl-4 backdrop-blur-md">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Nhập câu hỏi của bạn…"
+            placeholder={tr("Nhập câu hỏi của bạn…")}
             disabled={sending}
             className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60"
           />
@@ -228,14 +225,14 @@ export default function Chat() {
             type="submit"
             disabled={sending || !input.trim()}
             className={[
-              'flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-accent-strong to-emerald-600 px-5 text-sm font-semibold text-white shadow-whisper',
+              'flex h-10 items-center gap-2 rounded-xl bg-accent-strong px-5 text-sm font-semibold text-accent-ink shadow-whisper',
               'transition-all duration-short ease-out',
               'hover:shadow-card hover:scale-[1.02] active:scale-[0.98]',
               'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-whisper disabled:hover:scale-100',
             ].join(' ')}
           >
             <Send size={15} />
-            <span className="hidden sm:inline">{sending ? 'Đang gửi…' : 'Gửi'}</span>
+            <span className="hidden sm:inline">{sending ? tr("Đang gửi…") : tr("Gửi")}</span>
           </button>
         </div>
       </form>
@@ -246,21 +243,17 @@ export default function Chat() {
         onClose={() => !clearing && setConfirmClearOpen(false)}
         icon={<Trash2 size={20} />}
         tone="danger"
-        title="Xóa lịch sử trò chuyện"
+        title={tr("Xóa lịch sử trò chuyện")}
         footer={
           <>
-            <Btn variant="ghost" onClick={() => setConfirmClearOpen(false)} disabled={clearing}>
-              Hủy bỏ
-            </Btn>
+            <Btn variant="ghost" onClick={() => setConfirmClearOpen(false)} disabled={clearing}>{tr("Hủy bỏ")}{' '}</Btn>
             <Btn variant="danger" onClick={confirmClearHistory} disabled={clearing}>
-              {clearing ? 'Đang xóa…' : 'Xóa tất cả'}
+              {clearing ? tr("Đang xóa…") : tr("Xóa tất cả")}
             </Btn>
           </>
         }
       >
-        <p className="text-ink-2">
-          Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện này không? Hành động này không thể hoàn tác.
-        </p>
+        <p className="text-ink-2">{tr("Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện này không? Hành động này không thể hoàn tác.")}{' '}</p>
       </Modal>
     </div>
   );
@@ -282,7 +275,7 @@ function Bubble({ messageId, role, content, citations, warnings, flag, onFlagged
       <div
         className={[
           'flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-whisper',
-          isUser ? 'bg-gradient-to-r from-accent-strong to-emerald-600 text-white' : 'bg-accent-soft text-accent-strong border border-accent/20',
+          isUser ? 'bg-accent-strong text-accent-ink' : 'bg-accent-soft text-accent-strong border border-accent/20',
         ].join(' ')}
       >
         {isUser ? <User size={16} /> : <Bot size={16} />}
@@ -292,8 +285,8 @@ function Bubble({ messageId, role, content, citations, warnings, flag, onFlagged
           className={[
             'rounded-2xl px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] shadow-whisper',
             isUser
-              ? 'whitespace-pre-wrap rounded-tr-xs bg-gradient-to-r from-accent-strong to-emerald-600 text-white font-medium'
-              : 'rounded-tl-xs bg-paper-2 text-ink border border-black/5',
+              ? 'whitespace-pre-wrap rounded-tr-xs bg-accent-strong text-accent-ink font-medium'
+              : 'rounded-tl-xs bg-paper-2 text-ink border border-rule-2',
           ].join(' ')}
         >
           {/* Câu trả lời AI: hiển thị markdown (đậm, danh sách...) thay vì lộ dấu ** */}
@@ -308,6 +301,7 @@ function Bubble({ messageId, role, content, citations, warnings, flag, onFlagged
 }
 
 function FlagControl({ messageId, flag, onFlagged }) {
+  const { tr } = usePageTranslation();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('INACCURATE');
   const [note, setNote] = useState('');
@@ -316,11 +310,9 @@ function FlagControl({ messageId, flag, onFlagged }) {
 
   if (flag?.status === 'RESOLVED' && flag?.expert_reply) {
     return (
-      <div className="mt-2 rounded-xl border border-emerald-300 bg-emerald-50/90 p-3 text-sm text-ink shadow-whisper">
-        <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-          <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
-          Chuyên gia dinh dưỡng đã đính chính:
-        </p>
+      <div className="mt-2 rounded-xl border border-rule-2 bg-accent-soft p-3 text-sm text-ink shadow-whisper">
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-ink">
+          <CheckCircle2 size={14} className="shrink-0 text-accent-strong" />{tr("Chuyên gia dinh dưỡng đã đính chính:")}{' '}</p>
         <div className="text-sm leading-relaxed text-ink">
           <MarkdownText text={flag.expert_reply} />
         </div>
@@ -331,9 +323,7 @@ function FlagControl({ messageId, flag, onFlagged }) {
   if (flag?.status === 'PENDING') {
     return (
       <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-medium text-warning-strong">
-        <Clock size={12} />
-        Đã gửi chuyên gia kiểm tra
-      </p>
+        <Clock size={12} />{tr("Đã gửi chuyên gia kiểm tra")}{' '}</p>
     );
   }
 
@@ -352,7 +342,7 @@ function FlagControl({ messageId, flag, onFlagged }) {
       setOpen(false);
       setNote('');
     } catch (e2) {
-      setErr(e2.message || 'Không gửi được báo cáo.');
+      setErr(e2.message || tr("Không gửi được báo cáo."));
     } finally {
       setSubmitting(false);
     }
@@ -366,19 +356,17 @@ function FlagControl({ messageId, flag, onFlagged }) {
           onClick={() => setOpen(true)}
           className="inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-warning-soft hover:text-warning-strong"
         >
-          <Flag size={12} />
-          Báo cáo chưa chuẩn
-        </button>
+          <Flag size={12} />{tr("Báo cáo chưa chuẩn")}{' '}</button>
       ) : (
-        <form onSubmit={submitFlag} className="mt-1.5 space-y-2 rounded-xl border border-paper-3 bg-white p-3 text-xs shadow-whisper">
-          <p className="font-semibold text-ink">Báo cáo câu trả lời cần chuyên gia kiểm tra</p>
+        <form onSubmit={submitFlag} className="mt-1.5 space-y-2 rounded-xl border border-paper-3 bg-paper-2 p-3 text-xs shadow-whisper">
+          <p className="font-semibold text-ink">{tr("Báo cáo câu trả lời cần chuyên gia kiểm tra")}</p>
           <select
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             className="w-full rounded-md border border-paper-3 bg-paper px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent-strong"
           >
             {FLAG_REASONS.map((r) => (
-              <option key={r.value} value={r.value}>{r.label}</option>
+              <option key={r.value} value={r.value}>{tr(r.label)}</option>
             ))}
           </select>
           <input
@@ -386,29 +374,24 @@ function FlagControl({ messageId, flag, onFlagged }) {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={1000}
-            placeholder="Ghi chú thêm cho chuyên gia (tùy chọn)…"
+            placeholder={tr("Ghi chú thêm cho chuyên gia (tùy chọn)…")}
             className="w-full rounded-md border border-paper-3 bg-paper px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent-strong"
           />
-          <p className="text-[11px] text-muted">
-            Chuyên gia sẽ xem câu hỏi, câu trả lời, ghi chú này cùng mục tiêu, bệnh nền và dị ứng của bạn.
-            Hệ thống tự động che họ tên, email, số điện thoại; bạn không nên ghi thêm thông tin định danh.
-          </p>
-          {err && <p className="text-danger">{err}</p>}
+          <p className="text-[11px] text-muted">{tr("Chuyên gia sẽ xem câu hỏi, câu trả lời, ghi chú này cùng mục tiêu, bệnh nền và dị ứng của bạn. Hệ thống tự động che họ tên, email, số điện thoại; bạn không nên ghi thêm thông tin định danh.")}{' '}</p>
+          {err && <p className="text-danger">{tr(err)}</p>}
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => { setOpen(false); setErr(null); }}
               className="rounded-md px-2.5 py-1 font-medium text-ink-2 hover:bg-paper-3"
               disabled={submitting}
-            >
-              Hủy
-            </button>
+            >{tr("Hủy")}{' '}</button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-md bg-accent-strong px-3 py-1 font-semibold text-white hover:opacity-95 disabled:opacity-50"
+              className="rounded-md bg-accent-strong px-3 py-1 font-semibold text-accent-ink hover:opacity-95 disabled:opacity-50"
             >
-              {submitting ? 'Đang gửi…' : 'Gửi báo cáo'}
+              {submitting ? tr("Đang gửi…") : tr("Gửi báo cáo")}
             </button>
           </div>
         </form>
@@ -418,6 +401,7 @@ function FlagControl({ messageId, flag, onFlagged }) {
 }
 
 function Citations({ items }) {
+  const { tr } = usePageTranslation();
   const [open, setOpen] = useState(false);
   return (
     <div className="mt-1.5">
@@ -433,8 +417,7 @@ function Citations({ items }) {
         ].filter(Boolean).join(' ')}
       >
         <BookOpenText size={13} />
-        {items.length} tài liệu tham khảo
-        <ChevronDown
+        {items.length}{' '}{tr("tài liệu tham khảo")}{' '}<ChevronDown
           size={13}
           className={`transition-transform duration-short ease-in-out ${open ? 'rotate-180' : ''}`}
         />
@@ -446,10 +429,10 @@ function Citations({ items }) {
       >
         <ul className="min-h-0 space-y-1 overflow-hidden">
           {items.map((c, i) => {
-            const title = c.title ?? c.source ?? c.name ?? (typeof c === 'string' ? c : `Tài liệu ${i + 1}`);
+            const title = c.title ?? c.source ?? c.name ?? (typeof c === 'string' ? c : `${tr("Tài liệu")} ${i + 1}`);
             const snippet = c.snippet ?? c.excerpt;
             return (
-              <li key={i} className="mt-1 rounded-xl bg-white p-3 shadow-whisper border border-black/5">
+              <li key={i} className="mt-1 rounded-xl bg-paper-2 p-3 shadow-whisper border border-rule-2">
                 <div className="flex items-start justify-between gap-2">
                   <p className="min-w-0 text-xs font-semibold text-ink [overflow-wrap:anywhere]">
                     <span className="mr-1.5 text-accent-strong [font-variant-numeric:tabular-nums]">[{i + 1}]</span>
@@ -459,11 +442,11 @@ function Citations({ items }) {
                   {c.document_id && (
                     <Link
                       to={`/articles/${c.document_id}`}
-                      aria-label={`Đọc bài viết trong ứng dụng: ${title}`}
+                      aria-label={`${tr("Đọc bài")}: ${title}`}
                       className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm bg-accent-soft/70 px-2.5 text-[11px] font-semibold text-accent-strong transition-colors duration-short ease-out hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
                     >
                       <BookOpenText size={13} />
-                      <span>Đọc bài</span>
+                      <span>{tr("Đọc bài")}</span>
                     </Link>
                   )}
                 </div>
