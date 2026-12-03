@@ -756,7 +756,18 @@ def submit_checkin(db: Session, user: User, checkin_id, payload, today: date | N
 
 def reopen_checkin(db: Session, user: User, checkin_id) -> PlanCheckin:
     """Mở lại báo cáo chưa có quyết định để người dùng sửa số liệu nhập nhầm."""
+    # Thứ tự khóa thống nhất: users FOR UPDATE -> medical_reviews -> plan_checkins
     _lock_user(db, user.id)
+    linked_reviews = (
+        db.query(MedicalReview)
+        .filter(
+            MedicalReview.user_id == user.id,  # type: ignore[arg-type]
+            MedicalReview.checkin_id == checkin_id,  # type: ignore[arg-type]
+            MedicalReview.status.in_(("PENDING", "APPROVED", "ADJUSTED")),  # type: ignore[attr-defined]
+        )
+        .with_for_update()
+        .all()
+    )
     checkin = (
         db.query(PlanCheckin)
         .filter(PlanCheckin.id == checkin_id, PlanCheckin.user_id == user.id)  # type: ignore
@@ -769,16 +780,6 @@ def reopen_checkin(db: Session, user: User, checkin_id) -> PlanCheckin:
         raise RuntimeError("Chỉ có thể sửa báo cáo đã gửi nhưng chưa chọn quyết định")
 
     # Đóng các lượt duyệt gắn với check-in này để bắt buộc duyệt lại sau khi sửa số liệu
-    linked_reviews = (
-        db.query(MedicalReview)
-        .filter(
-            MedicalReview.user_id == user.id,  # type: ignore[arg-type]
-            MedicalReview.checkin_id == checkin.id,  # type: ignore[arg-type]
-            MedicalReview.status.in_(("PENDING", "APPROVED", "ADJUSTED")),  # type: ignore[attr-defined]
-        )
-        .with_for_update()
-        .all()
-    )
     for rev in linked_reviews:
         rev.status = "SUPERSEDED"  # type: ignore[assignment]
 
