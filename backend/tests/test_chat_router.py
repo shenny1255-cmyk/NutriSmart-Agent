@@ -153,7 +153,7 @@ def test_stream_ollama_connect_error_khong_lo_errno_111(monkeypatch, user_test):
     err_event = next(e for e in events if "error" in e)
     assert "Errno 111" not in err_event["error"]
     assert "Connection refused" not in err_event["error"]
-    assert "không khả dụng" in err_event["error"]
+    assert "tạm thời không phản hồi được" in err_event["error"]
 
 
 def test_non_stream_gemini_loi_403_khong_lo_thong_tin_nhay_cam(monkeypatch, user_test):
@@ -175,7 +175,7 @@ def test_non_stream_gemini_loi_403_khong_lo_thong_tin_nhay_cam(monkeypatch, user
     detail = r.json()["detail"]
     for secret in ("403", "API key", "GEMINI_API_KEY", "googleapis", "PERMISSION_DENIED"):
         assert secret not in detail
-    assert "tạm quá tải" in detail
+    assert "tạm thời không phản hồi được" in detail
 
 
 def test_stream_gemini_loi_403_khong_lo_thong_tin_nhay_cam(monkeypatch, user_test):
@@ -199,4 +199,4 @@ def test_stream_gemini_loi_403_khong_lo_thong_tin_nhay_cam(monkeypatch, user_tes
     err_event = next(e for e in events if "error" in e)
     for secret in ("403", "API key", "GEMINI_API_KEY", "googleapis", "PERMISSION_DENIED"):
         assert secret not in err_event["error"]
-    assert "tạm quá tải" in err_event["error"]
+    assert "tạm thời không phản hồi được" in err_event["error"]
