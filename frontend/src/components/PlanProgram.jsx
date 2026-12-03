@@ -1332,11 +1332,13 @@ function MedicalReviewBanner({
 
       {status.pending_resume && (
         <div className="flex flex-wrap items-center gap-3 pt-1">
-          <Btn variant="primary" disabled={busy} onClick={onResume}>
-            Tiếp tục sau duyệt
-          </Btn>
+          {access.reason_code !== 'PLAN_OUTDATED_BY_DIRECTIVE' && (
+            <Btn variant="primary" disabled={busy} onClick={onResume}>
+              Tiếp tục sau duyệt
+            </Btn>
+          )}
           {access.reason_code === 'PLAN_OUTDATED_BY_DIRECTIVE' && (
-            <Btn variant="subtle" disabled={busy} onClick={onOpenGenerator}>
+            <Btn variant="primary" disabled={busy} onClick={onOpenGenerator}>
               Tạo lộ trình mới ngay
             </Btn>
           )}
