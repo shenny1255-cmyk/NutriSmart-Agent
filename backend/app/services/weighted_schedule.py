@@ -23,8 +23,19 @@ def meal_key(name):
 
 
 def matches(name, prefs):
-    text = ' ' + norm(name) + ' '
-    return any(len(p) >= 2 and (' ' + p + ' ') in text for p in map(norm, prefs) if p)
+    pref_list = [str(p).strip() for p in (prefs or ()) if str(p).strip()]
+    if not pref_list:
+        return False
+    from app.services import food_preferences
+
+    codes = [p for p in pref_list if p in food_preferences.FOOD_PREFERENCE_BY_CODE]
+    if codes and food_preferences.match_food_codes(name, codes):
+        return True
+    free_terms = [p for p in pref_list if p not in food_preferences.FOOD_PREFERENCE_BY_CODE]
+    if free_terms:
+        text = ' ' + norm(name) + ' '
+        return any(len(p) >= 2 and (' ' + p + ' ') in text for p in map(norm, free_terms) if p)
+    return False
 
 
 def make_schedule(candidates, days, target, food_preferences=(), exercise_preferences=(), previous_meals=(), rng=None):

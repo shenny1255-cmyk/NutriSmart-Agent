@@ -703,3 +703,95 @@ def test_schema_migration_43_va_ensure_auth_schema_giong_het():
             c.execute(text(f'DROP DATABASE IF EXISTS "{db_mig}" WITH (FORCE)'))
             c.execute(text(f'DROP DATABASE IF EXISTS "{db_app}" WITH (FORCE)'))
         admin_eng.dispose()
+
+
+# 13. Hồi quy BUG-01: Đồng bộ matcher trong weighted_schedule / generate_program_content & cửa sổ 7 ngày
+def test_hotfix_bug01_program_content_dong_bo_matcher_va_cua_so_7_ngay(monkeypatch):
+    from app.services.food_preferences import compute_plan_meta
+    from app.services.weighted_schedule import matches
+
+    assert matches("Bún cá rô đồng [150g bún, 80g cá]", ["NOODLE"]) is True
+    assert matches("Phở bò [150g bánh phở, 80g bò]", ["PORK"]) is False
+
+    # Chu kỳ 14 ngày nhân bản từ 7 ngày không trùng -> variety_ok phải True
+    week_days = _distinct_7_days(1600)
+    two_weeks = [*week_days, *week_days]
+    meta_14 = compute_plan_meta(two_weeks, active_food_prefs=[])
+    assert meta_14["variety_ok"] is True
+    assert meta_14["duplicate_mains"] == []
+
+    # Nhưng nếu lặp trong cùng cửa sổ 7 ngày (tuần 2 có 2 ngày giống nhau) -> variety_ok phải False
+    bad_two_weeks = [*_distinct_7_days(1600), *_distinct_7_days(1600)]
+    bad_two_weeks[8]["meals"][1]["name"] = bad_two_weeks[7]["meals"][1]["name"]
+    meta_bad = compute_plan_meta(bad_two_weeks, active_food_prefs=[])
+    assert meta_bad["variety_ok"] is False
+    assert meta_bad["duplicate_mains"]
+
+    # generate_program_content dùng mã NOODLE/CHICKEN -> allocation.meal_preference_actual khớp compute_plan_meta
+    monkeypatch.setattr(plan_generator, "_llm_days", lambda *a, **kw: _distinct_7_days(1600))
+    monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
+    prog = plan_generator.generate_program_content(
+        program_days=14,
+        profile_data={
+            "gender": "FEMALE", "goal": "MAINTAIN", "conditions": [], "allergens": [],
+            "food_preferences": ["NOODLE", "CHICKEN"], "food_dislikes": [],
+            "exercise_preferences": ["Đi bộ"], "weight_kg": 56.0,
+        },
+        target=1600,
+        exercises_catalog=[{"name": "Đi bộ", "met": 3.5}, {"name": "Yoga", "met": 3.0}],
+    )
+    assert prog["allocation"]["meal_preference_actual"] > 0.0
+    assert prog["allocation"]["meal_preference_actual"] == round(
+        prog["meta"]["preference_meal_hits"] / (14 * 3), 4
+    )
+    assert prog["meta"]["variety_ok"] is True
+
+
+# 14. Hồi quy BUG-02: Phân loại từ khóa PORK (không nhận nhầm Bún chả cá, nhận đúng Cơm tấm sườn)
+def test_hotfix_bug02_phan_loai_tu_khoa_pork():
+    from app.services.food_preferences import match_food_codes
+
+    assert "PORK" not in match_food_codes("Bún chả cá [150g bún, 80g chả cá]", ["PORK", "FISH"])
+    assert "FISH" in match_food_codes("Bún chả cá [150g bún, 80g chả cá]", ["PORK", "FISH"])
+    assert "PORK" not in match_food_codes("Sườn bò hầm tiêu [120g]", ["PORK", "BEEF"])
+    assert "PORK" not in match_food_codes("Sườn non chay kho nấm [120g]", ["PORK"])
+
+    assert "PORK" in match_food_codes("Cơm tấm sườn [150g cơm, 100g sườn]", ["PORK"])
+    assert "PORK" in match_food_codes("Cơm sườn cốt lết nướng [120g]", ["PORK"])
+    assert "PORK" in match_food_codes("Bún chả Hà Nội [150g bún, 100g thịt]", ["PORK"])
+
+
+# 15. Hồi quy BUG-03: _is_base_component không bỏ sót món phức hợp (cơm chiên, cơm rang, rau củ xào...)
+def test_hotfix_bug03_is_base_component_khong_bo_sot_mon_chinh():
+    from app.services.food_preferences import normalize_main_dish
+
+    assert normalize_main_dish("Cơm chiên dương châu [200g]") == "cơm chiên dương châu"
+    assert normalize_main_dish("Cơm rang thập cẩm [200g]") == "cơm rang thập cẩm"
+    assert normalize_main_dish("Cơm tấm [150g]") == "cơm tấm"
+    assert normalize_main_dish("Rau củ xào nấm [150g]") == "rau củ xào nấm"
+    assert normalize_main_dish("Cơm trắng [150g] + Rau củ xào nấm [150g]") == "rau củ xào nấm"
+
+    # Nhóm nền cơ bản vẫn trả rỗng (được phép lặp)
+    assert normalize_main_dish("Cơm trắng [150g]") == ""
+    assert normalize_main_dish("Cơm gạo lứt (120g)") == ""
+    assert normalize_main_dish("Rau muống luộc [150g]") == ""
+    assert normalize_main_dish("Rau cải hấp [150g]") == ""
+    assert normalize_main_dish("Canh rau cải [200ml]") == ""
+
+
+# 16. Hồi quy BUG-04: Không nuốt lý do thiếu bữa sở thích khi đã có lý do bỏ sở thích trùng dị ứng
+def test_hotfix_bug04_khong_nuot_ly_do_thieu_bua_so_thich():
+    from app.services.food_preferences import compute_plan_meta
+
+    days = _distinct_7_days(1600)
+    # Chỉ sửa cho còn đúng 2 bữa có Cá (FISH) trong tuần
+    meta = compute_plan_meta(
+        days,
+        active_food_prefs=["FISH"],
+        reasons=["Đã bỏ sở thích 'Tôm' (SHRIMP) vì trùng với dị ứng hiện tại của bạn."],
+    )
+    assert meta["preference_target"] == 6
+    assert meta["preference_meal_hits"] < 6
+    assert any("SHRIMP" in r or "Tôm" in r for r in meta["reasons"])
+    assert any("mục tiêu ~6/21" in r for r in meta["reasons"])
+

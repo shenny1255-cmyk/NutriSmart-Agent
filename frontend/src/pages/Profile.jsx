@@ -495,6 +495,12 @@ export default function Profile() {
                 onChange={(values) => set('exercise_preferences', values)}
               />
               <PreferenceTerms label="Hoạt động yêu thích khác" values={form.custom_exercise_preferences} onChange={(v) => set('custom_exercise_preferences', v)} />
+            </FieldGroup>
+
+            <FieldGroup
+              label={countLabel('Sở thích ăn uống & nhóm không ăn', form.food_preferences.length + form.food_dislikes.length)}
+              hint="Không bắt buộc. Món thích được ưu tiên (~6/21 bữa) nếu an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình."
+            >
               <FoodPreferencePicker
                 foodPreferences={form.food_preferences}
                 foodDislikes={form.food_dislikes}

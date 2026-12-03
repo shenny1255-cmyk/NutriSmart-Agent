@@ -40,10 +40,14 @@ FOOD_PREFERENCE_CATALOG: tuple[FoodPreferenceItem, ...] = (
         label="Thịt heo",
         group="protein",
         keywords=(
-            "thịt heo", "thịt lợn", "sườn heo", "sườn lợn", "nạc heo", "thịt băm",
-            "chả lụa", "giò lụa", "giò sống", "ba chỉ", "thịt kho tàu", "bún mọc", "bún chả",
+            "thịt heo", "thịt lợn", "sườn heo", "sườn lợn", "sườn nướng", "sườn cốt lết", "sườn",
+            "nạc heo", "thịt băm", "chả lụa", "giò lụa", "giò sống", "ba chỉ", "thịt kho tàu",
+            "bún mọc", "bún chả",
         ),
-        negatives=("thịt bò", "thịt gà", "gà kho", "cá kho", "bò kho", "đậu hũ kho"),
+        negatives=(
+            "thịt bò", "thịt gà", "gà kho", "cá kho", "bò kho", "đậu hũ kho",
+            "bún chả cá", "chả cá", "sườn bò", "sườn non chay",
+        ),
         allergen_probe="thịt heo",
     ),
     FoodPreferenceItem(
@@ -352,19 +356,23 @@ _PROTEIN_HINTS = (
 )
 
 
+_COMPLEX_DISH_HINTS = (
+    "chiên", "rang", "xào", "nướng", "kho", "sốt", "rim", "hầm", "tấm", "cuộn", "nấm", "củ",
+)
+
+
 def _is_base_component(part: str) -> bool:
     if not part or part in _BASE_EXACT:
         return True
     if any(re.search(rf"(?<!\w){re.escape(h)}(?!\w)", part) for h in _PROTEIN_HINTS):
         return False
-    return (
-        part.startswith("cơm ")
-        or part.startswith("rau ")
-        or part.startswith("canh rau")
-        or part.startswith("canh cải")
-        or part.startswith("canh mồng tơi")
-        or part.startswith("nước chấm")
-        or part.startswith("xà lách")
+    if any(re.search(rf"(?<!\w){re.escape(h)}(?!\w)", part) for h in _COMPLEX_DISH_HINTS):
+        return False
+    return bool(
+        part in {"cơm trắng", "cơm gạo lứt", "cơm lứt"}
+        or part.startswith(("rau luộc", "rau hấp", "rau sống", "rau trộn", "xà lách", "nước chấm"))
+        or part.startswith(("canh rau", "canh cải", "canh mồng tơi"))
+        or re.fullmatch(r"rau\s+[a-zà-ỹ\s]+?\s+(?:luộc|hấp|sống|trộn)", part)
     )
 
 
@@ -467,7 +475,18 @@ def compute_plan_meta(
     clean_prefs = normalize_valid_codes(active_food_prefs)
     clean_ex_prefs = [str(x).strip() for x in (exercise_prefs or ()) if str(x).strip()]
 
-    _, dup_mains = find_duplicate_main_days(days)
+    # Với chương trình > 7 ngày, kiểm tra lặp món chính theo từng cửa sổ 7 ngày để không báo giả do quay vòng chu kỳ tuần.
+    if len(days) <= 7:
+        _, dup_mains = find_duplicate_main_days(days)
+    else:
+        seen_dups: set[str] = set()
+        dup_mains = []
+        for start in range(0, len(days), 7):
+            _, win_dups = find_duplicate_main_days(days[start:start + 7])
+            for m in win_dups:
+                if m not in seen_dups:
+                    seen_dups.add(m)
+                    dup_mains.append(m)
     variety_ok = len(dup_mains) == 0
 
     pref_hits = 0
@@ -493,7 +512,11 @@ def compute_plan_meta(
         reason_list.append(
             f"Có {len(dup_mains)} món chính bị lặp trong lộ trình ({', '.join(dup_mains)}) do giới hạn lựa chọn an toàn hoặc số lượt sinh lại."
         )
-    if preference_target > 0 and pref_hits < preference_target and not any("sở thích" in r.lower() for r in reason_list):
+    if (
+        preference_target > 0
+        and pref_hits < preference_target
+        and not any("mục tiêu ~" in r.lower() or "bữa theo sở thích" in r.lower() for r in reason_list)
+    ):
         reason_list.append(
             f"Chỉ đạt {pref_hits}/{total_meals} bữa theo sở thích (mục tiêu ~{preference_target}/{total_meals}) để ưu tiên an toàn dinh dưỡng."
         )

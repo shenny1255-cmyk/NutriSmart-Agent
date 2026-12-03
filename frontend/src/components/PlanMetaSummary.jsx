@@ -11,7 +11,11 @@ export default function PlanMetaSummary({ plan }) {
   const daysCount = plan?.content?.days?.length || 7;
   const totalMeals = daysCount * 3;
   const dupMains = Array.isArray(meta.duplicate_mains) ? meta.duplicate_mains : [];
-  const reasons = Array.isArray(meta.reasons) ? meta.reasons : [];
+  const rawReasons = Array.isArray(meta.reasons) ? meta.reasons : [];
+  // Khi đã hiện banner cảnh báo lặp món, ẩn dòng lý do lặp trùng nội dung ở danh sách bên dưới
+  const reasons = meta.variety_ok === false
+    ? rawReasons.filter((r) => !/món chính bị lặp/i.test(String(r)))
+    : rawReasons;
 
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-rule-2 bg-paper-3 p-3 text-sm text-ink-2">

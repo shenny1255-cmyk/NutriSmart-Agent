@@ -944,7 +944,6 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
     active_prefs, pref_reasons = food_preferences.filter_conflicting_preferences(
         raw_prefs, prof.allergens, raw_dislikes
     )
-    pref_keywords = [food_preferences.FOOD_PREFERENCE_LABELS[c] for c in active_prefs]
     ex_prefs = (profile_data.get("exercise_preferences") or []) + (
         profile_data.get("custom_exercise_preferences") or []
     )
@@ -967,7 +966,7 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
         candidates,
         program_days,
         target,
-        pref_keywords,
+        active_prefs,
         ex_prefs,
         previous_meals or [],
     )
