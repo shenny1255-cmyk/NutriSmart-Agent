@@ -1,3 +1,4 @@
+import { useAdminTranslation } from '../lib/adminTranslations.js';
 // Đăng bài mới: tải file PDF/Word/TXT/Markdown (tách chữ, tiêu đề mục, ảnh để soạn tiếp) hoặc tự viết bài.
 // Không nhận link và không lấy bài từ trang web khác. Có ảnh bìa, tóm tắt, nguồn ảnh,
 // tab "Xem như người đọc" và bảng kiểm tra trước khi gửi duyệt.
@@ -31,6 +32,7 @@ function Check({ level, title, text }) {
 }
 
 export default function ArticleComposer({ mode, onDone, onError }) {
+  const { trAdmin } = useAdminTranslation();
   const isFile = mode === 'upload';
   const [title, setTitle] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -61,25 +63,25 @@ export default function ArticleComposer({ mode, onDone, onError }) {
 
   const checks = [
     isFile
-      ? (fileInfo ? { level: 'ok', title: `Đã đọc ${fileInfo.name}`, text: `${words} chữ, ${fileInfo.images.length} ảnh trong file.` }
-        : { level: 'err', title: 'Chưa có file', text: 'Chọn file .pdf, .docx, .txt hoặc .md.' })
+      ? (fileInfo ? { level: 'ok', title: trAdmin("Đã đọc {0}", fileInfo.name), text: trAdmin("{0} chữ, {1} ảnh trong file.", words, fileInfo.images.length) }
+        : { level: 'err', title: trAdmin("Chưa có file"), text: trAdmin("Chọn file .pdf, .docx, .txt hoặc .md.") })
       : null,
-    title.trim().length >= 2 ? { level: 'ok', title: 'Có tiêu đề', text: `${title.trim().length} ký tự` }
-      : { level: 'err', title: 'Thiếu tiêu đề', text: 'Người đọc và trợ lý AI cần tiêu đề để tìm bài.' },
-    sourceName.trim().length >= 2 ? { level: 'ok', title: 'Có tác giả / nguồn', text: sourceName.trim() }
-      : { level: 'err', title: 'Thiếu tác giả / nguồn', text: 'Ghi rõ ai viết hoặc tài liệu của đơn vị nào.' },
-    contentReady ? { level: 'ok', title: 'Đủ nội dung', text: `Khoảng ${minutes} phút đọc.` }
-      : { level: 'err', title: 'Nội dung quá ngắn', text: `Cần ít nhất ${MIN_CONTENT} ký tự.` },
-    sumLen >= 20 && sumLen <= SUMMARY_MAX ? { level: 'ok', title: 'Có tóm tắt', text: `${sumLen}/${SUMMARY_MAX} ký tự` }
-      : { level: 'warn', title: sumLen ? 'Tóm tắt chưa vừa' : 'Chưa có tóm tắt', text: sumLen ? `Nên 20–${SUMMARY_MAX} ký tự.` : 'Hệ thống sẽ cắt đầu bài, dễ bị cụt giữa câu.' },
-    coverUrl ? { level: 'ok', title: 'Có ảnh bìa', text: 'Hiện trên thẻ bài và đầu trang đọc.' }
-      : { level: 'warn', title: 'Chưa có ảnh bìa', text: 'Bài sẽ dùng ảnh bìa mặc định của danh mục.' },
-    !hasImages || credit.trim() ? { level: 'ok', title: 'Nguồn ảnh', text: hasImages ? credit.trim() : 'Bài không có ảnh.' }
-      : { level: 'err', title: 'Thiếu nguồn ảnh', text: 'Ghi ảnh do ai chụp hoặc lấy từ đâu và có quyền dùng.' },
-    noCaption === 0 ? { level: 'ok', title: 'Ảnh có chú thích', text: `${imagesInText.length} ảnh trong bài` }
-      : { level: 'warn', title: `${noCaption} ảnh chưa có chú thích`, text: 'Viết chú thích trong ![chú thích](…).' },
-    parsed.toc.length >= 2 ? { level: 'ok', title: `${parsed.toc.length} tiêu đề mục`, text: 'Trang đọc sẽ có mục lục.' }
-      : { level: 'warn', title: 'Chưa chia mục', text: 'Thêm ít nhất 2 dòng “## Tiêu đề mục”.' },
+    title.trim().length >= 2 ? { level: 'ok', title: trAdmin("Có tiêu đề"), text: trAdmin("{0} ký tự", title.trim().length) }
+      : { level: 'err', title: trAdmin("Thiếu tiêu đề"), text: trAdmin("Người đọc và trợ lý AI cần tiêu đề để tìm bài.") },
+    sourceName.trim().length >= 2 ? { level: 'ok', title: trAdmin("Có tác giả / nguồn"), text: sourceName.trim() }
+      : { level: 'err', title: trAdmin("Thiếu tác giả / nguồn"), text: trAdmin("Ghi rõ ai viết hoặc tài liệu của đơn vị nào.") },
+    contentReady ? { level: 'ok', title: trAdmin("Đủ nội dung"), text: trAdmin("Khoảng {0} phút đọc.", minutes) }
+      : { level: 'err', title: trAdmin("Nội dung quá ngắn"), text: trAdmin("Cần ít nhất {0} ký tự.", MIN_CONTENT) },
+    sumLen >= 20 && sumLen <= SUMMARY_MAX ? { level: 'ok', title: trAdmin("Có tóm tắt"), text: trAdmin("{0}/{1} ký tự", sumLen, SUMMARY_MAX) }
+      : { level: 'warn', title: sumLen ? trAdmin("Tóm tắt chưa vừa") : trAdmin("Chưa có tóm tắt"), text: sumLen ? trAdmin("Nên 20–{0} ký tự.", SUMMARY_MAX) : trAdmin("Hệ thống sẽ cắt đầu bài, dễ bị cụt giữa câu.") },
+    coverUrl ? { level: 'ok', title: trAdmin("Có ảnh bìa"), text: trAdmin("Hiện trên thẻ bài và đầu trang đọc.") }
+      : { level: 'warn', title: trAdmin("Chưa có ảnh bìa"), text: trAdmin("Bài sẽ dùng ảnh bìa mặc định của danh mục.") },
+    !hasImages || credit.trim() ? { level: 'ok', title: trAdmin("Nguồn ảnh"), text: hasImages ? credit.trim() : trAdmin("Bài không có ảnh.") }
+      : { level: 'err', title: trAdmin("Thiếu nguồn ảnh"), text: trAdmin("Ghi ảnh do ai chụp hoặc lấy từ đâu và có quyền dùng.") },
+    noCaption === 0 ? { level: 'ok', title: trAdmin("Ảnh có chú thích"), text: trAdmin("{0} ảnh trong bài", imagesInText.length) }
+      : { level: 'warn', title: trAdmin("{0} ảnh chưa có chú thích", noCaption), text: trAdmin("Viết chú thích trong ![chú thích](…).") },
+    parsed.toc.length >= 2 ? { level: 'ok', title: trAdmin("{0} tiêu đề mục", parsed.toc.length), text: trAdmin("Trang đọc sẽ có mục lục.") }
+      : { level: 'warn', title: trAdmin("Chưa chia mục"), text: trAdmin("Thêm ít nhất 2 dòng “## Tiêu đề mục”.") },
   ].filter(Boolean);
   const hasError = checks.some((c) => c.level === 'err');
   const blocked = hasError || busy !== null;
@@ -94,7 +96,7 @@ export default function ArticleComposer({ mode, onDone, onError }) {
       setFileInfo({ name: file.name, images: res.images || [] });
       setCoverUrl((res.images || [])[0] || '');
       setTab('edit');
-      if (!res.content.trim()) onError('Không tìm thấy chữ trong file. PDF dạng ảnh scan cần chuyển sang Word hoặc gõ lại.');
+      if (!res.content.trim()) onError(trAdmin("Không tìm thấy chữ trong file. PDF dạng ảnh scan cần chuyển sang Word hoặc gõ lại."));
     } catch (e) {
       onError(e.message);
     } finally {
@@ -157,20 +159,20 @@ export default function ArticleComposer({ mode, onDone, onError }) {
       });
       setTitle(''); setSourceName(''); setCategoryId(''); setSummary(''); setCredit('');
       setContent(''); setCoverUrl(''); setFileInfo(null); setTab('edit');
-      onDone(`Đã gửi bài "${doc.title}" vào hàng chờ duyệt.`);
+      onDone(trAdmin("Đã gửi bài \"{0}\" vào hàng chờ duyệt.", doc.title));
     } catch (err) {
-      onError(`Không thể lưu bài viết: ${err.message}`);
+      onError(trAdmin("Không thể lưu bài viết: {0}", err.message));
     } finally {
       setBusy(null);
     }
   }
 
   const tools = [
-    { icon: Heading2, label: 'Tiêu đề mục', run: () => insert('\n\n## Tiêu đề mục\n\n') },
-    { icon: Heading3, label: 'Tiêu đề phụ', run: () => insert('\n\n### Tiêu đề phụ\n\n') },
-    { icon: Bold, label: 'In đậm', run: () => insert('**chữ đậm**') },
-    { icon: List, label: 'Gạch đầu dòng', run: () => insert('\n- Ý thứ nhất\n- Ý thứ hai\n') },
-    { icon: Quote, label: 'Câu trích nổi bật', run: () => insert('\n\n> Câu trích nổi bật\n\n') },
+    { icon: Heading2, label: trAdmin("Tiêu đề mục"), run: () => insert('\n\n## Tiêu đề mục\n\n') },
+    { icon: Heading3, label: trAdmin("Tiêu đề phụ"), run: () => insert('\n\n### Tiêu đề phụ\n\n') },
+    { icon: Bold, label: trAdmin("In đậm"), run: () => insert('**chữ đậm**') },
+    { icon: List, label: trAdmin("Gạch đầu dòng"), run: () => insert('\n- Ý thứ nhất\n- Ý thứ hai\n') },
+    { icon: Quote, label: trAdmin("Câu trích nổi bật"), run: () => insert('\n\n> Câu trích nổi bật\n\n') },
   ];
   const showEditor = !isFile || fileInfo;
 
@@ -178,7 +180,7 @@ export default function ArticleComposer({ mode, onDone, onError }) {
     <form onSubmit={submit} className="space-y-4">
       <p className="flex items-start gap-2 rounded-sm bg-paper-3 px-3 py-2.5 text-sm text-ink-2">
         <Link2Off size={16} className="mt-0.5 shrink-0 text-warning-strong" aria-hidden="true" />
-        <span>Chỉ nhận <b className="text-ink">file PDF, Word, TXT, Markdown</b> hoặc <b className="text-ink">bài tự viết</b>. Không dán link và không lấy bài tự động từ trang web khác.</span>
+        <span>{"" + trAdmin("Chỉ nhận") + " "}<b className="text-ink">file PDF, Word, TXT, Markdown</b>{" " + trAdmin("hoặc") + " "}<b className="text-ink">{trAdmin("bài tự viết")}</b>{trAdmin(". Không dán link và không lấy bài tự động từ trang web khác.")}</span>
       </p>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -186,9 +188,9 @@ export default function ArticleComposer({ mode, onDone, onError }) {
           {isFile && !fileInfo && (
             <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border-2 border-dashed border-rule bg-paper px-6 py-10 text-center transition-colors hover:border-accent hover:bg-accent-soft/40 focus-within:outline focus-within:outline-2 focus-within:outline-focus">
               <FileUp size={36} className="text-accent-strong" aria-hidden="true" />
-              <span className="text-base font-bold text-ink">{busy === 'extract' ? 'Đang đọc file…' : 'Chọn file PDF, Word, TXT hoặc Markdown'}</span>
-              <span className="max-w-md text-sm text-ink-2">.pdf, .docx, .txt hoặc .md, tối đa 10 MB. Chữ, tiêu đề mục và ảnh trong file Word được tách ra để bạn chỉnh trước khi gửi.</span>
-              <span className="text-xs text-muted">PDF dạng ảnh scan không đọc được chữ, hãy dùng file Word hoặc PDF xuất từ Word. File TXT và Markdown cần lưu dạng UTF-8.</span>
+              <span className="text-base font-bold text-ink">{busy === 'extract' ? trAdmin("Đang đọc file…") : trAdmin("Chọn file PDF, Word, TXT hoặc Markdown")}</span>
+              <span className="max-w-md text-sm text-ink-2">{trAdmin(".pdf, .docx, .txt hoặc .md, tối đa 10 MB. Chữ, tiêu đề mục và ảnh trong file Word được tách ra để bạn chỉnh trước khi gửi.")}</span>
+              <span className="text-xs text-muted">{trAdmin("PDF dạng ảnh scan không đọc được chữ, hãy dùng file Word hoặc PDF xuất từ Word. File TXT và Markdown cần lưu dạng UTF-8.")}</span>
               <input
                 type="file"
                 accept=".pdf,.docx,.txt,.md,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -203,13 +205,11 @@ export default function ArticleComposer({ mode, onDone, onError }) {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-3 rounded-sm bg-paper-3 px-3 py-2.5">
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{fileInfo.name}</span>
-                <Btn type="button" size="sm" variant="ghost" onClick={() => { setFileInfo(null); setContent(''); setCoverUrl(''); }}>
-                  Đổi file
-                </Btn>
+                <Btn type="button" size="sm" variant="ghost" onClick={() => { setFileInfo(null); setContent(''); setCoverUrl(''); }}>{trAdmin("Đổi file")}</Btn>
               </div>
               {fileInfo.images.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-sm font-semibold text-ink">Ảnh tìm thấy trong file · chọn một ảnh làm ảnh bìa</p>
+                  <p className="text-sm font-semibold text-ink">{trAdmin("Ảnh tìm thấy trong file · chọn một ảnh làm ảnh bìa")}</p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {fileInfo.images.map((url) => (
                       <button
@@ -220,7 +220,7 @@ export default function ArticleComposer({ mode, onDone, onError }) {
                         className={`overflow-hidden rounded-sm bg-paper-2 text-left text-xs font-semibold ${coverUrl === url ? 'outline outline-2 outline-accent-strong' : 'shadow-hairline'}`}
                       >
                         <img src={mediaUrl(url)} alt="" className="aspect-video w-full object-cover" />
-                        <span className={`block px-2 py-1 ${coverUrl === url ? 'text-accent-strong' : 'text-ink-2'}`}>{coverUrl === url ? 'Ảnh bìa' : 'Chọn làm ảnh bìa'}</span>
+                        <span className={`block px-2 py-1 ${coverUrl === url ? 'text-accent-strong' : 'text-ink-2'}`}>{coverUrl === url ? trAdmin("Ảnh bìa") : trAdmin("Chọn làm ảnh bìa")}</span>
                       </button>
                     ))}
                   </div>
@@ -234,76 +234,67 @@ export default function ArticleComposer({ mode, onDone, onError }) {
               <div className="flex flex-wrap items-center gap-3 rounded-sm bg-paper px-3 py-3 shadow-hairline">
                 <div className="aspect-video w-32 shrink-0 overflow-hidden rounded-sm">
                   {coverUrl
-                    ? <img src={mediaUrl(coverUrl)} alt="Ảnh bìa đã chọn" className="h-full w-full object-cover" />
-                    : <CategoryCover name={categoryName} compact className="h-full w-full [&_span]:text-xs" />}
+                    ? <img src={mediaUrl(coverUrl)} alt={trAdmin("Ảnh bìa đã chọn")} className="h-full w-full object-cover" />
+                    : <CategoryCover name={categoryName || trAdmin("Kiến thức dinh dưỡng")} compact className="h-full w-full [&_span]:text-xs" />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-ink">Ảnh bìa</p>
-                  <p className="text-xs text-ink-2">JPG, PNG hoặc WEBP, ảnh ngang 16:9, tối đa 5 MB. Không có thì dùng ảnh mặc định của danh mục.</p>
+                  <p className="text-sm font-semibold text-ink">{trAdmin("Ảnh bìa")}</p>
+                  <p className="text-xs text-ink-2">{trAdmin("JPG, PNG hoặc WEBP, ảnh ngang 16:9, tối đa 5 MB. Không có thì dùng ảnh mặc định của danh mục.")}</p>
                 </div>
                 <div className="flex gap-2">
                   <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-paper-2 px-3 text-xs font-semibold text-accent-strong shadow-hairline hover:bg-accent-soft focus-within:outline focus-within:outline-2 focus-within:outline-focus">
-                    <ImagePlus size={14} aria-hidden="true" /> {busy === 'cover' ? 'Đang tải…' : 'Tải ảnh bìa'}
+                    <ImagePlus size={14} aria-hidden="true" /> {busy === 'cover' ? trAdmin("Đang tải…") : trAdmin("Tải ảnh bìa")}
                     <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { uploadCover(e.target.files?.[0]); e.target.value = ''; }} />
                   </label>
                   {coverUrl && (
-                    <Btn type="button" size="sm" variant="ghost" onClick={() => setCoverUrl('')} aria-label="Gỡ ảnh bìa"><X size={14} /></Btn>
+                    <Btn type="button" size="sm" variant="ghost" onClick={() => setCoverUrl('')} aria-label={trAdmin("Gỡ ảnh bìa")}><X size={14} /></Btn>
                   )}
                 </div>
               </div>
 
-              <label className="block space-y-1.5 text-sm font-semibold text-ink">
-                Tiêu đề *
-                <Field value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Giảm muối trong bữa ăn hằng ngày" className="w-full text-base font-semibold" />
+              <label className="block space-y-1.5 text-sm font-semibold text-ink">{trAdmin("Tiêu đề *")}<Field value={title} onChange={(e) => setTitle(e.target.value)} placeholder={trAdmin("Ví dụ: Giảm muối trong bữa ăn hằng ngày")} className="w-full text-base font-semibold" />
               </label>
               <label className="block space-y-1.5 text-sm font-semibold text-ink">
-                <span className="flex justify-between gap-2">Tóm tắt 1–2 câu <span className={`font-medium ${sumLen > SUMMARY_MAX ? 'text-danger' : 'text-ink-2'}`}>{sumLen}/{SUMMARY_MAX}</span></span>
+                <span className="flex justify-between gap-2">{"" + trAdmin("Tóm tắt 1–2 câu") + " "}<span className={`font-medium ${sumLen > SUMMARY_MAX ? 'text-danger' : 'text-ink-2'}`}>{sumLen}/{SUMMARY_MAX}</span></span>
                 <textarea
                   rows={2}
                   value={summary}
                   maxLength={SUMMARY_MAX}
                   onChange={(e) => setSummary(e.target.value)}
-                  placeholder="Hiện trên thẻ bài viết và ngay dưới tiêu đề trang đọc."
+                  placeholder={trAdmin("Hiện trên thẻ bài viết và ngay dưới tiêu đề trang đọc.")}
                   className="w-full rounded-sm bg-paper-2 px-3 py-2 text-sm font-normal text-ink shadow-hairline placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
                 />
               </label>
               <div className="grid gap-3 sm:grid-cols-3">
-                <label className="block space-y-1.5 text-sm font-semibold text-ink">
-                  Danh mục
-                  <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full font-normal">
-                    <option value="">- Chưa phân loại -</option>
+                <label className="block space-y-1.5 text-sm font-semibold text-ink">{trAdmin("Danh mục")}<Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full font-normal">
+                    <option value="">{trAdmin("- Chưa phân loại -")}</option>
                     {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </Select>
                 </label>
-                <label className="block space-y-1.5 text-sm font-semibold text-ink">
-                  Tác giả / nguồn *
-                  <Field value={sourceName} onChange={(e) => setSourceName(e.target.value)} placeholder="Ví dụ: Chuyên gia NutriSmart" className="w-full font-normal" />
+                <label className="block space-y-1.5 text-sm font-semibold text-ink">{trAdmin("Tác giả / nguồn *")}<Field value={sourceName} onChange={(e) => setSourceName(e.target.value)} placeholder={trAdmin("Ví dụ: Chuyên gia NutriSmart")} className="w-full font-normal" />
                 </label>
-                <label className="block space-y-1.5 text-sm font-semibold text-ink">URL nguồn bài viết (không bắt buộc)<Field type="url" maxLength={2048} value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://..." className="w-full font-normal" /></label>
-                <label className="block space-y-1.5 text-sm font-semibold text-ink">
-                  Nguồn ảnh {hasImages && '*'}
-                  <Field value={credit} onChange={(e) => setCredit(e.target.value)} maxLength={200} placeholder="Ví dụ: Ảnh do NutriSmart chụp" className="w-full font-normal" />
+                <label className="block space-y-1.5 text-sm font-semibold text-ink">{trAdmin("URL nguồn bài viết (không bắt buộc)")}<Field type="url" maxLength={2048} value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://..." className="w-full font-normal" /></label>
+                <label className="block space-y-1.5 text-sm font-semibold text-ink">{"" + trAdmin("Nguồn ảnh") + " "}{hasImages && '*'}
+                  <Field value={credit} onChange={(e) => setCredit(e.target.value)} maxLength={200} placeholder={trAdmin("Ví dụ: Ảnh do NutriSmart chụp")} className="w-full font-normal" />
                 </label>
               </div>
 
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-ink">Nội dung *</span>
-                  <div role="tablist" aria-label="Chế độ nội dung" className="flex gap-1 rounded-sm bg-paper-3 p-1">
+                  <span className="text-sm font-semibold text-ink">{trAdmin("Nội dung *")}</span>
+                  <div role="tablist" aria-label={trAdmin("Chế độ nội dung")} className="flex gap-1 rounded-sm bg-paper-3 p-1">
                     <button type="button" role="tab" aria-selected={tab === 'edit'} onClick={() => setTab('edit')}
                       className={`inline-flex min-h-9 items-center gap-1.5 rounded-sm px-3 text-xs font-semibold ${tab === 'edit' ? 'bg-paper-2 text-ink shadow-hairline' : 'text-ink-2'}`}>
-                      <PencilLine size={14} aria-hidden="true" /> Soạn
-                    </button>
+                      <PencilLine size={14} aria-hidden="true" />{" " + trAdmin("Soạn")}</button>
                     <button type="button" role="tab" aria-selected={tab === 'preview'} onClick={() => setTab('preview')}
                       className={`inline-flex min-h-9 items-center gap-1.5 rounded-sm px-3 text-xs font-semibold ${tab === 'preview' ? 'bg-paper-2 text-ink shadow-hairline' : 'text-ink-2'}`}>
-                      <Eye size={14} aria-hidden="true" /> Xem như người đọc
-                    </button>
+                      <Eye size={14} aria-hidden="true" />{" " + trAdmin("Xem như người đọc")}</button>
                   </div>
                 </div>
 
                 {tab === 'edit' ? (
                   <div className="overflow-hidden rounded-sm bg-paper-2 shadow-hairline">
-                    <div role="toolbar" aria-label="Định dạng" className="flex flex-wrap gap-1 border-b border-rule-2 bg-paper p-1.5">
+                    <div role="toolbar" aria-label={trAdmin("Định dạng")} className="flex flex-wrap gap-1 border-b border-rule-2 bg-paper p-1.5">
                       {tools.map(({ icon: Icon, label, run }) => (
                         <button key={label} type="button" onClick={run} aria-label={label} title={label}
                           className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm text-ink hover:bg-paper-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
@@ -312,32 +303,32 @@ export default function ArticleComposer({ mode, onDone, onError }) {
                       ))}
                       <button type="button" onClick={() => inlineImageRef.current?.click()} disabled={busy === 'image'}
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold text-ink hover:bg-paper-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50">
-                        <ImagePlus size={16} aria-hidden="true" /> {busy === 'image' ? 'Đang tải ảnh…' : 'Chèn ảnh'}
+                        <ImagePlus size={16} aria-hidden="true" /> {busy === 'image' ? trAdmin("Đang tải ảnh…") : trAdmin("Chèn ảnh")}
                       </button>
                       <input ref={inlineImageRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1}
                         onChange={(e) => { insertImage(e.target.files?.[0]); e.target.value = ''; }} />
                     </div>
-                    <label htmlFor="article-content" className="sr-only">Nội dung bài viết</label>
+                    <label htmlFor="article-content" className="sr-only">{trAdmin("Nội dung bài viết")}</label>
                     <textarea
                       id="article-content"
                       ref={editorRef}
                       rows={16}
                       value={content}
                       onChange={(e) => setContent(e.target.value)}
-                      placeholder={'## Tiêu đề mục đầu tiên\n\nViết đoạn mở đầu ở đây. Để một dòng trống giữa hai đoạn.\n\n- Gạch đầu dòng\n\n> Câu trích nổi bật'}
+                      placeholder={trAdmin("## Tiêu đề mục đầu tiên\n\nViết đoạn mở đầu ở đây. Để một dòng trống giữa hai đoạn.\n\n- Gạch đầu dòng\n\n> Câu trích nổi bật")}
                       className="block w-full resize-y bg-paper-2 px-3 py-3 font-mono text-sm leading-relaxed text-ink placeholder:text-muted focus-visible:outline-none"
                     />
                   </div>
                 ) : (
                   <div className="space-y-4 rounded-sm bg-paper-2 px-5 py-6 shadow-hairline sm:px-8">
-                    <p className="text-xs font-bold uppercase tracking-wider text-accent-strong">{categoryName || 'Chưa phân loại'} · {minutes} phút đọc</p>
-                    <h2 className="font-display text-2xl font-extrabold leading-tight text-ink sm:text-3xl">{title.trim() || '[Chưa có tiêu đề]'}</h2>
+                    <p className="text-xs font-bold uppercase tracking-wider text-accent-strong">{categoryName || trAdmin("Chưa phân loại")} · {minutes}{" " + trAdmin("phút đọc")}</p>
+                    <h2 className="font-display text-2xl font-extrabold leading-tight text-ink sm:text-3xl">{title.trim() || trAdmin("[Chưa có tiêu đề]")}</h2>
                     {summary.trim() && <p className="font-body text-lg leading-relaxed text-ink-2">{summary.trim()}</p>}
                     {coverUrl
                       ? <img src={mediaUrl(coverUrl)} alt="" className="aspect-[2/1] w-full rounded-md object-cover" />
                       : <CategoryCover name={categoryName} className="aspect-[2/1] w-full rounded-md" />}
                     <div className="space-y-4 font-body text-[18px] leading-[1.75] text-ink-2">
-                      {content.trim() ? <ArticleBody blocks={parsed.blocks} credit={credit.trim()} coverSrc={coverUrl} /> : <p className="font-body text-sm italic text-muted">Chưa có nội dung.</p>}
+                      {content.trim() ? <ArticleBody blocks={parsed.blocks} credit={credit.trim()} coverSrc={coverUrl} /> : <p className="font-body text-sm italic text-muted">{trAdmin("Chưa có nội dung.")}</p>}
                     </div>
                   </div>
                 )}
@@ -347,13 +338,13 @@ export default function ArticleComposer({ mode, onDone, onError }) {
         </div>
 
         <aside className="space-y-3">
-          <h3 className="text-sm font-bold text-ink">Kiểm tra trước khi gửi duyệt</h3>
-          <p className="text-xs text-ink-2">Lỗi đỏ phải sửa mới gửi được, cảnh báo cam nên sửa.</p>
+          <h3 className="text-sm font-bold text-ink">{trAdmin("Kiểm tra trước khi gửi duyệt")}</h3>
+          <p className="text-xs text-ink-2">{trAdmin("Lỗi đỏ phải sửa mới gửi được, cảnh báo cam nên sửa.")}</p>
           <ul className="space-y-2">
             {checks.map((c) => <Check key={c.title} {...c} />)}
           </ul>
           <Btn type="submit" variant="primary" disabled={blocked} className="w-full">
-            <Send size={15} /> {busy === 'save' ? 'Đang gửi…' : hasError ? 'Sửa lỗi đỏ để gửi duyệt' : 'Gửi duyệt'}
+            <Send size={15} /> {busy === 'save' ? trAdmin("Đang gửi…") : hasError ? trAdmin("Sửa lỗi đỏ để gửi duyệt") : trAdmin("Gửi duyệt")}
           </Btn>
         </aside>
       </div>

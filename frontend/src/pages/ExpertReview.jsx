@@ -1,3 +1,4 @@
+import { useAdminTranslation } from '../lib/adminTranslations.js';
 import { useEffect, useState } from 'react';
 import {
   RotateCcw, AlertTriangle, Check, X, Upload, Eye, Layers,
@@ -8,6 +9,7 @@ import { Btn, Select, Alert, Card, Modal } from '../components/ui.jsx';
 import ArticleComposer from '../components/ArticleComposer.jsx';
 
 export default function ExpertReview() {
+  const { trAdmin } = useAdminTranslation();
   const [docs, setDocs] = useState([]);
   const [cats, setCats] = useState([]);
   const [docCategoryMap, setDocCategoryMap] = useState({});
@@ -52,7 +54,7 @@ export default function ExpertReview() {
   }, []);
 
   function titleOf(id) {
-    return docs.find((d) => d.id === id)?.title || (previewData?.id === id ? previewData.title : 'tài liệu');
+    return docs.find((d) => d.id === id)?.title || (previewData?.id === id ? previewData.title : trAdmin("tài liệu"));
   }
 
   async function reviewSingle(id, status, catOverride = null) {
@@ -66,12 +68,12 @@ export default function ExpertReview() {
         setPreviewData(null);
       }
       setMsg(status === 'APPROVED'
-        ? `Đã duyệt "${title}". Bài đã có trong Kho bài viết; Trợ lý AI dùng được sau khi hệ thống tạo xong vector RAG (có thể mất vài phút).`
-        : `Đã từ chối "${title}".`);
+        ? trAdmin("Đã duyệt \"{0}\". Bài đã có trong Kho bài viết; Trợ lý AI dùng được sau khi hệ thống tạo xong vector RAG (có thể mất vài phút).", title)
+        : trAdmin("Đã từ chối \"{0}\".", title));
       loadDocs();
       loadCats();
     } catch (e) {
-      setErr(`Không thể xử lý: ${e.message}`);
+      setErr(trAdmin("Không thể xử lý: {0}", e.message));
     }
   }
 
@@ -86,11 +88,11 @@ export default function ExpertReview() {
           api.reviewDoc(id, status, docCategoryMap[id] ? Number(docCategoryMap[id]) : null)
         )
       );
-      setMsg(`Đã ${status === 'APPROVED' ? 'duyệt' : 'từ chối'} thành công ${selectedIds.length} tài liệu!`);
+      setMsg(trAdmin("Đã {0} thành công {1} tài liệu!", trAdmin(status === 'APPROVED' ? 'duyệt' : 'từ chối'), selectedIds.length));
       loadDocs();
       loadCats();
     } catch (e) {
-      setErr(`Lỗi thao tác hàng loạt: ${e.message}`);
+      setErr(trAdmin("Lỗi thao tác hàng loạt: {0}", e.message));
     } finally {
       setBatchActioning(false);
     }
@@ -117,7 +119,7 @@ export default function ExpertReview() {
       setPreviewData(res);
       setPreviewCategory(docCategoryMap[id] || (res.category_id ? String(res.category_id) : ''));
     } catch (e) {
-      setErr(`Không thể tải xem trước: ${e.message}`);
+      setErr(trAdmin("Không thể tải xem trước: {0}", e.message));
     } finally {
       setLoadingPreview(false);
     }
@@ -140,7 +142,7 @@ export default function ExpertReview() {
       setMsg(res.message);
       loadDocs();
     } catch (e) {
-      setErr(`Không thể reset: ${e.message}`);
+      setErr(trAdmin("Không thể reset: {0}", e.message));
     }
   }
 
@@ -149,16 +151,12 @@ export default function ExpertReview() {
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Duyệt & Biên tập tài liệu dinh dưỡng</h1>
-          <p className="mt-1 text-base text-ink-2">
-            Đăng bài từ file PDF, Word, TXT, Markdown hoặc tự viết bài, xem trước như người đọc, rồi duyệt vào Kho bài viết & RAG.
-          </p>
+          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{trAdmin("Duyệt & Biên tập tài liệu dinh dưỡng")}</h1>
+          <p className="mt-1 text-base text-ink-2">{trAdmin("Đăng bài từ file PDF, Word, TXT, Markdown hoặc tự viết bài, xem trước như người đọc, rồi duyệt vào Kho bài viết & RAG.")}</p>
         </div>
         {isAdmin && (
           <Btn variant="danger-subtle" size="md" onClick={() => setShowResetModal(true)} className="text-sm font-medium">
-            <RotateCcw size={15} />
-            Reset danh sách để Demo
-          </Btn>
+            <RotateCcw size={15} />{trAdmin("Reset danh sách để Demo")}</Btn>
         )}
       </header>
 
@@ -173,9 +171,7 @@ export default function ExpertReview() {
                 : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
             }`}
           >
-            <FileText size={15} />
-            Tự viết bài
-          </button>
+            <FileText size={15} />{trAdmin("Tự viết bài")}</button>
 
           <span className="text-paper-3 select-none font-light">|</span>
 
@@ -187,9 +183,7 @@ export default function ExpertReview() {
                 : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
             }`}
           >
-            <Upload size={15} />
-            Tải file PDF / Word / TXT / MD
-          </button>
+            <Upload size={15} />{trAdmin("Tải file PDF / Word / TXT / MD")}</button>
         </div>
 
         {/* Nội dung bên trong Tab */}
@@ -203,7 +197,7 @@ export default function ExpertReview() {
 
           {/* Contextual feedback message */}
           {msg && <div className="mt-4"><Alert tone="success">{msg}</Alert></div>}
-          {err && <div className="mt-4"><Alert tone="warning">{err}</Alert></div>}
+          {err && <div className="mt-4"><Alert tone="warning">{trAdmin(err)}</Alert></div>}
         </div>
       </Card>
 
@@ -219,11 +213,9 @@ export default function ExpertReview() {
             ) : (
               <Square size={20} className="text-ink-2" />
             )}
-            {selectedIds.length === docs.length && docs.length > 0 ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+            {selectedIds.length === docs.length && docs.length > 0 ? trAdmin("Bỏ chọn tất cả") : trAdmin("Chọn tất cả")}
           </button>
-          <span className="text-sm font-medium text-ink-2">
-            Đang chờ duyệt: <strong className="text-ink text-base">{docs.length}</strong> bài
-            {selectedIds.length > 0 && ` (Đã chọn ${selectedIds.length})`}
+          <span className="text-sm font-medium text-ink-2">{"" + trAdmin("Đang chờ duyệt:") + " "}<strong className="text-ink text-base">{docs.length}</strong>{" " + trAdmin("bài")}{selectedIds.length > 0 && trAdmin(" (Đã chọn {0})", selectedIds.length)}
           </span>
         </div>
 
@@ -236,27 +228,23 @@ export default function ExpertReview() {
               onClick={() => handleBatchReview('APPROVED')}
               className="text-sm font-semibold"
             >
-              <Check size={16} />
-              Duyệt chọn ({selectedIds.length})
+              <Check size={16} />{trAdmin("Duyệt chọn (")}{selectedIds.length})
             </Btn>
             <Btn
               variant="danger-subtle"
               size="md"
               disabled={batchActioning}
-              onClick={() => setRejectTarget({ ids: selectedIds, label: `${selectedIds.length} tài liệu đã chọn` })}
+              onClick={() => setRejectTarget({ ids: selectedIds, label: trAdmin("{0} tài liệu đã chọn", selectedIds.length) })}
               className="text-sm font-semibold"
             >
-              <X size={16} />
-              Từ chối chọn ({selectedIds.length})
+              <X size={16} />{trAdmin("Từ chối chọn (")}{selectedIds.length})
             </Btn>
           </div>
         )}
       </div>
 
       {docs.length === 0 && (
-        <Card className="p-10 text-center text-base text-muted">
-          Không có tài liệu nào đang chờ duyệt. Hãy tải file PDF, Word, TXT, Markdown hoặc tự viết bài ở trên để thêm bài viết mới.
-        </Card>
+        <Card className="p-10 text-center text-base text-muted">{trAdmin("Không có tài liệu nào đang chờ duyệt. Hãy tải file PDF, Word, TXT, Markdown hoặc tự viết bài ở trên để thêm bài viết mới.")}</Card>
       )}
 
       {/* Danh sách bài chờ duyệt */}
@@ -293,7 +281,7 @@ export default function ExpertReview() {
                     {d.title}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink-2">
-                    <span className="font-semibold text-ink">{d.source_name || 'Nguồn web'}</span>
+                    <span className="font-semibold text-ink">{d.source_name || trAdmin("Nguồn web")}</span>
                     {d.source_url && (
                       <>
                         <span>·</span>
@@ -302,28 +290,25 @@ export default function ExpertReview() {
                           target="_blank"
                           rel="noreferrer"
                           className="rounded-sm font-medium text-accent-strong underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
-                        >
-                          xem nguồn gốc
-                        </a>
+                        >{trAdmin("xem nguồn gốc")}</a>
                       </>
                     )}
                     <span>·</span>
                     <span className="rounded bg-paper-3 px-2 py-0.5 font-mono text-xs font-semibold text-ink">
-                      {(textLen / 1000).toFixed(1)}k ký tự
-                    </span>
+                      {(textLen / 1000).toFixed(1)}{trAdmin("k ký tự")}</span>
                     <span className="rounded bg-accent-soft/60 px-2 py-0.5 font-mono text-xs font-semibold text-accent-strong">
                       ~{estChunks} chunks RAG
                     </span>
                     <span>·</span>
                     <div className="flex items-center gap-1.5">
                       <Tag size={13} className="text-ink-2" />
-                      <span className="text-xs font-semibold text-ink">Danh mục:</span>
+                      <span className="text-xs font-semibold text-ink">{trAdmin("Danh mục:")}</span>
                       <select
                         value={docCategoryMap[d.id] || ''}
                         onChange={(e) => setDocCategoryMap(prev => ({ ...prev, [d.id]: e.target.value }))}
                         className="rounded border border-paper-3 bg-paper px-2 py-1 text-xs font-medium text-ink focus:border-accent-strong focus:outline-none"
                       >
-                        <option value="">- Chưa phân loại -</option>
+                        <option value="">{trAdmin("- Chưa phân loại -")}</option>
                         {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
                     </div>
@@ -333,27 +318,21 @@ export default function ExpertReview() {
 
               <div className="flex shrink-0 items-center gap-2.5">
                 <Btn variant="subtle" size="md" onClick={() => handlePreview(d.id)} disabled={loadingPreview} className="text-sm font-medium">
-                  <Eye size={15} />
-                  Xem trước & Chunks
-                </Btn>
+                  <Eye size={15} />{trAdmin("Xem trước & Chunks")}</Btn>
                 <Btn
                   variant="primary"
                   size="md"
                   onClick={() => reviewSingle(d.id, 'APPROVED')}
                   className="text-sm font-semibold"
                 >
-                  <Check size={15} />
-                  Duyệt
-                </Btn>
+                  <Check size={15} />{trAdmin("Duyệt")}</Btn>
                 <Btn
                   variant="danger-subtle"
                   size="md"
                   onClick={() => setRejectTarget({ ids: [d.id], label: `"${d.title}"` })}
                   className="text-sm font-semibold"
                 >
-                  <X size={15} />
-                  Từ chối
-                </Btn>
+                  <X size={15} />{trAdmin("Từ chối")}</Btn>
               </div>
             </Card>
           );
@@ -366,12 +345,10 @@ export default function ExpertReview() {
           open={Boolean(previewData)}
           onClose={() => setPreviewData(null)}
           icon={<Layers size={22} />}
-          title={`Xem trước: ${previewData.title}`}
+          title={trAdmin("Xem trước: {0}", previewData.title)}
           footer={
             <div className="flex w-full justify-between gap-3">
-              <Btn variant="ghost" size="md" onClick={() => setPreviewData(null)} className="text-sm font-medium">
-                Đóng
-              </Btn>
+              <Btn variant="ghost" size="md" onClick={() => setPreviewData(null)} className="text-sm font-medium">{trAdmin("Đóng")}</Btn>
               <div className="flex gap-3">
                 <Btn
                   variant="danger-subtle"
@@ -379,18 +356,14 @@ export default function ExpertReview() {
                   onClick={() => setRejectTarget({ ids: [previewData.id], label: `"${previewData.title}"` })}
                   className="text-sm font-semibold"
                 >
-                  <X size={15} />
-                  Từ chối
-                </Btn>
+                  <X size={15} />{trAdmin("Từ chối")}</Btn>
                 <Btn
                   variant="primary"
                   size="md"
                   onClick={() => reviewSingle(previewData.id, 'APPROVED', previewCategory || null)}
                   className="text-sm font-semibold"
                 >
-                  <Check size={15} />
-                  Duyệt vào RAG Index
-                </Btn>
+                  <Check size={15} />{trAdmin("Duyệt vào RAG Index")}</Btn>
               </div>
             </div>
           }
@@ -398,11 +371,11 @@ export default function ExpertReview() {
           <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1 text-base text-ink">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-paper-3 pb-3">
               <div>
-                <span className="font-bold text-ink">Nguồn: </span>
-                <span className="text-ink-2">{previewData.source_name || 'Không rõ'}{previewData.source_url ? ` (${previewData.source_url})` : ''}</span>
+                <span className="font-bold text-ink">{"" + trAdmin("Nguồn:") + " "}</span>
+                <span className="text-ink-2">{previewData.source_name || trAdmin("Không rõ")}{previewData.source_url ? ` (${previewData.source_url})` : ''}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-ink">Danh mục:</span>
+                <span className="text-sm font-bold text-ink">{trAdmin("Danh mục:")}</span>
                 <select
                   value={previewCategory}
                   onChange={(e) => {
@@ -413,29 +386,28 @@ export default function ExpertReview() {
                   }}
                   className="rounded border border-paper-3 bg-paper px-3 py-1.5 text-sm font-medium text-ink focus:border-accent-strong focus:outline-none"
                 >
-                  <option value="">- Chưa phân loại -</option>
+                  <option value="">{trAdmin("- Chưa phân loại -")}</option>
                   {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
             </div>
 
             <div>
-              <h4 className="mb-2 font-bold text-ink">Văn bản bóc tách thô (Raw Text):</h4>
+              <h4 className="mb-2 font-bold text-ink">{trAdmin("Văn bản bóc tách thô (Raw Text):")}</h4>
               <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded bg-paper-2 p-4 font-mono text-sm leading-relaxed text-ink-2 shadow-inner">
                 {previewData.raw_text}
               </div>
             </div>
 
             <div>
-              <h4 className="mb-3 font-bold text-ink">
-                Phân đoạn Ngữ nghĩa RAG ({previewData.estimated_chunks?.length || 0} chunks):
+              <h4 className="mb-3 font-bold text-ink">{trAdmin("Phân đoạn Ngữ nghĩa RAG (")}{previewData.estimated_chunks?.length || 0} chunks):
               </h4>
               <div className="space-y-3">
                 {previewData.estimated_chunks?.map((chunk, idx) => (
                   <div key={idx} className="rounded border border-accent-soft bg-paper p-4 text-sm shadow-hairline">
                     <div className="mb-2 flex justify-between font-bold text-accent-strong">
                       <span>Chunk #{chunk.chunk_index + 1}</span>
-                      <span>{chunk.token_count} từ (tokens)</span>
+                      <span>{chunk.token_count}{" " + trAdmin("từ (tokens)")}</span>
                     </div>
                     <p className="whitespace-pre-wrap text-ink-2">{chunk.content}</p>
                   </div>
@@ -452,25 +424,18 @@ export default function ExpertReview() {
         onClose={() => setShowResetModal(false)}
         icon={<AlertTriangle size={22} />}
         tone="danger"
-        title="Xóa vĩnh viễn toàn bộ tài liệu?"
+        title={trAdmin("Xóa vĩnh viễn toàn bộ tài liệu?")}
         footer={
           <>
-            <Btn variant="ghost" size="md" onClick={() => setShowResetModal(false)} className="text-sm font-medium">
-              Hủy bỏ
-            </Btn>
-            <Btn variant="danger" size="md" onClick={confirmResetDocs} className="text-sm font-semibold">
-              Xóa vĩnh viễn
-            </Btn>
+            <Btn variant="ghost" size="md" onClick={() => setShowResetModal(false)} className="text-sm font-medium">{trAdmin("Hủy bỏ")}</Btn>
+            <Btn variant="danger" size="md" onClick={confirmResetDocs} className="text-sm font-semibold">{trAdmin("Xóa vĩnh viễn")}</Btn>
           </>
         }
       >
         <div className="space-y-2 text-sm text-ink-2">
           <p>
-            <span className="font-semibold text-danger">Thao tác này không hoàn tác được.</span>{' '}
-            Toàn bộ tài liệu sẽ bị xóa, gồm cả bài đã duyệt đang hiện trong Kho bài viết, bài chờ duyệt, bài đã
-            từ chối và mọi đoạn vector RAG. Trợ lý AI sẽ không còn tri thức để trích dẫn cho tới khi bạn đăng và duyệt lại bài viết.
-          </p>
-          <p>Lịch sử chat của người dùng và kho few-shot được giữ nguyên.</p>
+            <span className="font-semibold text-danger">{trAdmin("Thao tác này không hoàn tác được.")}</span>{' '}{trAdmin("Toàn bộ tài liệu sẽ bị xóa, gồm cả bài đã duyệt đang hiện trong Kho bài viết, bài chờ duyệt, bài đã từ chối và mọi đoạn vector RAG. Trợ lý AI sẽ không còn tri thức để trích dẫn cho tới khi bạn đăng và duyệt lại bài viết.")}</p>
+          <p>{trAdmin("Lịch sử chat của người dùng và kho few-shot được giữ nguyên.")}</p>
         </div>
       </Modal>
 
@@ -479,22 +444,16 @@ export default function ExpertReview() {
         onClose={() => setRejectTarget(null)}
         icon={<X size={22} />}
         tone="danger"
-        title="Từ chối tài liệu?"
+        title={trAdmin("Từ chối tài liệu?")}
         footer={
           <>
-            <Btn variant="ghost" size="md" onClick={() => setRejectTarget(null)} className="text-sm font-medium">
-              Quay lại
-            </Btn>
-            <Btn variant="danger" size="md" disabled={batchActioning} onClick={confirmReject} className="text-sm font-semibold">
-              Từ chối
-            </Btn>
+            <Btn variant="ghost" size="md" onClick={() => setRejectTarget(null)} className="text-sm font-medium">{trAdmin("Quay lại")}</Btn>
+            <Btn variant="danger" size="md" disabled={batchActioning} onClick={confirmReject} className="text-sm font-semibold">{trAdmin("Từ chối")}</Btn>
           </>
         }
       >
         <p className="text-sm text-ink-2">
-          {rejectTarget?.label} sẽ không được đưa vào Kho bài viết và RAG. Trang này chưa có mục xem lại bài đã từ
-          chối.
-        </p>
+          {rejectTarget?.label}{" " + trAdmin("sẽ không được đưa vào Kho bài viết và RAG. Trang này chưa có mục xem lại bài đã từ chối.")}</p>
       </Modal>
     </div>
   );
