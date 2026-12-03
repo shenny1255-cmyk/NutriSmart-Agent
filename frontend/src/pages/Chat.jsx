@@ -402,7 +402,7 @@ function FlagControl({ messageId, flag, onFlagged }) {
 
 function Citations({ items }) {
   const { tr } = usePageTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   return (
     <div className="mt-1.5">
       <button
@@ -450,6 +450,8 @@ function Citations({ items }) {
                     </Link>
                   )}
                 </div>
+                <p className="mt-1 text-[11px] font-medium text-muted">{tr(c.source_type === 'EXTERNAL' ? 'Nguồn ngoài — chưa được chuyên gia duyệt' : 'Nguồn từ kho tri thức')}</p>
+                {/^https?:\/\//i.test(c.url || '') && <a href={c.url} target="_blank" rel="noopener noreferrer" className="mt-1 block break-all text-xs text-accent-strong underline">{tr('Nguồn')}: {c.url}</a>}
                 {snippet && <p className="mt-1 text-xs leading-relaxed text-ink-2">{snippet}</p>}
               </li>
             );

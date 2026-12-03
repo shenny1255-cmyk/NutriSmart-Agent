@@ -1217,3 +1217,27 @@ export const extraDictionary = {
     "道主菜在7天周期内重复，以优先保障营养安全。"
   ]
 };
+
+// Medical-source and review UI labels.
+Object.assign(extraDictionary, {
+  "Nguồn": [
+    "Source",
+    "来源"
+  ],
+  "Nguồn từ kho tri thức": [
+    "Knowledge base source",
+    "知识库来源"
+  ],
+  "Nguồn ngoài — chưa được chuyên gia duyệt": [
+    "External reference — not expert-reviewed",
+    "外部参考资料 — 未经专家审核"
+  ],
+  "Quay lại danh sách câu hỏi": [
+    "Back to question list",
+    "返回问题列表"
+  ],
+  "Chưa rõ nguồn": [
+    "Source unavailable",
+    "来源不明"
+  ]
+});

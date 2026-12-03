@@ -949,6 +949,7 @@ class CitationOut(BaseModel):
     title: str
     url: str | None = None
     snippet: str | None = None
+    source_type: Literal["RAG", "EXTERNAL"] = "RAG"
 
 
 class ChatFlagIn(BaseModel):

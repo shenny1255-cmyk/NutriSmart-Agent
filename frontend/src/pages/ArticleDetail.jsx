@@ -66,7 +66,6 @@ export default function ArticleDetail() {
   const parsed = display ? parseArticle(display.content || '') : { blocks: [], toc: [] };
   const approved = formatDate(article?.approved_at, locale);
   const cover = article && isSystemImage(article.cover_image_url) ? article.cover_image_url : null;
-  const source = article?.display_source || article?.source_name || 'Chưa rõ nguồn';
 
   return (
     <div className="nutri-reader mx-auto space-y-5">
@@ -123,15 +122,9 @@ export default function ArticleDetail() {
               <p className="nutri-article-summary leading-relaxed text-ink-2">{display.summary}</p>
             )}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-rule-2 py-3.5">
-              <div className="flex min-w-0 max-w-full items-start gap-2.5">
-                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-strong text-sm font-bold text-accent-ink">
-                  {source.trim().slice(0, 1).toUpperCase()}
-                </span>
-                <div className="min-w-0 text-sm leading-snug">
-                  <p className="break-words font-bold text-ink">{source}</p>
-                  {/^https?:\/\//i.test(article.source_url || "") && <a className="text-accent-strong underline break-words" href={article.source_url} target="_blank" rel="noopener noreferrer">{tr("Đọc bài gốc ↗")}</a>}
-                  {approved && <p className="text-ink-2">{trf('Chuyên gia duyệt ngày {0}', approved)}</p>}
-                </div>
+              <div className="min-w-0 text-sm leading-snug">
+                {/^https?:\/\//i.test(article.source_url || "") && <a className="text-accent-strong underline break-words" href={article.source_url} target="_blank" rel="noopener noreferrer">{tr("Đọc bài gốc ↗")}</a>}
+                {approved && <p className="text-ink-2">{trf('Chuyên gia duyệt ngày {0}', approved)}</p>}
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent-strong">
                 <ShieldCheck size={14} aria-hidden="true" /> {tr('Chuyên gia đã duyệt')}
@@ -149,7 +142,7 @@ export default function ArticleDetail() {
             ) : (
               <CategoryCover name={article.category?.name} className="aspect-[2/1] w-full rounded-lg" />
             )}
-            {cover && article.image_credit && (
+            {cover && article.image_credit && !/https?:|\/api\/v1\/media\//i.test(article.image_credit) && (
               <figcaption className="text-sm text-ink-2">{article.image_credit}</figcaption>
             )}
           </figure>
@@ -180,12 +173,9 @@ export default function ArticleDetail() {
                 : <p className="text-base italic text-muted">{tr("Bài viết này chưa có nội dung văn bản.")}</p>}
 
               <section className="space-y-1 rounded-md bg-paper-3 px-4 py-3.5 font-body text-sm leading-relaxed">
-                <p className="font-bold text-ink">{tr("Nguồn và kiểm duyệt")}</p>
-                <p className="text-ink-2">
-                  {source}{approved ? ' · ' + trf('Chuyên gia duyệt ngày {0}', approved) : ''}
-                  {article.image_credit ? ` · ${article.image_credit}` : ''}
+                <p className="text-ink-2"><strong>{tr('Nguồn')}:</strong>{' '}
+                  {/^https?:\/\//i.test(article.source_url || "") ? <a className="break-all text-accent-strong underline" href={article.source_url} target="_blank" rel="noopener noreferrer">{article.source_url}</a> : tr('Chưa rõ nguồn')}
                 </p>
-                {/^https?:\/\//i.test(article.source_url || "") && <a className="block break-all text-accent-strong underline" href={article.source_url} target="_blank" rel="noopener noreferrer">{article.source_url}</a>}
               </section>
 
               <p className="border-t border-rule-2 pt-4 font-body text-sm text-muted">

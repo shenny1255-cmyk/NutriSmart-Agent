@@ -70,6 +70,7 @@ export function parseArticle(text = '') {
     const line = raw.trim();
     let m;
     if (!line) { flush(); continue; }
+    if (/^(?:https?:\/\/|\/api\/v1\/media\/)[^\s]+$/i.test(line) && (isSystemImage(line) || /\.(?:png|jpe?g|webp|gif|svg|avif)(?:[?#].*)?$/i.test(line))) { flush(); continue; }
     const aligns = line.includes('|') ? tableAligns(lines[n + 1]?.trim()) : null;
     const head = aligns && tableCells(line);
     if (head && head.length === aligns.length) {
@@ -132,6 +133,8 @@ export function parseArticle(text = '') {
 }
 
 function inline(text, key) {
+  text = text.replace(/!?\[([^\]]*)\]\((?:https?:\/\/[^)\s]+\.(?:png|jpe?g|webp|gif|svg|avif)(?:[?#][^)\s]*)?|\/api\/v1\/media\/[^)\s]+)\)/gi, '$1')
+    .replace(/(?:https?:\/\/[^\s<>()[\]]+\.(?:png|jpe?g|webp|gif|svg|avif)(?:[?#][^\s<>()[\]]*)?|\/api\/v1\/media\/[^\s<>()[\]]+)/gi, '');
   const out = [];
   let last = 0;
   let i = 0;
@@ -150,6 +153,7 @@ function inline(text, key) {
 
 export default function ArticleBody({ text, blocks: given, credit, coverSrc }) {
   // Ảnh đã dùng làm ảnh bìa thì không lặp lại trong thân bài
+  const cleanCredit = credit && !/https?:|\/api\/v1\/media\//i.test(credit) ? credit : '';
   const blocks = (given || parseArticle(text).blocks).filter((b) => !(b.type === 'img' && coverSrc && b.src === coverSrc));
   let firstPara = true;
   return (
@@ -172,9 +176,9 @@ export default function ArticleBody({ text, blocks: given, credit, coverSrc }) {
           return (
             <figure key={i} className="my-2 space-y-2">
               <img src={mediaUrl(b.src)} alt={b.alt || ''} loading="lazy" className="w-full max-w-full rounded-md bg-paper-3 object-contain" />
-              {(b.alt || credit) && (
+              {(b.alt || cleanCredit) && (
                 <figcaption className="font-body text-sm leading-snug text-ink-2">
-                  {b.alt}{b.alt && credit ? ' ' : ''}{credit && <span className="text-muted">{credit}</span>}
+                  {b.alt && !/https?:|\/api\/v1\/media\//i.test(b.alt) ? b.alt : ''}{b.alt && cleanCredit ? ' ' : ''}{cleanCredit && <span className="text-muted">{cleanCredit}</span>}
                 </figcaption>
               )}
             </figure>

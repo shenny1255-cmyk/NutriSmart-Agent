@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     # Gemini Flash AI Key
     GEMINI_API_KEY: str = ""
 
+    # Opt-in server-side public-topic search, never raw user text.
+    MEDICAL_WEB_SEARCH_ENABLED: bool = False
+    MEDICAL_SERPER_API_KEY: str = ""
+    MEDICAL_PUBMED_FALLBACK: bool = True
+
     # AI Provider Adapter (services/llm.py) - GĐ1 ĐATN
     # "ollama": tự host, dữ liệu không rời máy chủ (mặc định) · "gemini": cloud, client không cần Ollama
     LLM_PROVIDER: str = "ollama"

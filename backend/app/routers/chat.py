@@ -15,6 +15,7 @@ from app.services import llm
 from app.services import retrieval
 from app.services import guardrails
 from app.services import topic_guard
+from app.services import medical_sources
 from app.services.chat_locale import refusal_for, language_instruction, service_error, localized_chat_warnings
 from app.services.nutrition_context import gather_context, render_system_prompt
 
@@ -40,7 +41,7 @@ def _in_scope(db: Session, session: ChatSession, message: str, hits: list) -> bo
     in_conversation = db.query(ChatMessage.id).filter(
         ChatMessage.session_id == session.id, ChatMessage.role == "assistant",  # type: ignore
     ).first() is not None
-    return topic_guard.is_in_scope(message, has_rag_hits=bool(hits), in_conversation=in_conversation)
+    return medical_sources.is_medical(message) or topic_guard.is_in_scope(message, has_rag_hits=bool(hits), in_conversation=in_conversation)
 
 
 def _get_or_create_session(db: Session, user: User) -> ChatSession:
@@ -89,7 +90,22 @@ def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list
         out.setdefault(r["message_id"], []).append(
             CitationOut(document_id=r["document_id"], title=r["title"], url=r["source_url"], snippet=snippet)
         )
+    external_rows = db.execute(text("""
+        SELECT message_id, title, url FROM chat_external_citations
+        WHERE message_id = ANY(:ids) ORDER BY message_id, rank
+    """), {"ids": message_ids}).mappings().all()
+    for r in external_rows:
+        out.setdefault(r["message_id"], []).append(CitationOut(
+            title=r["title"], url=r["url"], source_type="EXTERNAL"))
     return out
+
+
+def _save_external_citations(db, message_id, external):
+    for rank, c in enumerate(external, 1):
+        db.execute(text("""
+            INSERT INTO chat_external_citations (message_id, rank, title, url)
+            VALUES (:mid, :rank, :title, :url) ON CONFLICT DO NOTHING
+        """), {"mid": message_id, "rank": rank, "title": c["title"], "url": c["url"]})
 
 
 def _citations_for_hits(db: Session, hits: list) -> list[dict]:
@@ -249,7 +265,9 @@ def send_message(
         db.commit()
         return ChatReplyOut(reply=refusal_for(payload.language), citations=[], warnings=[])
 
+    external = medical_sources.search_external(payload.message, hits, user)
     rag_block = retrieval.render_context_block(hits)
+    rag_block += medical_sources.source_instruction(payload.message, hits, external)
     # Chỉ thị dược phẩm chỉ chèn khi câu hỏi về thuốc - nó ra lệnh ghi đè lên RAG nên
     # gắn vô điều kiện sẽ làm trợ lý từ chối trả lời câu hỏi dinh dưỡng.
     system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
@@ -265,6 +283,9 @@ def send_message(
 
     messages = [{"role": "system", "content": system_prompt}]
     messages += [{"role": m.role, "content": m.content} for m in recent]
+    # Reinforce selected language on the current turn without changing stored user text.
+    if messages[-1]["role"] == "user":
+        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + language_instruction(payload.language)}
 
     try:
         reply = _chat(messages, user)
@@ -287,14 +308,16 @@ def send_message(
         """), {"mid": answer.id, "cid": hit.chunk_id,
                "score": round(hit.score, 4), "rank": rank})
 
+    _save_external_citations(db, answer.id, external)
     db.commit()
 
     # Guardrail chạy SAU LLM: dị nguyên trong câu trả lời, thiếu trích dẫn đã duyệt
     warnings = localized_chat_warnings(reply, guardrails.profile_from_user(user), len(hits), payload.language)
 
+    warnings += medical_sources.missing_source_warning(payload.message, hits, external, payload.language)
     return ChatReplyOut(
         reply=reply,
-        citations=[CitationOut(**c) for c in _citations_for_hits(db, hits)],
+        citations=[CitationOut(**c) for c in (_citations_for_hits(db, hits) + external)],
         warnings=warnings,
     )
 
@@ -330,7 +353,9 @@ def stream_message(
 
     guard_profile = guardrails.profile_from_user(user)
     cites = _citations_for_hits(db, hits)
+    external = medical_sources.search_external(payload.message, hits, user)
     rag_block = retrieval.render_context_block(hits)
+    rag_block += medical_sources.source_instruction(payload.message, hits, external)
     system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
 
     recent = (
@@ -344,6 +369,9 @@ def stream_message(
 
     messages = [{"role": "system", "content": system_prompt}]
     messages += [{"role": m.role, "content": m.content} for m in recent]
+    # Reinforce selected language on the current turn without changing stored user text.
+    if messages[-1]["role"] == "user":
+        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + language_instruction(payload.language)}
 
     def event_generator():
         full_reply = []
@@ -373,11 +401,13 @@ def stream_message(
                     VALUES (:mid, :cid, :score, :rank)
                     ON CONFLICT DO NOTHING
                 """), {"mid": answer.id, "cid": hit.chunk_id, "score": round(hit.score, 4), "rank": rank})
+            _save_external_citations(db, answer.id, external)
             db.commit()
 
         # Guardrail chạy SAU LLM, gửi kèm sự kiện kết thúc
         warnings = localized_chat_warnings(full_text, guard_profile, len(hits), payload.language)
-        done = {"done": True, "message_id": answer_id, "citations": cites, "warnings": warnings}
+        warnings += medical_sources.missing_source_warning(payload.message, hits, external, payload.language)
+        done = {"done": True, "message_id": answer_id, "citations": cites + external, "warnings": warnings}
         yield f"data: {json.dumps(done, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

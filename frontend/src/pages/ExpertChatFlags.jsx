@@ -165,9 +165,9 @@ export default function ExpertChatFlags() {
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
       {error && <Alert tone="danger">{trAdmin(error)}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="space-y-4">
         {/* Cột trái: Danh sách dạng list gọn */}
-        <div className="space-y-2.5 lg:col-span-5">
+        {!selectedItem && <div className="space-y-2.5">
           {loading ? (
             <Card className="p-6 text-center text-sm text-muted">{trAdmin('Đang tải danh sách phản hồi AI…')}</Card>
           ) : items.length === 0 ? (
@@ -178,8 +178,7 @@ export default function ExpertChatFlags() {
               return (
                 <Card
                   key={item.id}
-                  onClick={() => { setSelectedId(item.id); setError(null); setFeedback(null); }}
-                  className={`cursor-pointer space-y-2 p-4 transition-colors ${
+                  className={`space-y-2 p-4 transition-colors ${
                     active ? 'ring-2 ring-accent-strong bg-paper-2' : 'hover:bg-paper-3/60'
                   }`}
                 >
@@ -196,9 +195,9 @@ export default function ExpertChatFlags() {
                     </span>
                   </div>
 
-                  <p className="line-clamp-2 text-sm font-medium text-ink">
-                    {item.user_question || trAdmin('(Không có câu hỏi liền trước)')}
-                  </p>
+                  <button type="button" onClick={() => { setSelectedId(item.id); setError(null); setFeedback(null); }} className="block w-full text-left text-sm font-medium text-ink hover:text-accent-strong focus-visible:outline focus-visible:outline-focus">
+                    <span className="line-clamp-2">{item.user_question || trAdmin('(Không có câu hỏi liền trước)')}</span>
+                  </button>
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     <span className="text-xs text-muted">
@@ -222,15 +221,11 @@ export default function ExpertChatFlags() {
               );
             })
           )}
-        </div>
+        </div>}
 
-        {/* Cột phải: Nội dung chi tiết chỉ mở khi chọn từ danh sách */}
-        <div className="lg:col-span-7">
-          {!selectedItem ? (
-            <Card className="p-8 text-center text-sm text-muted">
-              {trAdmin('Chọn một báo cáo ở danh sách bên trái để xem nội dung câu hỏi, câu trả lời AI và xử lý.')}
-            </Card>
-          ) : (
+        {selectedItem && (
+          <div className="space-y-3">
+            <Btn type="button" variant="subtle" onClick={() => { setSelectedId(null); setError(null); setFeedback(null); }}>← {trAdmin('Quay lại danh sách câu hỏi')}</Btn>
             <Card className="space-y-4 p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-3 pb-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -291,6 +286,13 @@ export default function ExpertChatFlags() {
                   </p>
                   <div className="text-sm leading-relaxed text-ink-2">
                     <MarkdownText text={selectedItem.ai_answer} />
+                    {!!selectedItem.citations?.length && <ul className="mt-3 space-y-2 border-t border-rule-2 pt-2">
+                      {selectedItem.citations.map((c, i) => <li key={i} className="text-xs break-all">
+                        <p className="font-medium">[{i + 1}] {c.title}</p>
+                        <p className="text-muted">{trAdmin(c.source_type === 'EXTERNAL' ? 'Nguồn ngoài — chưa được chuyên gia duyệt' : 'Nguồn từ kho tri thức')}</p>
+                        {/^https?:\/\//i.test(c.url || '') && <a className="text-accent-strong underline" href={c.url} target="_blank" rel="noopener noreferrer">{c.url}</a>}
+                      </li>)}
+                    </ul>}
                   </div>
                 </div>
               </div>
@@ -379,8 +381,8 @@ export default function ExpertChatFlags() {
                 </div>
               )}
             </Card>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
