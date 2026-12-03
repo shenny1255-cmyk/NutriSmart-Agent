@@ -164,6 +164,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [extending, setExtending] = useState(false);
   const [profileWeight, setProfileWeight] = useState(null);
   const [profileGoal, setProfileGoal] = useState('MAINTAIN');
+  const [medicalStatus, setMedicalStatus] = useState(null);
+  const [medicalNote, setMedicalNote] = useState('');
+  const [medicalBusy, setMedicalBusy] = useState(false);
   const [generatorForm, setGeneratorForm] = useState({
     height_cm: '', weight_kg: '', duration_months: 3, checkin_count: 6,
   });
@@ -226,6 +229,15 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     }
   }
 
+  async function fetchMedicalStatus() {
+    try {
+      const ms = await api.medicalStatus();
+      setMedicalStatus(ms);
+    } catch {
+      // Bỏ qua nếu endpoint không khả dụng
+    }
+  }
+
   async function fetchHistory() {
     try {
       setHistory(await api.checkinHistory());
@@ -246,7 +258,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       if (generationRun.current !== runId) return;
       if (job.status !== 'DONE') throw new Error(job.error_message || job.error || 'Không thể tạo lộ trình');
       removeStorage(PLAN_JOB_KEY);
-      hydratePlan(await api.activePlan());
+      const newPlan = await api.activePlan();
+      hydratePlan(newPlan);
+      await fetchMedicalStatus();
       await fetchHistory();
       setError(null);
       showToast('Đã tạo chương trình và lộ trình cá nhân hóa mới.');
@@ -265,6 +279,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
 
   useEffect(() => {
     fetchPlan();
+    fetchMedicalStatus();
     fetchHistory();
     api.me().then((me) => {
       if (me?.profile?.weight_kg != null) setProfileWeight(Number(me.profile.weight_kg));
@@ -484,6 +499,64 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     }
   }
 
+  async function handleGrantMedicalConsent() {
+    setMedicalBusy(true);
+    setError(null);
+    try {
+      await api.updateConsent('MEDICAL_REVIEW', true, 'PLAN');
+      await fetchMedicalStatus();
+      showToast('Đã đồng ý cho chuyên gia xem hồ sơ ẩn danh để duyệt y tế.');
+    } catch (e) {
+      setError(e.message);
+      showToast(e.message, 'danger');
+    } finally {
+      setMedicalBusy(false);
+    }
+  }
+
+  async function handleSubmitMedicalReview(isResubmit = false) {
+    setMedicalBusy(true);
+    setError(null);
+    try {
+      const payload = medicalNote.trim() ? { note: medicalNote.trim() } : {};
+      if (isResubmit) {
+        await api.resubmitMedicalReview(payload);
+        showToast('Đã gửi yêu cầu duyệt lại sau khi thăm khám.');
+      } else {
+        await api.submitMedicalReview(payload);
+        showToast('Đã gửi thông tin vào hàng đợi chuyên gia duyệt.');
+      }
+      setMedicalNote('');
+      await Promise.all([fetchMedicalStatus(), fetchPlan()]);
+    } catch (e) {
+      setError(e.message);
+      showToast(e.message, 'danger');
+    } finally {
+      setMedicalBusy(false);
+    }
+  }
+
+  async function handleMedicalResume() {
+    setMedicalBusy(true);
+    setError(null);
+    try {
+      const res = await api.medicalResume();
+      await fetchMedicalStatus();
+      if (res.action === 'NEED_NEW_PLAN') {
+        showToast(res.message || 'Cần tạo lộ trình mới theo chỉ định đã duyệt.');
+        await openGenerator();
+      } else {
+        await Promise.all([fetchPlan(), fetchHistory()]);
+        showToast(res.message || 'Đã cập nhật tiến trình sau khi duyệt.');
+      }
+    } catch (e) {
+      setError(e.message);
+      showToast(e.message, 'danger');
+    } finally {
+      setMedicalBusy(false);
+    }
+  }
+
   const height = Number(generatorForm.height_cm);
   const weight = Number(generatorForm.weight_kg);
   const heightValid = height > 50 && height < 250;
@@ -540,6 +613,19 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             </Link>
           )}
         </div>
+      )}
+
+      {medicalStatus && (medicalStatus.under_medical_control || medicalStatus.needs_medical_review || medicalStatus.access?.reason_code === 'MEDICAL_ACCESS_UNAVAILABLE') && (
+        <MedicalReviewBanner
+          status={medicalStatus}
+          note={medicalNote}
+          onChangeNote={setMedicalNote}
+          busy={medicalBusy}
+          onGrantConsent={handleGrantMedicalConsent}
+          onSubmit={handleSubmitMedicalReview}
+          onResume={handleMedicalResume}
+          onOpenGenerator={openGenerator}
+        />
       )}
 
       {!plan ? (
@@ -635,11 +721,13 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
               <WarningList warnings={plan.warnings} showDisclaimer />
             )}
           </div>
-          <div className="flex flex-wrap gap-3">
-            <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
-              Tạo lại lộ trình
-            </GenerateButton>
-          </div>
+          {(!medicalStatus || medicalStatus.access?.can_generate !== false) && (
+            <div className="flex flex-wrap gap-3">
+              <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
+                Tạo lại lộ trình
+              </GenerateButton>
+            </div>
+          )}
         </section>
       ) : (
         <>
@@ -1202,5 +1290,145 @@ function GenerateButton({ primary, loading, onClick, children }) {
       {loading ? <RefreshCw size={16} className="animate-spin" /> : <RefreshCw size={16} />}
       {loading ? 'AI đang tạo lộ trình…' : children}
     </button>
+  );
+}
+
+const MEDICAL_STATUS_LABELS = {
+  PENDING: 'Đang chờ chuyên gia duyệt',
+  APPROVED: 'Đã được chuyên gia duyệt',
+  ADJUSTED: 'Chuyên gia chỉ định điều chỉnh',
+  SEE_DOCTOR: 'Khuyến nghị gặp bác sĩ trực tiếp',
+  CLEARED: 'Đã thoát diện theo dõi y tế',
+  SUPERSEDED: 'Đã thay bằng lượt duyệt mới',
+};
+
+function MedicalReviewBanner({
+  status,
+  note,
+  onChangeNote,
+  busy,
+  onGrantConsent,
+  onSubmit,
+  onResume,
+  onOpenGenerator,
+}) {
+  const access = status.access || {};
+  const latest = status.latest_review;
+  const dir = status.active_directive;
+  const isBlocked = !access.can_generate || !access.can_use_current_plan;
+  const isSeeDoctor = latest?.status === 'SEE_DOCTOR';
+  const showSubmitForm = status.can_enter_queue && status.has_medical_review_consent && (
+    isSeeDoctor || !access.can_generate || latest?.status === 'PENDING'
+  );
+
+  return (
+    <section
+      aria-label="Trạng thái duyệt y tế"
+      className={`space-y-3 rounded-md border p-5 shadow-hairline ${
+        isSeeDoctor || !access.can_generate
+          ? 'border-warning/40 bg-warning-soft/50'
+          : access.can_use_current_plan === false
+          ? 'border-info/40 bg-info-soft/50'
+          : 'border-accent/30 bg-accent-soft/40'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-base font-bold text-ink">
+          Kiểm soát chuyên môn y tế (MEDICAL)
+        </h2>
+        <span className="rounded-full bg-paper-2 px-3 py-1 text-xs font-bold text-ink shadow-hairline">
+          {latest ? (MEDICAL_STATUS_LABELS[latest.status] || latest.status) : 'Chưa gửi yêu cầu duyệt'}
+        </span>
+      </div>
+
+      <p className="text-xs font-medium text-ink-2">
+        {status.disclaimer || 'Chuyên gia duyệt mức năng lượng mục tiêu và hướng dẫn chung, KHÔNG duyệt từng món ăn.'}
+      </p>
+
+      {isBlocked && access.message && (
+        <p className="rounded-sm bg-paper-2 px-3 py-2 text-sm font-medium text-ink">{access.message}</p>
+      )}
+
+      {latest?.reviewer_note && (
+        <p className="text-sm text-ink-2">
+          <strong>Nhận xét chuyên gia:</strong> {latest.reviewer_note}
+        </p>
+      )}
+
+      {dir && dir.status === 'ACTIVE' && (
+        <div className="space-y-1 rounded-sm bg-paper-2 p-3 text-sm text-ink-2">
+          <p>
+            <strong>Chỉ định v{dir.version}:</strong>{' '}
+            {dir.approved_kcal_target ? `${dir.approved_kcal_target} kcal/ngày` : 'Dùng công thức chuẩn + sàn an toàn'} ·{' '}
+            Hết hạn: {new Date(dir.expires_at).toLocaleDateString('vi-VN')}
+          </p>
+          {dir.guideline_notes && <p><strong>Hướng dẫn chung:</strong> {dir.guideline_notes}</p>}
+          {dir.macro_reference_notes && (
+            <p><strong>Tham khảo vi chất/đa lượng (chưa tự động kiểm soát):</strong> {dir.macro_reference_notes}</p>
+          )}
+        </div>
+      )}
+
+      {!status.has_medical_review_consent && (
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Btn variant="primary" disabled={busy} onClick={onGrantConsent}>
+            Đồng ý cho chuyên gia xem hồ sơ ẩn danh (MEDICAL_REVIEW)
+          </Btn>
+        </div>
+      )}
+
+      {status.pending_resume && (
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Btn variant="primary" disabled={busy} onClick={onResume}>
+            Tiếp tục sau duyệt
+          </Btn>
+          {access.reason_code === 'PLAN_OUTDATED_BY_DIRECTIVE' && (
+            <Btn variant="subtle" disabled={busy} onClick={onOpenGenerator}>
+              Tạo lộ trình mới ngay
+            </Btn>
+          )}
+        </div>
+      )}
+
+      {status.has_medical_review_consent && !status.can_enter_queue && !access.can_generate && (
+        <p className="text-xs font-medium text-danger">
+          {status.mode === 'off'
+            ? 'Hàng đợi duyệt y tế hiện đang tắt (MEDICAL_REVIEW_MODE=off); lộ trình tạm khóa để đảm bảo an toàn, Nhật ký vẫn hoạt động bình thường.'
+            : 'Tài khoản này chưa nằm trong danh sách thử nghiệm duyệt y tế (chế độ demo).'}
+        </p>
+      )}
+
+      {showSubmitForm && (
+        <div className="space-y-2 border-t border-rule-2 pt-3">
+          <label className="block text-sm font-medium text-ink">
+            {isSeeDoctor
+              ? 'Thông tin bổ sung sau khi thăm khám bác sĩ (tuyệt đối không nhập họ tên/SĐT/email):'
+              : 'Thông tin bổ sung gửi chuyên gia dinh dưỡng (triệu chứng, y lệnh nếu có — không ghi họ tên/SĐT/email):'}
+            <textarea
+              rows={2}
+              value={note}
+              onChange={(e) => onChangeNote(e.target.value)}
+              placeholder="Ví dụ: Đang uống thuốc hạ áp ổn định, bác sĩ dặn giảm mặn..."
+              className="mt-1 w-full rounded-sm bg-paper-2 p-2.5 text-sm text-ink shadow-hairline"
+            />
+          </label>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Btn
+              variant="primary"
+              disabled={busy}
+              onClick={() => onSubmit(isSeeDoctor)}
+            >
+              {busy
+                ? 'Đang gửi…'
+                : isSeeDoctor
+                ? 'Gửi duyệt lại sau khám'
+                : latest?.status === 'PENDING'
+                ? 'Cập nhật thông tin gửi chuyên gia'
+                : 'Gửi hồ sơ chờ chuyên gia duyệt'}
+            </Btn>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

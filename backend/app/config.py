@@ -64,6 +64,14 @@ class Settings(BaseSettings):
     TRUST_PROXY_HEADERS: bool = False
     APP_BASE_URL: str = "http://localhost:5173"   # gốc cho link xác minh
 
+    # Duyệt y tế (Pha 1 - MEDICAL)
+    # off: không nhận yêu cầu duyệt mới; demo: chỉ email trong danh sách; on: mọi người thuộc diện
+    MEDICAL_REVIEW_MODE: str = "off"
+    MEDICAL_REVIEW_DEMO_EMAILS: str = ""
+    MEDICAL_REVIEW_CONDITION_IDS: str = ""
+    MEDICAL_REVIEW_INCLUDE_CUSTOM: bool = False
+    MEDICAL_DIRECTIVE_DEFAULT_DAYS: int = 90
+
     class Config:
         env_file = ".env"
         # Bỏ qua biến lạ trong .env thay vì crash - .env thường mang thêm key của

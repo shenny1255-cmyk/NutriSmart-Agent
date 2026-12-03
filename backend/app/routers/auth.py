@@ -9,7 +9,7 @@ from app.deps import get_db, get_current_user
 from app.models import User, UserProfile, UserMedicalCondition, UserAllergen, BodyMetricHistory, EmailPin, PinSendEvent
 from app.schemas import (
     RegisterIn, LoginIn, TokenOut, UserOut, MeOut, ProfileOut, UserProfileUpdateIn,
-    EmailAvailabilityIn, EmailAvailabilityOut, ConsentOut,
+    EmailAvailabilityIn, EmailAvailabilityOut, ConsentOut, ConsentUpdateIn,
     SendPinIn, VerifyPinIn, VerifyPinOut,
     validate_body_metrics,
 )
@@ -22,7 +22,7 @@ from app.services.calorie import resolve_calorie_target
 from app.services.email import send_pin_email
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services.activity_levels import get_activity_level
-from app.services import consent, email_policy
+from app.services import consent, email_policy, plan_access
 from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -249,6 +249,15 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
         c = payload.consents
         for ctype, granted in (("TERMS", c.terms), ("HEALTH_DATA", c.health_data), ("CLOUD_AI", c.cloud_ai)):
             consent.record(db, user.id, ctype, granted, source="REGISTER")
+        if c.medical_review is not None:
+            consent.record(db, user.id, "MEDICAL_REVIEW", c.medical_review, source="REGISTER")
+        if c.cloud_ai_medical is not None:
+            consent.record(db, user.id, "CLOUD_AI_MEDICAL", c.cloud_ai_medical, source="REGISTER")
+        db.flush()
+        if plan_access.needs_medical_review(user, db=db):
+            plan_access.create_or_update_pending_review(
+                db, user, trigger_type="INITIAL", allow_replace_pending=False
+            )
 
         # 5. Xóa mã PIN đã sử dụng
         db.query(EmailPin).filter(EmailPin.email == email).delete()  # type: ignore
@@ -322,9 +331,10 @@ def update_me(
     user: User = Depends(get_current_user),
 ):
     """Cập nhật thông tin cá nhân + hồ sơ sức khỏe của chính mình."""
-    # Khóa dòng users FOR UPDATE trước khi đọc/ghi để đồng bộ với job nền sinh lộ trình
+    # Khóa dòng users FOR UPDATE trước khi đọc/ghi để đồng bộ với job nền sinh lộ trình & duyệt y tế
     user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
     db.refresh(user)
+    old_hash = plan_access.compute_submitted_hash(db, user)
     info = user.profile
     if info is None:
         info = UserProfile(user_id=user.id)
@@ -363,25 +373,6 @@ def update_me(
             setattr(info, field, val)
             changed_profile = True
 
-    # Tính lại calo mục tiêu nếu hồ sơ đầy đủ và có thay đổi
-    if changed_profile and all([
-        info.gender, info.birth_date,
-        metric and metric.height_cm, metric and metric.weight_kg,
-        info.activity_level, info.goal,
-    ]):
-        info.daily_calorie_target = resolve_calorie_target(  # type: ignore
-            gender=str(info.gender),
-            birth_date=info.birth_date,  # type: ignore
-            height_cm=float(metric.height_cm),  # type: ignore
-            weight_kg=float(metric.weight_kg),  # type: ignore
-            activity_multiplier=float(
-                selected_activity_level.calorie_multiplier
-                if selected_activity_level is not None
-                else info.activity_level_ref.calorie_multiplier
-            ),
-            goal=str(info.goal),
-        )
-
     # Cập nhật bệnh nền + dị ứng nếu có gửi lên
     if payload.condition_ids is not None:
         db.query(UserMedicalCondition).filter(
@@ -412,6 +403,29 @@ def update_me(
         # Bật "chỉ AI nội bộ" = rút lại đồng ý gửi dữ liệu ra AI đám mây (và ngược lại)
         consent.record(db, user.id, "CLOUD_AI", not payload.ai_local_only, source="PROFILE")
 
+    db.flush()
+    db.refresh(info)
+    # Thứ tự khóa: users (đã khóa) -> medical_reviews -> medical_nutrition_directives
+    plan_access.handle_profile_change(db, user, old_hash)
+    if changed_profile and all([
+        info.gender, info.birth_date,
+        metric and metric.height_cm, metric and metric.weight_kg,
+        info.activity_level, info.goal,
+    ]):
+        info.daily_calorie_target = resolve_calorie_target(  # type: ignore
+            gender=str(info.gender),
+            birth_date=info.birth_date,  # type: ignore
+            height_cm=float(metric.height_cm),  # type: ignore
+            weight_kg=float(metric.weight_kg),  # type: ignore
+            activity_multiplier=float(
+                selected_activity_level.calorie_multiplier
+                if selected_activity_level is not None
+                else info.activity_level_ref.calorie_multiplier
+            ),
+            goal=str(info.goal),
+            directive=plan_access.valid_active_directive(db, user.id),
+        )
+
     db.commit()
     db.refresh(user)
     db.refresh(info)
@@ -433,3 +447,21 @@ def update_me(
 def my_consents(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Lịch sử đồng ý/rút lại của chính mình, mới nhất trước."""
     return consent.history(db, user.id)
+
+
+@router.put("/consents", response_model=ConsentOut)
+def update_my_consent(
+    payload: ConsentUpdateIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Cập nhật đồng ý/rút lại cho CLOUD_AI, MEDICAL_REVIEW hoặc CLOUD_AI_MEDICAL."""
+    user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+    consent.record(db, user.id, payload.consent_type, payload.granted, source=payload.source)
+    if payload.consent_type == "CLOUD_AI" and user.profile is not None:
+        user.profile.ai_local_only = not payload.granted  # type: ignore[assignment]
+    db.commit()
+    latest_row = (
+        consent.history(db, user.id)[0]
+    )
+    return latest_row

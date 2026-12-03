@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+import uuid
 from collections.abc import Iterator
 
 from app.config import settings
@@ -36,10 +37,59 @@ from app.services.gemini_vision import GEMINI_VISION_MODELS as GEMINI_FALLBACK_M
 
 # ---------- Chọn nhà cung cấp ----------
 
+def _requires_local_for_medical(user, db=None) -> bool:
+    """Người có chỉ định y tế (directive ACTIVE) mà chưa đồng ý CLOUD_AI_MEDICAL bắt buộc đi AI nội bộ."""
+    if user is None:
+        return False
+    if bool(getattr(user, "_force_medical_local", False)):
+        return True
+    raw_uid = getattr(user, "id", None)
+    if raw_uid is None:
+        return False
+    try:
+        uid = uuid.UUID(str(raw_uid))
+    except (ValueError, TypeError):
+        # Mock user ở unit test không phải UUID thật → không truy vấn DB
+        return False
+
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import object_session
+    from app.models import MedicalNutritionDirective
+    from app.services import consent
+
+    sess = db if db is not None else object_session(user)
+    own_sess = None
+    try:
+        if sess is None:
+            from app.database import SessionLocal
+            own_sess = SessionLocal()
+            sess = own_sess
+        has_directive = (
+            sess.query(MedicalNutritionDirective.id)
+            .filter(
+                MedicalNutritionDirective.user_id == uid,  # type: ignore[arg-type]
+                MedicalNutritionDirective.status == "ACTIVE",  # type: ignore[arg-type]
+            )
+            .first()
+            is not None
+        )
+        if not has_directive:
+            return False
+        return not consent.has_consent(sess, uid, "CLOUD_AI_MEDICAL")
+    except SQLAlchemyError:
+        # Fail-closed: nếu không kiểm tra được đồng ý y tế thì luôn giữ nội bộ, tuyệt đối không gửi Gemini
+        return True
+    finally:
+        if own_sess is not None:
+            own_sess.close()
+
+
 def resolve_provider(user=None) -> str:
     provider = (settings.LLM_PROVIDER or "ollama").strip().lower()
     profile = getattr(user, "profile", None)
-    if provider != "ollama" and getattr(profile, "ai_local_only", False):
+    if provider != "ollama" and (
+        getattr(profile, "ai_local_only", False) or _requires_local_for_medical(user)
+    ):
         return "ollama"
     return provider
 
@@ -236,12 +286,18 @@ def _is_local_only_on_cloud(user) -> bool:
 
 def _friendly_local_error(user, *, is_fallback: bool = False) -> LLMError:
     """Thông báo tiếng Việt thân thiện khi không gọi được Ollama, tránh lộ lỗi kỹ thuật."""
+    configured = (settings.LLM_PROVIDER or "ollama").strip().lower()
     if not is_fallback and _is_local_only_on_cloud(user):
         return LLMError(
             "Chế độ AI nội bộ hiện chưa khả dụng trên máy chủ đám mây. "
             "Bạn vui lòng bật 'Sử dụng AI đám mây' trong trang Quyền riêng tư để tiếp tục trò chuyện."
         )
-    if not is_fallback and (settings.LLM_PROVIDER or "ollama").strip().lower() == "ollama":
+    if not is_fallback and configured != "ollama" and _requires_local_for_medical(user):
+        return LLMError(
+            "Bạn chưa bật đồng ý gửi mức calo chỉ định y tế tới AI đám mây (CLOUD_AI_MEDICAL) "
+            "và AI nội bộ hiện chưa khả dụng trên máy chủ. Bạn có thể bật đồng ý trong Hồ sơ nếu muốn."
+        )
+    if not is_fallback and configured == "ollama":
         return LLMError("Máy chủ AI nội bộ hiện không khả dụng, vui lòng thử lại sau ít giây.")
     return LLMError("Trợ lý AI đang tạm quá tải, vui lòng thử lại sau ít giây.")
 

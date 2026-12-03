@@ -142,7 +142,10 @@ def _context(
     if plan is None:
         raise LookupError("Không tìm thấy lộ trình")
 
-    from app.services import guardrails
+    from app.services import guardrails, plan_access
+    access = plan_access.get_plan_access(db, user, plan=plan)
+    if not access["can_use_current_plan"]:
+        raise PermissionError(access["message"] or "Lộ trình hiện tại đang bị khóa theo quy trình duyệt y tế.")
     safety = guardrails.active_plan_safety_status(db, user, plan)
     if not safety["allowed"]:
         raise RuntimeError(safety["message"] or "Lộ trình hiện tại không còn an toàn với hồ sơ; vui lòng tạo lại lộ trình mới.")
@@ -292,7 +295,9 @@ def mobile_exercise_status(
     if context is None:
         return None
     plan, checkin, series, day = context
-    from app.services import guardrails
+    from app.services import guardrails, plan_access
+    if not plan_access.get_plan_access(db, user, plan=plan)["can_use_current_plan"]:
+        return None
     if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
         return None
     exercise_name, _, plan_kcal = _resolve_exercise_data(db, user, day)
@@ -765,7 +770,9 @@ def sync_meal_log_with_plan(
     plan, checkin, series, _ = context
     if series.status != "ACTIVE" or checkin.status != "OPEN":
         return None
-    from app.services import guardrails
+    from app.services import guardrails, plan_access
+    if not plan_access.get_plan_access(db, user, plan=plan)["can_use_current_plan"]:
+        return None
     if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
         return None
 
@@ -828,7 +835,9 @@ def sync_activity_log_with_plan(
     plan, checkin, series, day = context
     if series.status != "ACTIVE" or checkin.status != "OPEN":
         return None
-    from app.services import guardrails
+    from app.services import guardrails, plan_access
+    if not plan_access.get_plan_access(db, user, plan=plan)["can_use_current_plan"]:
+        return None
     if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
         return None
 
