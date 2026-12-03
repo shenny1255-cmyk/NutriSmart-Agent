@@ -292,16 +292,16 @@ export default function ExpertMedicalReviews() {
                   <label className="block space-y-1 text-sm">
                     <span className="font-semibold text-ink">Kết quả duyệt</span>
                     <Select
-                      value={form.decision}
+                      value={detail.needs_medical_review && form.decision === 'CLEARED' ? 'APPROVED' : form.decision}
                       onChange={(e) => setForm((f) => ({ ...f, decision: e.target.value }))}
                       className="w-full"
                     >
-                      <option value="APPROVED">APPROVED — Chấp thuận giữ cấu hình / tiếp tục lộ trình</option>
-                      <option value="ADJUSTED">ADJUSTED — Chỉ định điều chỉnh mới (yêu cầu tạo lại lộ trình)</option>
-                      <option value="SEE_DOCTOR">SEE_DOCTOR — Khuyến nghị đi khám bác sĩ trực tiếp (khóa lộ trình)</option>
-                      <option value="CLEARED" disabled={detail.needs_medical_review}>
-                        CLEARED — Thoát diện kiểm soát y tế {detail.needs_medical_review ? '(không khả dụng vì hồ sơ vẫn thuộc diện duyệt)' : ''}
-                      </option>
+                      <option value="APPROVED">Chấp thuận — giữ cấu hình / tiếp tục lộ trình</option>
+                      <option value="ADJUSTED">Điều chỉnh chỉ định mới — yêu cầu tạo lại lộ trình</option>
+                      <option value="SEE_DOCTOR">Khuyến nghị khám bác sĩ trực tiếp — khóa lộ trình</option>
+                      {!detail.needs_medical_review && (
+                        <option value="CLEARED">Thoát diện kiểm soát y tế (trở về luồng thường)</option>
+                      )}
                     </Select>
                   </label>
 
