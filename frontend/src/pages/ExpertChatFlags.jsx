@@ -1,3 +1,4 @@
+import { useAdminTranslation } from '../lib/adminTranslations.js';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Flag, MessageSquareWarning, Send, ShieldAlert, XCircle } from 'lucide-react';
 import { api } from '../lib/api.js';
@@ -26,6 +27,7 @@ const GOAL_LABELS = {
 };
 
 export default function ExpertChatFlags() {
+  const { trAdmin, adminLocale } = useAdminTranslation();
   const [statusTab, setStatusTab] = useState('PENDING');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +55,7 @@ export default function ExpertChatFlags() {
         });
         setDrafts(nextDrafts);
       })
-      .catch((e) => setError(e.message || 'Không tải được danh sách phản hồi AI.'))
+      .catch((e) => setError(e.message || trAdmin("Không tải được danh sách phản hồi AI.")))
       .finally(() => setLoading(false));
   }
 
@@ -71,11 +73,11 @@ export default function ExpertChatFlags() {
   async function handleAction(flagId, action) {
     const draft = drafts[flagId] || { reply: '', note: '', ragQuestion: '', addToRag: true };
     if (action === 'RESOLVE' && !draft.reply.trim()) {
-      setError('Vui lòng nhập câu trả lời đính chính chuyên môn trước khi gửi.');
+      setError(trAdmin("Vui lòng nhập câu trả lời đính chính chuyên môn trước khi gửi."));
       return;
     }
     if (action === 'RESOLVE' && draft.addToRag && !draft.ragQuestion.trim()) {
-      setError('Vui lòng nhập câu hỏi tổng quát phi định danh để lưu vào kho tri thức RAG.');
+      setError(trAdmin("Vui lòng nhập câu hỏi tổng quát phi định danh để lưu vào kho tri thức RAG."));
       return;
     }
 
@@ -91,20 +93,20 @@ export default function ExpertChatFlags() {
         rag_question: action === 'RESOLVE' && draft.addToRag ? draft.ragQuestion.trim() : null,
       });
       if (action !== 'RESOLVE') {
-        setFeedback({ tone: 'success', text: 'Đã bỏ qua báo cáo này (AI trả lời đúng).' });
+        setFeedback({ tone: 'success', text: trAdmin("Đã bỏ qua báo cáo này (AI trả lời đúng).") });
       } else if (!res.document_id) {
-        setFeedback({ tone: 'success', text: 'Đã gửi đính chính tới người dùng.' });
+        setFeedback({ tone: 'success', text: trAdmin("Đã gửi đính chính tới người dùng.") });
       } else if (res.rag_indexed) {
-        setFeedback({ tone: 'success', text: 'Đã gửi đính chính tới người dùng và lưu vào kho tri thức RAG.' });
+        setFeedback({ tone: 'success', text: trAdmin("Đã gửi đính chính tới người dùng và lưu vào kho tri thức RAG.") });
       } else {
         setFeedback({
           tone: 'warning',
-          text: 'Đã gửi đính chính tới người dùng, nhưng chưa lập được chỉ mục RAG nên AI chưa dùng được nội dung này. Hãy báo quản trị viên kiểm tra dịch vụ embedding (Ollama) và lập chỉ mục lại tài liệu.',
+          text: trAdmin("Đã gửi đính chính tới người dùng, nhưng chưa lập được chỉ mục RAG nên AI chưa dùng được nội dung này. Hãy báo quản trị viên kiểm tra dịch vụ embedding (Ollama) và lập chỉ mục lại tài liệu."),
         });
       }
       loadFlags(statusTab);
     } catch (e) {
-      setError(e.message || 'Không thể xử lý báo cáo.');
+      setError(e.message || trAdmin("Không thể xử lý báo cáo."));
       updateDraft(flagId, { busy: false });
     }
   }
@@ -112,10 +114,8 @@ export default function ExpertChatFlags() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Duyệt phản hồi AI</h1>
-        <p className="mt-1 text-base text-ink-2">
-          Kiểm duyệt các câu trả lời AI bị người dùng báo cáo, gửi đính chính chuyên môn và bổ sung tri thức vào RAG.
-        </p>
+        <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{trAdmin("Duyệt phản hồi AI")}</h1>
+        <p className="mt-1 text-base text-ink-2">{trAdmin("Kiểm duyệt các câu trả lời AI bị người dùng báo cáo, gửi đính chính chuyên môn và bổ sung tri thức vào RAG.")}</p>
       </header>
 
       <div className="flex flex-wrap gap-2 border-b border-paper-3 pb-2">
@@ -130,20 +130,18 @@ export default function ExpertChatFlags() {
                 : 'bg-paper-2 text-ink-2 hover:bg-paper-3 hover:text-ink'
             }`}
           >
-            {t.label}
+            {trAdmin(t.label)}
           </button>
         ))}
       </div>
 
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <Alert tone="danger">{trAdmin(error)}</Alert>}
 
       {loading ? (
-        <Card className="p-8 text-center text-sm text-muted">Đang tải danh sách phản hồi AI…</Card>
+        <Card className="p-8 text-center text-sm text-muted">{trAdmin("Đang tải danh sách phản hồi AI…")}</Card>
       ) : items.length === 0 ? (
-        <Card className="p-10 text-center text-base text-muted">
-          Không có báo cáo nào ở trạng thái này.
-        </Card>
+        <Card className="p-10 text-center text-base text-muted">{trAdmin("Không có báo cáo nào ở trạng thái này.")}</Card>
       ) : (
         <div className="space-y-4">
           {items.map((item) => {
@@ -159,10 +157,10 @@ export default function ExpertChatFlags() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-semibold text-warning-strong">
                       <Flag size={13} />
-                      {REASON_LABELS[item.reason] || item.reason}
+                      {trAdmin(REASON_LABELS[item.reason] || item.reason)}
                     </span>
                     <span className="text-xs text-muted">
-                      {new Date(item.created_at).toLocaleString('vi-VN')}
+                      {new Date(item.created_at).toLocaleString(adminLocale)}
                     </span>
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-full bg-paper-3 px-2.5 py-0.5 text-xs font-semibold text-ink-2">
@@ -175,23 +173,20 @@ export default function ExpertChatFlags() {
 
                 {/* Hồ sơ sức khỏe ẩn danh */}
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold text-ink">Hồ sơ ẩn danh:</span>
+                  <span className="font-semibold text-ink">{trAdmin("Hồ sơ ẩn danh:")}</span>
                   {goalLabel && (
-                    <span className="rounded-full bg-paper-3 px-2.5 py-0.5 font-medium text-ink">
-                      Mục tiêu: {goalLabel}
+                    <span className="rounded-full bg-paper-3 px-2.5 py-0.5 font-medium text-ink">{"" + trAdmin("Mục tiêu:") + " "}{trAdmin(goalLabel)}
                     </span>
                   )}
                   {conditions.length > 0 ? conditions.map((c, idx) => (
                     <span key={`c-${idx}`} className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2.5 py-0.5 font-medium text-danger">
-                      <ShieldAlert size={11} />
-                      Bệnh nền: {c}
+                      <ShieldAlert size={11} />{"" + trAdmin("Bệnh nền:") + " "}{c}
                     </span>
                   )) : (
-                    <span className="text-muted">Không có bệnh nền</span>
+                    <span className="text-muted">{trAdmin("Không có bệnh nền")}</span>
                   )}
                   {allergies.map((a, idx) => (
-                    <span key={`a-${idx}`} className="rounded-full bg-warning-soft px-2.5 py-0.5 font-medium text-warning-strong">
-                      Dị ứng: {a}
+                    <span key={`a-${idx}`} className="rounded-full bg-warning-soft px-2.5 py-0.5 font-medium text-warning-strong">{"" + trAdmin("Dị ứng:") + " "}{a}
                     </span>
                   ))}
                 </div>
@@ -199,22 +194,20 @@ export default function ExpertChatFlags() {
                 {/* Ngữ cảnh Hỏi & Đáp */}
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="rounded-md bg-paper-2 p-3.5 shadow-hairline">
-                    <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">Câu hỏi người dùng</p>
+                    <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">{trAdmin("Câu hỏi người dùng")}</p>
                     <p className="whitespace-pre-wrap text-sm text-ink">
-                      {item.user_question || '(Không có câu hỏi liền trước)'}
+                      {item.user_question || trAdmin("(Không có câu hỏi liền trước)")}
                     </p>
                     {item.user_note && (
                       <div className="mt-2.5 rounded bg-warning-soft/60 p-2 text-xs text-ink">
-                        <span className="font-semibold">Ghi chú báo cáo:</span> {item.user_note}
+                        <span className="font-semibold">{trAdmin("Ghi chú báo cáo:")}</span> {item.user_note}
                       </div>
                     )}
                   </div>
 
                   <div className="rounded-md bg-paper-2 p-3.5 shadow-hairline">
                     <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-danger">
-                      <MessageSquareWarning size={13} />
-                      Câu trả lời AI bị báo cáo
-                    </p>
+                      <MessageSquareWarning size={13} />{trAdmin("Câu trả lời AI bị báo cáo")}</p>
                     <div className="text-sm leading-relaxed text-ink-2">
                       <MarkdownText text={item.ai_answer} />
                     </div>
@@ -224,15 +217,13 @@ export default function ExpertChatFlags() {
                 {item.status === 'PENDING' ? (
                   <div className="space-y-3 border-t border-paper-3 pt-3">
                     <div>
-                      <label className="mb-1 block text-sm font-semibold text-ink">
-                        Câu trả lời đính chính của chuyên gia
-                      </label>
+                      <label className="mb-1 block text-sm font-semibold text-ink">{trAdmin("Câu trả lời đính chính của chuyên gia")}</label>
                       <textarea
                         rows={4}
                         value={draft.reply}
                         onChange={(e) => updateDraft(item.id, { reply: e.target.value })}
                         maxLength={5000}
-                        placeholder="Nhập câu trả lời chuẩn chuyên môn để hiển thị cho người dùng…"
+                        placeholder={trAdmin("Nhập câu trả lời chuẩn chuyên môn để hiển thị cho người dùng…")}
                         className="w-full rounded-md border border-paper-3 bg-paper p-3 text-sm text-ink outline-none focus:border-accent-strong"
                       />
                     </div>
@@ -244,26 +235,20 @@ export default function ExpertChatFlags() {
                           checked={draft.addToRag}
                           onChange={(e) => updateDraft(item.id, { addToRag: e.target.checked })}
                           className="h-4 w-4 accent-accent-strong"
-                        />
-                        Lưu cặp Hỏi–Đáp này vào kho tri thức RAG cho AI học
-                      </label>
+                        />{trAdmin("Lưu cặp Hỏi–Đáp này vào kho tri thức RAG cho AI học")}</label>
 
                       {draft.addToRag && (
                         <div className="w-full">
-                          <label className="mb-1 block text-xs font-semibold text-ink">
-                            Câu hỏi tổng quát để lưu RAG (không chứa thông tin cá nhân)
-                          </label>
+                          <label className="mb-1 block text-xs font-semibold text-ink">{trAdmin("Câu hỏi tổng quát để lưu RAG (không chứa thông tin cá nhân)")}</label>
                           <input
                             type="text"
                             value={draft.ragQuestion || ''}
                             onChange={(e) => updateDraft(item.id, { ragQuestion: e.target.value })}
                             maxLength={500}
-                            placeholder="VD: Người bị tiểu đường và dị ứng đậu phộng có nên dùng bơ đậu phộng không?"
+                            placeholder={trAdmin("VD: Người bị tiểu đường và dị ứng đậu phộng có nên dùng bơ đậu phộng không?")}
                             className="w-full rounded-md border border-paper-3 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent-strong"
                           />
-                          <p className="mt-1 text-xs text-muted">
-                            Câu trả lời đính chính ở trên cũng được lưu vào RAG: hãy viết ở dạng chung, không nhắc tới riêng người hỏi.
-                          </p>
+                          <p className="mt-1 text-xs text-muted">{trAdmin("Câu trả lời đính chính ở trên cũng được lưu vào RAG: hãy viết ở dạng chung, không nhắc tới riêng người hỏi.")}</p>
                         </div>
                       )}
 
@@ -275,9 +260,7 @@ export default function ExpertChatFlags() {
                           disabled={draft.busy}
                           onClick={() => handleAction(item.id, 'DISMISS')}
                         >
-                          <XCircle size={15} />
-                          Bỏ qua (AI trả lời đúng)
-                        </Btn>
+                          <XCircle size={15} />{trAdmin("Bỏ qua (AI trả lời đúng)")}</Btn>
                         <Btn
                           type="button"
                           variant="primary"
@@ -286,7 +269,7 @@ export default function ExpertChatFlags() {
                           onClick={() => handleAction(item.id, 'RESOLVE')}
                         >
                           <Send size={15} />
-                          {draft.busy ? 'Đang xử lý…' : 'Gửi đính chính'}
+                          {draft.busy ? trAdmin("Đang xử lý…") : trAdmin("Gửi đính chính")}
                         </Btn>
                       </div>
                     </div>
@@ -295,12 +278,11 @@ export default function ExpertChatFlags() {
                   <div className="rounded-md bg-accent-soft/40 p-3.5 text-sm">
                     {item.expert_reply ? (
                       <>
-                        <p className="mb-1 font-bold text-accent-strong">Đính chính của chuyên gia:</p>
+                        <p className="mb-1 font-bold text-accent-strong">{trAdmin("Đính chính của chuyên gia:")}</p>
                         <MarkdownText text={item.expert_reply} />
                       </>
                     ) : (
-                      <p className="text-ink-2">
-                        Đã bỏ qua báo cáo.{item.expert_note ? ` Ghi chú: ${item.expert_note}` : ''}
+                      <p className="text-ink-2">{trAdmin("Đã bỏ qua báo cáo.")}{item.expert_note ? trAdmin(" Ghi chú: {0}", item.expert_note) : ''}
                       </p>
                     )}
                   </div>
