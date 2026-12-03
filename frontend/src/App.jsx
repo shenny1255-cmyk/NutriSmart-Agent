@@ -24,7 +24,8 @@ import Privacy from './pages/Privacy.jsx';
 import { Logo, LogoMark } from './components/Logo.jsx';
 import VerifyBanner from './components/VerifyBanner.jsx';
 import { api } from './lib/api.js';
-import { PreferenceControls, usePreferences } from './lib/preferences.jsx';
+import { PreferenceControls } from './lib/preferences.jsx';
+import { useAdminTranslation } from './lib/adminTranslations.js';
 
 const baseNav = [
 
@@ -110,7 +111,7 @@ function NavList({ nav, onNavigate, collapsed = false, id }) {
 }
 
 function Shell() {
-  const {t} = usePreferences();
+  const {trAdmin: t} = useAdminTranslation();
   const role = localStorage.getItem('role') || 'USER';
   const nav = baseNav.filter((item) => item.roles.includes(role)).map(item=>({...item,label:t(item.label)}));
   const [mobileOpen, setMobileOpen] = useState(false);

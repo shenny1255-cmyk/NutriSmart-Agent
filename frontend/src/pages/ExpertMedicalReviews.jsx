@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAdminTranslation } from '../lib/adminTranslations.js';
 import {
   AlertTriangle, CheckCircle2, ClipboardCheck, ShieldCheck, Stethoscope, XCircle,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ const STATUS_BADGE = {
 };
 
 export default function ExpertMedicalReviews() {
+  const { trAdmin, adminLocale } = useAdminTranslation();
   const [statusTab, setStatusTab] = useState('PENDING');
   const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -68,7 +70,7 @@ export default function ExpertMedicalReviews() {
       .then((rows) => {
         setItems(rows || []);
       })
-      .catch((e) => setError(e.message || 'Không tải được danh sách hồ sơ y tế.'))
+      .catch((e) => setError(e.message || trAdmin("Không tải được danh sách hồ sơ y tế.")))
       .finally(() => setLoading(false));
   }
 
@@ -99,7 +101,7 @@ export default function ExpertMedicalReviews() {
       });
     } catch (e) {
       setDetail(null);
-      setError(e.message || 'Không thể mở chi tiết hồ sơ y tế.');
+      setError(e.message || trAdmin("Không thể mở chi tiết hồ sơ y tế."));
     } finally {
       setDetailLoading(false);
     }
@@ -124,12 +126,12 @@ export default function ExpertMedicalReviews() {
         reviewer_note: form.reviewer_note?.trim() || null,
       };
       const res = await api.expertDecideMedicalReview(detail.id, payload);
-      setFeedback({ tone: 'success', text: `Đã xử lý hồ sơ với quyết định: ${res.status}.` });
+      setFeedback({ tone: 'success', text: trAdmin("Đã xử lý hồ sơ với quyết định: {0}." , res.status) });
       setDetail(null);
       setSelectedId(null);
       loadList(statusTab);
     } catch (e) {
-      setError(e.message || 'Không thể lưu quyết định duyệt y tế.');
+      setError(e.message || trAdmin("Không thể lưu quyết định duyệt y tế."));
     } finally {
       setSubmitting(false);
     }
@@ -140,11 +142,10 @@ export default function ExpertMedicalReviews() {
       <header>
         <h1 className="flex items-center gap-2 font-display text-2xl font-bold text-ink sm:text-3xl">
           <Stethoscope size={26} className="text-accent-strong" aria-hidden="true" />
-          Duyệt hồ sơ y tế (MEDICAL)
+          {trAdmin("Duyệt hồ sơ y tế (MEDICAL)")}
         </h1>
         <p className="mt-1 text-base text-ink-2">
-          Xem xét hồ sơ đã che định danh, phê duyệt mức năng lượng mục tiêu và hướng dẫn dinh dưỡng chung.
-          Lưu ý: chuyên gia duyệt mức năng lượng &amp; hướng dẫn chung, không duyệt từng món ăn.
+          {trAdmin("Xem xét hồ sơ đã che định danh, phê duyệt mức năng lượng mục tiêu và hướng dẫn dinh dưỡng chung. Lưu ý: chuyên gia duyệt mức năng lượng & hướng dẫn chung, không duyệt từng món ăn.")}
         </p>
       </header>
 
@@ -160,21 +161,21 @@ export default function ExpertMedicalReviews() {
                 : 'bg-paper-2 text-ink-2 hover:bg-paper-3 hover:text-ink'
             }`}
           >
-            {t.label}
+            {trAdmin(t.label)}
           </button>
         ))}
       </div>
 
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <Alert tone="danger">{trAdmin(error)}</Alert>}
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-5">
           {loading ? (
-            <Card className="p-6 text-center text-sm text-muted">Đang tải hàng đợi…</Card>
+            <Card className="p-6 text-center text-sm text-muted">{trAdmin("Đang tải hàng đợi…")}</Card>
           ) : items.length === 0 ? (
             <Card className="p-8 text-center text-sm text-muted">
-              Không có yêu cầu duyệt nào ở trạng thái {statusTab}.
+              {trAdmin("Không có yêu cầu duyệt nào ở trạng thái {0}." , statusTab)}
             </Card>
           ) : (
             items.map((item) => {
@@ -192,22 +193,22 @@ export default function ExpertMedicalReviews() {
                       {item.status}
                     </span>
                     <span className="text-xs font-medium text-muted">
-                      {new Date(item.created_at).toLocaleString('vi-VN')}
+                      {new Date(item.created_at).toLocaleString(adminLocale)}
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-ink">
-                    {TRIGGER_LABELS[item.trigger_type] || item.trigger_type}
+                    {trAdmin(TRIGGER_LABELS[item.trigger_type] || item.trigger_type)}
                     {item.pending_triggers?.length > 0 && ` (+${item.pending_triggers.join(', ')})`}
                   </p>
                   {item.has_medical_review_consent ? (
                     <div className="space-y-1 text-xs text-ink-2">
-                      <p>Mục tiêu: <strong>{GOAL_LABELS[health.goal] || health.goal || '—'}</strong></p>
-                      <p>Bệnh nền: {(health.conditions || []).join(', ') || 'Không có'}</p>
-                      <p>Dị ứng: {(health.allergies || []).join(', ') || 'Không có'}</p>
+                      <p>{trAdmin("Mục tiêu:")} <strong>{trAdmin(GOAL_LABELS[health.goal] || health.goal || '—')}</strong></p>
+                      <p>{trAdmin("Bệnh nền:")} {(health.conditions || []).join(', ') || trAdmin("Không có")}</p>
+                      <p>{trAdmin("Dị ứng:")} {(health.allergies || []).join(', ') || trAdmin("Không có")}</p>
                     </div>
                   ) : (
                     <p className="flex items-center gap-1 text-xs font-medium text-danger">
-                      <XCircle size={14} /> Người dùng đã rút đồng ý MEDICAL_REVIEW
+                      <XCircle size={14} /> {trAdmin("Người dùng đã rút đồng ý MEDICAL_REVIEW")}
                     </p>
                   )}
                   <div className="pt-1">
@@ -217,7 +218,7 @@ export default function ExpertMedicalReviews() {
                       disabled={!item.has_medical_review_consent}
                       onClick={() => openDetail(item.id)}
                     >
-                      {item.status === 'PENDING' ? 'Xem hồ sơ & Duyệt' : 'Xem chi tiết'}
+                      {item.status === 'PENDING' ? trAdmin("Xem hồ sơ & Duyệt") : trAdmin("Xem chi tiết")}
                     </Btn>
                   </div>
                 </Card>
@@ -228,18 +229,18 @@ export default function ExpertMedicalReviews() {
 
         <div className="lg:col-span-7">
           {detailLoading ? (
-            <Card className="p-8 text-center text-sm text-muted">Đang tải chi tiết ẩn danh…</Card>
+            <Card className="p-8 text-center text-sm text-muted">{trAdmin("Đang tải chi tiết ẩn danh…")}</Card>
           ) : !detail ? (
             <Card className="p-8 text-center text-sm text-muted">
-              Chọn một hồ sơ ở danh sách bên trái để xem chi tiết ẩn danh và đưa ra quyết định.
+              {trAdmin("Chọn một hồ sơ ở danh sách bên trái để xem chi tiết ẩn danh và đưa ra quyết định.")}
             </Card>
           ) : (
             <Card className="space-y-5 p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-2 pb-3">
                 <div>
-                  <h2 className="font-display text-lg font-bold text-ink">Chi tiết hồ sơ ẩn danh</h2>
+                  <h2 className="font-display text-lg font-bold text-ink">{trAdmin("Chi tiết hồ sơ ẩn danh")}</h2>
                   <p className="text-xs text-muted">
-                    Mã yêu cầu: {detail.id} · Nguồn: {TRIGGER_LABELS[detail.trigger_type] || detail.trigger_type}
+                    {trAdmin("Mã yêu cầu:")} {detail.id} {trAdmin("· Nguồn:")} {trAdmin(TRIGGER_LABELS[detail.trigger_type] || detail.trigger_type)}
                   </p>
                 </div>
                 <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS_BADGE[detail.status] || 'bg-paper-3'}`}>
@@ -248,25 +249,25 @@ export default function ExpertMedicalReviews() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 rounded-md bg-paper-3 p-4 text-sm">
-                <div><span className="text-muted">Giới tính / Khoảng tuổi:</span> <strong>{detail.gender || '—'} · {detail.age_range || '—'}</strong></div>
-                <div><span className="text-muted">Chiều cao / Cân nặng:</span> <strong>{detail.height_cm ?? '—'} cm · {detail.weight_kg ?? '—'} kg</strong></div>
+                <div><span className="text-muted">{trAdmin("Giới tính / Khoảng tuổi:")}</span> <strong>{detail.gender || '—'} · {detail.age_range || '—'}</strong></div>
+                <div><span className="text-muted">{trAdmin("Chiều cao / Cân nặng:")}</span> <strong>{detail.height_cm ?? '—'} cm · {detail.weight_kg ?? '—'} kg</strong></div>
                 <div className="sm:col-span-2">
-                  <span className="text-muted">Mục tiêu:</span>{' '}
-                  <strong>{GOAL_LABELS[detail.health_summary?.goal] || detail.health_summary?.goal || '—'}</strong>
+                  <span className="text-muted">{trAdmin("Mục tiêu:")}</span>{' '}
+                  <strong>{trAdmin(GOAL_LABELS[detail.health_summary?.goal] || detail.health_summary?.goal || '—')}</strong>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-muted">Bệnh nền:</span>{' '}
-                  <span>{(detail.health_summary?.conditions || []).join(', ') || 'Không có'}</span>
+                  <span className="text-muted">{trAdmin("Bệnh nền:")}</span>{' '}
+                  <span>{(detail.health_summary?.conditions || []).join(', ') || trAdmin("Không có")}</span>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-muted">Dị ứng:</span>{' '}
-                  <span>{(detail.health_summary?.allergies || []).join(', ') || 'Không có'}</span>
+                  <span className="text-muted">{trAdmin("Dị ứng:")}</span>{' '}
+                  <span>{(detail.health_summary?.allergies || []).join(', ') || trAdmin("Không có")}</span>
                 </div>
               </div>
 
               {detail.user_submitted && Object.keys(detail.user_submitted).length > 0 && (
                 <div className="space-y-1 rounded-md border border-rule-2 bg-paper p-4 text-sm">
-                  <p className="font-semibold text-ink">Thông tin người dùng gửi kèm (đã che định danh):</p>
+                  <p className="font-semibold text-ink">{trAdmin("Thông tin người dùng gửi kèm (đã che định danh):")}</p>
                   {Object.entries(detail.user_submitted).map(([k, v]) => (
                     <p key={k} className="text-ink-2">
                       <strong>{k}:</strong> {Array.isArray(v) ? v.join(', ') : String(v)}
@@ -277,30 +278,30 @@ export default function ExpertMedicalReviews() {
 
               {detail.checkin_summary && (
                 <div className="space-y-1 rounded-md bg-info-soft p-4 text-sm text-ink">
-                  <p className="font-semibold">Tóm tắt Đợt theo dõi #{detail.checkin_summary.period_number}:</p>
+                  <p className="font-semibold">{trAdmin("Tóm tắt Đợt theo dõi #")}{detail.checkin_summary.period_number}:</p>
                   <p>
-                    Trạng thái: {detail.checkin_summary.status} · Tuân thủ: {detail.checkin_summary.adherence_pct ?? '—'}% · Biến thiên cân: {detail.checkin_summary.weight_change_kg ?? '—'} kg
+                    {trAdmin("Trạng thái:")} {detail.checkin_summary.status} {trAdmin("· Tuân thủ:")} {detail.checkin_summary.adherence_pct ?? '—'}{trAdmin("% · Biến thiên cân:")} {detail.checkin_summary.weight_change_kg ?? '—'} kg
                   </p>
-                  {detail.checkin_summary.notes && <p>Ghi chú: {detail.checkin_summary.notes}</p>}
+                  {detail.checkin_summary.notes && <p>{trAdmin("Ghi chú:")} {detail.checkin_summary.notes}</p>}
                 </div>
               )}
 
               {detail.status === 'PENDING' ? (
                 <form onSubmit={submitDecision} className="space-y-4 border-t border-rule-2 pt-4">
-                  <h3 className="font-display text-base font-bold text-ink">Quyết định chuyên môn</h3>
+                  <h3 className="font-display text-base font-bold text-ink">{trAdmin("Quyết định chuyên môn")}</h3>
 
                   <label className="block space-y-1 text-sm">
-                    <span className="font-semibold text-ink">Kết quả duyệt</span>
+                    <span className="font-semibold text-ink">{trAdmin("Kết quả duyệt")}</span>
                     <Select
                       value={form.decision}
                       onChange={(e) => setForm((f) => ({ ...f, decision: e.target.value }))}
                       className="w-full"
                     >
-                      <option value="APPROVED">APPROVED — Chấp thuận giữ cấu hình / tiếp tục lộ trình</option>
-                      <option value="ADJUSTED">ADJUSTED — Chỉ định điều chỉnh mới (yêu cầu tạo lại lộ trình)</option>
-                      <option value="SEE_DOCTOR">SEE_DOCTOR — Khuyến nghị đi khám bác sĩ trực tiếp (khóa lộ trình)</option>
+                      <option value="APPROVED">{trAdmin("APPROVED — Chấp thuận giữ cấu hình / tiếp tục lộ trình")}</option>
+                      <option value="ADJUSTED">{trAdmin("ADJUSTED — Chỉ định điều chỉnh mới (yêu cầu tạo lại lộ trình)")}</option>
+                      <option value="SEE_DOCTOR">{trAdmin("SEE_DOCTOR — Khuyến nghị đi khám bác sĩ trực tiếp (khóa lộ trình)")}</option>
                       <option value="CLEARED" disabled={detail.needs_medical_review}>
-                        CLEARED — Thoát diện kiểm soát y tế {detail.needs_medical_review ? '(không khả dụng vì hồ sơ vẫn thuộc diện duyệt)' : ''}
+                        {trAdmin("CLEARED — Thoát diện kiểm soát y tế")} {detail.needs_medical_review ? trAdmin("(không khả dụng vì hồ sơ vẫn thuộc diện duyệt)") : ''}
                       </option>
                     </Select>
                   </label>
@@ -309,22 +310,22 @@ export default function ExpertMedicalReviews() {
                     <>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="block space-y-1 text-sm">
-                          <span className="font-semibold text-ink">Mức kcal chỉ định (tùy chọn với APPROVED)</span>
+                          <span className="font-semibold text-ink">{trAdmin("Mức kcal chỉ định (tùy chọn với APPROVED)")}</span>
                           <Field
                             type="number"
                             min={detail.gender === 'MALE' ? 1500 : 1200}
                             max={4000}
-                            placeholder={form.decision === 'APPROVED' ? 'Để trống = giữ công thức chuẩn' : 'VD: 1750'}
+                            placeholder={form.decision === 'APPROVED' ? trAdmin("Để trống = giữ công thức chuẩn") : trAdmin("VD: 1750")}
                             value={form.approved_kcal_target}
                             onChange={(e) => setForm((f) => ({ ...f, approved_kcal_target: e.target.value }))}
                             className="w-full"
                           />
                           <span className="text-xs text-muted">
-                            Sàn an toàn: Nam ≥ 1500 kcal, Nữ ≥ 1200 kcal, trần 4000 kcal.
+                            {trAdmin("Sàn an toàn: Nam ≥ 1500 kcal, Nữ ≥ 1200 kcal, trần 4000 kcal.")}
                           </span>
                         </label>
                         <label className="block space-y-1 text-sm">
-                          <span className="font-semibold text-ink">Hiệu lực chỉ định (ngày)</span>
+                          <span className="font-semibold text-ink">{trAdmin("Hiệu lực chỉ định (ngày)")}</span>
                           <Field
                             type="number"
                             min={1}
@@ -337,35 +338,35 @@ export default function ExpertMedicalReviews() {
                       </div>
 
                       <label className="block space-y-1 text-sm">
-                        <span className="font-semibold text-ink">Hướng dẫn chung (không gửi tới Gemini)</span>
+                        <span className="font-semibold text-ink">{trAdmin("Hướng dẫn chung (không gửi tới Gemini)")}</span>
                         <textarea
                           rows={2}
                           value={form.guideline_notes}
                           onChange={(e) => setForm((f) => ({ ...f, guideline_notes: e.target.value }))}
-                          placeholder="Ví dụ: Ưu tiên tinh bột hấp thu chậm, chia nhỏ bữa..."
+                          placeholder={trAdmin("Ví dụ: Ưu tiên tinh bột hấp thu chậm, chia nhỏ bữa...")}
                           className="w-full rounded-sm bg-paper-2 p-2.5 text-sm text-ink shadow-hairline"
                         />
                       </label>
 
                       <label className="block space-y-1 text-sm">
-                        <span className="font-semibold text-ink">Tham khảo vi chất / đa lượng (chưa tự động kiểm soát)</span>
+                        <span className="font-semibold text-ink">{trAdmin("Tham khảo vi chất / đa lượng (chưa tự động kiểm soát)")}</span>
                         <textarea
                           rows={2}
                           value={form.macro_reference_notes}
                           onChange={(e) => setForm((f) => ({ ...f, macro_reference_notes: e.target.value }))}
-                          placeholder="Ví dụ: Hạn chế natri < 2000 mg/ngày (chỉ mang tính tham khảo cho người dùng)"
+                          placeholder={trAdmin("Ví dụ: Hạn chế natri < 2000 mg/ngày (chỉ mang tính tham khảo cho người dùng)")}
                           className="w-full rounded-sm bg-paper-2 p-2.5 text-sm text-ink shadow-hairline"
                         />
                       </label>
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="block space-y-1 text-sm">
-                          <span className="font-semibold text-ink">Nguồn tham khảo y khoa</span>
+                          <span className="font-semibold text-ink">{trAdmin("Nguồn tham khảo y khoa")}</span>
                           <Field
                             type="text"
                             value={form.source_reference}
                             onChange={(e) => setForm((f) => ({ ...f, source_reference: e.target.value }))}
-                            placeholder="VD: Khuyến nghị VDD 2024"
+                            placeholder={trAdmin("VD: Khuyến nghị VDD 2024")}
                             className="w-full"
                           />
                         </label>
@@ -376,19 +377,19 @@ export default function ExpertMedicalReviews() {
                             onChange={(e) => setForm((f) => ({ ...f, is_doctor_ordered: e.target.checked }))}
                             className="h-4 w-4 accent-[var(--color-accent-strong)]"
                           />
-                          <span>Theo y lệnh trực tiếp của bác sĩ</span>
+                          <span>{trAdmin("Theo y lệnh trực tiếp của bác sĩ")}</span>
                         </label>
                       </div>
                     </>
                   )}
 
                   <label className="block space-y-1 text-sm">
-                    <span className="font-semibold text-ink">Nhận xét gửi người dùng</span>
+                    <span className="font-semibold text-ink">{trAdmin("Nhận xét gửi người dùng")}</span>
                     <textarea
                       rows={2}
                       value={form.reviewer_note}
                       onChange={(e) => setForm((f) => ({ ...f, reviewer_note: e.target.value }))}
-                      placeholder="Giải thích ngắn gọn lý do quyết định…"
+                      placeholder={trAdmin("Giải thích ngắn gọn lý do quyết định…")}
                       className="w-full rounded-sm bg-paper-2 p-2.5 text-sm text-ink shadow-hairline"
                     />
                   </label>
@@ -396,19 +397,19 @@ export default function ExpertMedicalReviews() {
                   <div className="flex justify-end gap-2">
                     <Btn type="submit" variant="primary" disabled={submitting}>
                       <ClipboardCheck size={16} />
-                      {submitting ? 'Đang lưu…' : 'Xác nhận quyết định'}
+                      {submitting ? trAdmin("Đang lưu…") : trAdmin("Xác nhận quyết định")}
                     </Btn>
                   </div>
                 </form>
               ) : (
                 <div className="rounded-md bg-paper-3 p-4 text-sm text-ink-2">
                   <p className="flex items-center gap-1.5 font-semibold text-ink">
-                    <ShieldCheck size={16} className="text-accent-strong" /> Hồ sơ này đã được xử lý ({detail.status})
+                    <ShieldCheck size={16} className="text-accent-strong" /> {trAdmin("Hồ sơ này đã được xử lý (")}{detail.status})
                   </p>
-                  {detail.reviewer_note && <p className="mt-1">Nhận xét: {detail.reviewer_note}</p>}
+                  {detail.reviewer_note && <p className="mt-1">{trAdmin("Nhận xét:")} {detail.reviewer_note}</p>}
                   {detail.active_directive && (
                     <p className="mt-1">
-                      Chỉ định #{detail.active_directive.version}: {detail.active_directive.approved_kcal_target ? `${detail.active_directive.approved_kcal_target} kcal` : 'Dùng công thức chuẩn'} · Hết hạn: {new Date(detail.active_directive.expires_at).toLocaleDateString('vi-VN')}
+                      {trAdmin("Chỉ định #")}{detail.active_directive.version}: {detail.active_directive.approved_kcal_target ? `${detail.active_directive.approved_kcal_target} kcal` : trAdmin("Dùng công thức chuẩn")} {trAdmin("· Hết hạn:")} {new Date(detail.active_directive.expires_at).toLocaleDateString(adminLocale)}
                     </p>
                   )}
                 </div>
