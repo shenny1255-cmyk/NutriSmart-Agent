@@ -24,6 +24,7 @@ def _ensure_auth_schema() -> None:
         "ALTER TABLE plan_daily_progress ADD CONSTRAINT plan_daily_progress_template_day_index_check CHECK (template_day_index BETWEEN 0 AND 359)",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS food_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
+        "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS food_dislikes JSONB NOT NULL DEFAULT '[]'::jsonb",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS custom_exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
         # Migration 37: tóm tắt, ảnh bìa, nguồn ảnh của bài viết

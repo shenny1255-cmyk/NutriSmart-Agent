@@ -93,9 +93,10 @@ def profile_version_token(
         "custom_conditions": custom_conds,
         "allergen_ids": all_ids,
         "custom_allergens": custom_alls,
-        "food_preferences": getattr(info, "food_preferences", None) or [],
-        "exercise_preferences": getattr(info, "exercise_preferences", None) or [],
-        "custom_exercise_preferences": getattr(info, "custom_exercise_preferences", None) or [],
+        "food_preferences": sorted(str(x) for x in (getattr(info, "food_preferences", None) or [])),
+        "food_dislikes": sorted(str(x) for x in (getattr(info, "food_dislikes", None) or [])),
+        "exercise_preferences": sorted(str(x) for x in (getattr(info, "exercise_preferences", None) or [])),
+        "custom_exercise_preferences": sorted(str(x) for x in (getattr(info, "custom_exercise_preferences", None) or [])),
         "active_plan_id": str(active_plan_id) if active_plan_id else None,
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)

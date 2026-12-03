@@ -335,6 +335,7 @@ def test_them_di_ung_khi_ai_dang_chay_thi_job_failed(monkeypatch):
             return _valid_7_days(kcal_per_meal=450)["days"]
 
         monkeypatch.setattr(plan_generator, "_llm_days", slow_ai)
+        monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
 
         client = TestClient(app)
         r = client.post(
@@ -406,6 +407,7 @@ def test_them_di_ung_dung_luc_job_dang_luu_hai_session(monkeypatch):
                 ai_done.set()
 
         monkeypatch.setattr(plan_generator, "_llm_days", fake_days)
+        monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
         u_locked = db2.query(User).filter(User.id == u.id).with_for_update(of=User).one()
         job = plan_jobs.PlanJob(
             id=uuid.uuid4().hex,
@@ -451,6 +453,7 @@ def test_them_di_ung_dung_luc_job_dang_luu_hai_session(monkeypatch):
             return plan
 
         monkeypatch.setattr(plan_generator, "_llm_days", lambda *a, **kw: _valid_7_days(kcal_per_meal=450)["days"])
+        monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
         monkeypatch.setattr(plan_generator, "persist_generated_plan", paused_persist)
 
         job2 = plan_jobs.PlanJob(
@@ -568,6 +571,7 @@ def test_lo_trinh_khong_an_toan_chan_moi_duong_va_tao_lai_duoc(monkeypatch):
 
         # Tạo lại lộ trình mới (không có thịt bò) để thoát trạng thái bị chặn
         monkeypatch.setattr(plan_generator, "_llm_days", lambda *a, **kw: _valid_7_days(kcal_per_meal=450)["days"])
+        monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
         r_gen = client.post(
             "/api/v1/plans/generate",
             headers=h,
@@ -624,6 +628,7 @@ def test_apply_adjustment_nen_va_chan_khi_continue_hoac_reopen(monkeypatch):
             return _valid_7_days(kcal_per_meal=450)["days"]
 
         monkeypatch.setattr(plan_generator, "_llm_days", slow_ai)
+        monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
 
         client = TestClient(app)
         h = {"Authorization": f"Bearer {tok}"}

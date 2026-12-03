@@ -177,9 +177,18 @@ EXERCISE_PREFERENCE_LABELS: dict[str, str] = {
     "STAIRS": "Leo cầu thang",
     "TAI_CHI": "Thái cực quyền, dưỡng sinh",
 }
+from app.services.food_preferences import (
+    FOOD_PREFERENCE_LABELS,
+    MAX_FOOD_DISLIKES,
+    MAX_FOOD_PREFERENCES,
+    validate_food_code_list,
+    validate_no_pref_dislike_overlap,
+)
+
 # Tạo Literal từ chính danh sách trên để không phải viết mã 2 lần
 ExercisePreference = Literal[tuple(EXERCISE_PREFERENCE_LABELS)]  # type: ignore[valid-type]
 MAX_EXERCISE_PREFERENCES = len(EXERCISE_PREFERENCE_LABELS)
+FoodPreference = Literal[tuple(FOOD_PREFERENCE_LABELS)]  # type: ignore[valid-type]
 
 
 def _unique_preferences(values: list[str] | None) -> list[str] | None:
@@ -221,11 +230,26 @@ class ProfileIn(BaseModel):
     allergen_ids: list[int] = []
     custom_conditions: list[CustomHealthTerm] = Field(default_factory=list, max_length=10)
     custom_allergens: list[CustomAllergen] = Field(default_factory=list, max_length=10)
-    food_preferences: list[CustomHealthTerm] = Field(default_factory=list, max_length=10)
+    food_preferences: list[FoodPreference] = Field(default_factory=list, max_length=MAX_FOOD_PREFERENCES)
+    food_dislikes: list[FoodPreference] = Field(default_factory=list, max_length=MAX_FOOD_DISLIKES)
     custom_exercise_preferences: list[CustomHealthTerm] = Field(default_factory=list, max_length=10)
     exercise_preferences: list[ExercisePreference] = Field(default_factory=list, max_length=MAX_EXERCISE_PREFERENCES)
 
-    @field_validator("exercise_preferences", "food_preferences", "custom_exercise_preferences")
+    @field_validator("food_preferences", mode="before")
+    @classmethod
+    def check_food_preferences(cls, values):
+        if not isinstance(values, list):
+            raise ValueError("Món thích phải là danh sách mã hợp lệ.")
+        return validate_food_code_list(values, field_label="Món thích", max_items=MAX_FOOD_PREFERENCES)
+
+    @field_validator("food_dislikes", mode="before")
+    @classmethod
+    def check_food_dislikes(cls, values):
+        if not isinstance(values, list):
+            raise ValueError("Món không ăn phải là danh sách mã hợp lệ.")
+        return validate_food_code_list(values, field_label="Món không ăn", max_items=MAX_FOOD_DISLIKES)
+
+    @field_validator("exercise_preferences", "custom_exercise_preferences")
     @classmethod
     def unique_preferences(cls, values: list[str]) -> list[str]:
         return _unique_health_terms(values) if values else []
@@ -243,6 +267,7 @@ class ProfileIn(BaseModel):
     @model_validator(mode="after")
     def validate_metrics(self):
         validate_body_metrics(self.height_cm, self.weight_kg)
+        validate_no_pref_dislike_overlap(self.food_preferences, self.food_dislikes)
         return self
 
 
@@ -381,11 +406,12 @@ class ProfileOut(BaseModel):
     custom_conditions: list[str] = []
     custom_allergens: list[CustomAllergenItem] = []
     food_preferences: list[str] = []
+    food_dislikes: list[str] = []
     custom_exercise_preferences: list[str] = []
     exercise_preferences: list[str] = []
     ai_local_only: bool = False
 
-    @field_validator("exercise_preferences", "food_preferences", "custom_exercise_preferences", mode="before")
+    @field_validator("exercise_preferences", "food_preferences", "food_dislikes", "custom_exercise_preferences", mode="before")
     @classmethod
     def _none_la_rong(cls, value):
         # Hồ sơ chưa flush xuống DB thì cột JSONB chưa có default → None nghĩa là chưa chọn
@@ -417,13 +443,32 @@ class UserProfileUpdateIn(BaseModel):
     allergen_ids: list[int] | None = None
     custom_conditions: list[CustomHealthTerm] | None = Field(default=None, max_length=10)
     custom_allergens: list[CustomAllergen] | None = Field(default=None, max_length=10)
-    food_preferences: list[CustomHealthTerm] | None = Field(default=None, max_length=10)
+    food_preferences: list[FoodPreference] | None = Field(default=None, max_length=MAX_FOOD_PREFERENCES)
+    food_dislikes: list[FoodPreference] | None = Field(default=None, max_length=MAX_FOOD_DISLIKES)
     custom_exercise_preferences: list[CustomHealthTerm] | None = Field(default=None, max_length=10)
     exercise_preferences: list[ExercisePreference] | None = Field(default=None, max_length=MAX_EXERCISE_PREFERENCES)
     # Quyền riêng tư: chỉ xử lý bằng AI nội bộ (không gửi dữ liệu ra cloud)
     ai_local_only: bool | None = None
 
-    @field_validator("exercise_preferences", "food_preferences", "custom_exercise_preferences")
+    @field_validator("food_preferences", mode="before")
+    @classmethod
+    def check_food_preferences(cls, values):
+        if values is None:
+            return None
+        if not isinstance(values, list):
+            raise ValueError("Món thích phải là danh sách mã hợp lệ.")
+        return validate_food_code_list(values, field_label="Món thích", max_items=MAX_FOOD_PREFERENCES)
+
+    @field_validator("food_dislikes", mode="before")
+    @classmethod
+    def check_food_dislikes(cls, values):
+        if values is None:
+            return None
+        if not isinstance(values, list):
+            raise ValueError("Món không ăn phải là danh sách mã hợp lệ.")
+        return validate_food_code_list(values, field_label="Món không ăn", max_items=MAX_FOOD_DISLIKES)
+
+    @field_validator("exercise_preferences", "custom_exercise_preferences")
     @classmethod
     def unique_preferences(cls, values: list[str] | None) -> list[str] | None:
         return _unique_health_terms(values) if values is not None else None
@@ -442,6 +487,7 @@ class UserProfileUpdateIn(BaseModel):
     def validate_metrics(self):
         if self.height_cm is not None and self.weight_kg is not None:
             validate_body_metrics(self.height_cm, self.weight_kg)
+        validate_no_pref_dislike_overlap(self.food_preferences, self.food_dislikes)
         return self
 
 

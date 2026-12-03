@@ -87,8 +87,9 @@ class UserProfile(Base):
     daily_calorie_target: int | None = Column(Integer)  # type: ignore
     custom_conditions = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     custom_allergens  = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
-    # Sở thích luyện tập: danh sách mã trong schemas.EXERCISE_PREFERENCE_LABELS
+    # Sở thích luyện tập & món ăn (mã cố định)
     food_preferences = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
+    food_dislikes    = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     custom_exercise_preferences = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     exercise_preferences = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     # Quyền riêng tư (GĐ1): True → chỉ xử lý bằng AI nội bộ, không gửi dữ liệu ra cloud

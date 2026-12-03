@@ -9,6 +9,8 @@ import CatalogMultiSelect from '../components/CatalogMultiSelect.jsx';
 import CustomHealthTerms from '../components/CustomHealthTerms.jsx';
 import PreferenceTerms from '../components/PreferenceTerms.jsx';
 import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
+import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
+import { FOOD_PREFERENCE_LABELS } from '../lib/foodPreferences.js';
 
 // Danh sách fallback khi backend chưa chạy
 const FALLBACK_CONDITIONS = [{ id: 1, name: 'Đái tháo đường típ 2' }, { id: 2, name: 'Tăng huyết áp' }, { id: 3, name: 'Rối loạn lipid máu' }];
@@ -54,7 +56,7 @@ export default function Profile() {
     activity_level: 3, goal: 'MAINTAIN',
     condition_ids: [], allergen_ids: [],
     custom_conditions: [], custom_allergens: [],
-    food_preferences: [], custom_exercise_preferences: [],
+    food_preferences: [], food_dislikes: [], custom_exercise_preferences: [],
     exercise_preferences: [],
     daily_calorie_target: null,
     ai_local_only: false,
@@ -95,7 +97,8 @@ export default function Profile() {
         allergen_ids: (p?.allergens || []).map((a) => a.id),
         custom_conditions: p?.custom_conditions || [],
         custom_allergens: p?.custom_allergens || [],
-        food_preferences: p?.food_preferences || [],
+        food_preferences: (p?.food_preferences || []).filter((c) => Boolean(FOOD_PREFERENCE_LABELS[c])),
+        food_dislikes: (p?.food_dislikes || []).filter((c) => Boolean(FOOD_PREFERENCE_LABELS[c])),
         custom_exercise_preferences: p?.custom_exercise_preferences || [],
         exercise_preferences: p?.exercise_preferences || [],
         daily_calorie_target: p?.daily_calorie_target ?? null,
@@ -219,7 +222,7 @@ export default function Profile() {
       // Mục tự khai báo chỉ gửi khi người dùng thật sự thay đổi. Gửi mặc định có rủi ro: nếu lúc
       // tải trang lỗi, form còn [] và bấm Lưu sẽ xóa sạch dị ứng mà Warning Engine đang dùng.
       const initial = initialFormRef.current ? JSON.parse(initialFormRef.current) : {};
-      for (const key of ['custom_conditions', 'custom_allergens', 'food_preferences', 'custom_exercise_preferences']) {
+      for (const key of ['custom_conditions', 'custom_allergens', 'food_preferences', 'food_dislikes', 'custom_exercise_preferences']) {
         if (JSON.stringify(form[key]) !== JSON.stringify(initial[key])) payload[key] = form[key];
       }
       const updated = await api.updateProfile(payload);
@@ -236,8 +239,14 @@ export default function Profile() {
       show('Đã lưu thông tin thành công!', 'success');
       return true;
     } catch (e) {
-      if (e.status === 422) setErr('Thông tin chưa hợp lệ - vui lòng kiểm tra lại.');
-      else setErr(typeof e.detail === 'string' ? e.detail : 'Lưu thất bại, thử lại sau.');
+      if (e.status === 422) {
+        const msg = Array.isArray(e.detail)
+          ? e.detail[0]?.msg?.replace(/^Value error,\s*/, '')
+          : (typeof e.detail === 'string' ? e.detail : null);
+        setErr(msg || 'Thông tin chưa hợp lệ - vui lòng kiểm tra lại.');
+      } else {
+        setErr(typeof e.detail === 'string' ? e.detail : 'Lưu thất bại, thử lại sau.');
+      }
       return false;
     } finally {
       setSaving(false);
@@ -486,7 +495,12 @@ export default function Profile() {
                 onChange={(values) => set('exercise_preferences', values)}
               />
               <PreferenceTerms label="Hoạt động yêu thích khác" values={form.custom_exercise_preferences} onChange={(v) => set('custom_exercise_preferences', v)} />
-              <PreferenceTerms label="Món ăn yêu thích" values={form.food_preferences} onChange={(v) => set('food_preferences', v)} />
+              <FoodPreferencePicker
+                foodPreferences={form.food_preferences}
+                foodDislikes={form.food_dislikes}
+                onChangePreferences={(v) => set('food_preferences', v)}
+                onChangeDislikes={(v) => set('food_dislikes', v)}
+              />
             </FieldGroup>
           </div>
         </section>

@@ -136,6 +136,7 @@ def active_plan(
         res["block_reason_code"] = access["reason_code"] if block_by_access else safety["reason_code"]
         res["block_message"] = access["message"] if block_by_access else safety["message"]
         res["content"] = None
+        res["meta"] = None
         res["exercise_targets"] = []
         res["warnings"] = safety["reasons"] if not safety["allowed"] else []
         res["current_checkin"] = None

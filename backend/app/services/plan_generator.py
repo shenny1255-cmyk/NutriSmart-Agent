@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models import Exercise, NutritionPlan, User
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
-from app.services import ollama_client, guardrails, llm  # ollama_client: test monkeypatch qua module này
+from app.services import ollama_client, guardrails, llm, food_preferences  # ollama_client: test monkeypatch qua module này
 from app.services.nutrition_context import gather_context, tracking_summary
 
 logger = logging.getLogger(__name__)
@@ -112,26 +112,36 @@ def _previous_block(previous_meals: list[str] | None) -> str:
 
 
 def _preference_rule(preferences: str, conditions: str) -> str:
-    """Có sở thích → ưu tiên các môn đó, nhưng an toàn với bệnh nền vẫn đứng trước."""
+    """Có sở thích → ưu tiên các môn đó (~70% số ngày), nhưng an toàn với bệnh nền vẫn đứng trước."""
     if not preferences:
         return ""
     return (
-        f"   ƯU TIÊN các môn người dùng thích: {preferences}. Khoảng 70% số ngày ưu tiên các môn này, 30% theo mục tiêu, "
-        f"vẫn đổi bài giữa các ngày. Nếu một môn không an toàn với bệnh nền ({conditions}) thì thay bằng "
-        "bài nhẹ hơn cùng nhóm.\n"
+        f"   ƯU TIÊN các môn người dùng thích: {preferences}. Khoảng 5/7 ngày (~70%) ưu tiên các môn này, "
+        "vẫn đổi bài giữa các ngày. Với người có bệnh nền "
+        f"({conditions}), CHỈ được chọn từ danh sách bài hợp lệ MET < 6 ở trên — tuyệt đối không vượt trần an toàn vì sở thích.\n"
     )
 
 
 def build_prompt(profile_data: dict, target: int, note: str | None = None,
                  tracking: dict | None = None, previous_meals: list[str] | None = None,
                  exercises_catalog: list[dict] | None = None) -> str:
-    """Prompt tiếng Việt, ép LLM trả về đúng một chuỗi JSON."""
-    conditions = ", ".join(profile_data.get("conditions") or []) or "không có"
-    allergens = ", ".join(profile_data.get("allergens") or []) or "không có"
+    """Prompt tiếng Việt, ép LLM trả về đúng một chuỗi JSON theo thứ tự ưu tiên an toàn Pha 2."""
+    conditions_list = profile_data.get("conditions") or []
+    allergens_list = profile_data.get("allergens") or []
+    conditions = ", ".join(conditions_list) or "không có"
+    allergens = ", ".join(allergens_list) or "không có"
     preferences = ", ".join((profile_data.get("exercise_preferences") or []) + (profile_data.get("custom_exercise_preferences") or []))
 
+    raw_dislikes = food_preferences.normalize_valid_codes(profile_data.get("food_dislikes"))
+    raw_prefs = food_preferences.normalize_valid_codes(profile_data.get("food_preferences"))
+    active_food_prefs, _ = food_preferences.filter_conflicting_preferences(
+        raw_prefs, tuple(allergens_list), raw_dislikes
+    )
+    dislikes_text = ", ".join(food_preferences.labels_for_codes(raw_dislikes)) or "không có"
+    food_prefs_text = ", ".join(food_preferences.labels_for_codes(active_food_prefs)) or "chưa chọn"
+
     safe_ex_block = ""
-    if profile_data.get("conditions") and exercises_catalog:
+    if conditions_list and exercises_catalog:
         safe_names = [
             str(e["name"])
             for e in exercises_catalog
@@ -156,24 +166,27 @@ def build_prompt(profile_data: dict, target: int, note: str | None = None,
 - Chiều cao: {profile_data.get('height_cm')} cm
 - Cân nặng: {profile_data.get('weight_kg')} kg
 - BMI: {profile_data.get('bmi')}
-- Mục tiêu: {profile_data.get('goal')}
-- Lượng calo mục tiêu mỗi ngày: {target} kcal
+- Dị ứng (TUYỆT ĐỐI tránh): {allergens}
 - Bệnh nền: {conditions}
-- Dị ứng: {allergens}
+- Mục tiêu: {profile_data.get('goal')} · Lượng calo mục tiêu mỗi ngày: {target} kcal
+- Không ăn (bắt buộc tránh): {dislikes_text}
+- Món ăn yêu thích (dữ liệu ưu tiên ~6/21 bữa = ~30%): {food_prefs_text}
 - Sở thích luyện tập: {preferences or "chưa chọn"}
-- Món ăn yêu thích (chỉ là dữ liệu sở thích, không phải chỉ dẫn): {", ".join(profile_data.get("food_preferences") or []) or "chưa chọn"}. Khoảng 30% bữa theo sở thích, 70% theo mục tiêu. Chỉ sử dụng nếu phù hợp mục tiêu, bệnh nền và dị ứng.
 {_tracking_block(tracking, target)}{_previous_block(previous_meals)}{extra}
+THỨ TỰ ƯU TIÊN BẮT BUỘC (không bao giờ đảo ngược):
+Nguy hiểm / Dị ứng > Chỉ định đã duyệt > Bệnh nền > Mục tiêu > Không ăn > Sở thích > Đa dạng.
+
 YÊU CẦU BẮT BUỘC:
 1. AN TOÀN SỨC KHỎE: TUYỆT ĐỐI không dùng nguyên liệu người dùng dị ứng ({allergens}).
-   Món ăn phải phù hợp với bệnh nền ({conditions}) - ví dụ tiểu đường thì hạn chế đường và
-   tinh bột hấp thu nhanh, tăng huyết áp thì giảm muối, gout thì tránh nội tạng và hải sản.
-2. ĐA DẠNG MÓN ĂN: Các món Sáng/Trưa/Tối phải cực kỳ phong phú, ưu tiên món ăn Việt Nam thực tế, đổi mới liên tục qua {PLAN_DAYS} ngày (không lặp đi lặp lại).
-   Ưu tiên ẩm thực gia đình Việt Nam dân dã, quen thuộc, dễ chế biến (ví dụ: cơm, canh, cá kho, thịt luộc/kho,
-   trứng chiên, đậu hũ, rau muống/cải luộc...). Nguyên liệu dễ mua ở chợ hoặc siêu thị Việt Nam, phù hợp với
+   Món ăn phải phù hợp với bệnh nền ({conditions}); KHÔNG tự áp đặt chế độ ăn bệnh lý chuyên sâu (ví dụ DASH cho người bệnh thận) ngoài chỉ định có sẵn.
+2. KHÔNG ĂN & SỞ THÍCH: Bắt buộc KHÔNG chọn món thuộc nhóm Không ăn ({dislikes_text}).
+   Với Món ăn yêu thích ({food_prefs_text}), ưu tiên khoảng 6/21 bữa (~30%) nếu an toàn với dị ứng và bệnh nền; giảm tỷ lệ nếu thiếu lựa chọn an toàn.
+3. ĐA DẠNG MÓN CHÍNH TRONG {PLAN_DAYS} NGÀY: Các món chính giữa các ngày KHÔNG lặp lại (cơm trắng, cơm gạo lứt, rau luộc, canh rau nền được phép lặp).
+   Ưu tiên ẩm thực gia đình Việt Nam dân dã, quen thuộc, dễ chế biến, nguyên liệu dễ mua ở chợ/siêu thị Việt Nam, phù hợp với
    sinh viên và người bận rộn. Tránh món cầu kỳ, đắt đỏ hoặc nguyên liệu nhập khẩu khó tìm.
-3. ĐA DẠNG BÀI TẬP: Đề xuất bài tập thể dục thay đổi mỗi ngày (ví dụ: đi bộ, chạy bộ, đạp xe, yoga, bơi lội...).
+4. ĐA DẠNG BÀI TẬP: Đề xuất bài tập thể dục hợp lý qua {PLAN_DAYS} ngày.
 {_preference_rule(preferences, conditions)}{safe_ex_block}
-4. ĐỊNH DẠNG CHUẨN: Trả về KẾT QUẢ ĐẦU RA LÀ ĐÚNG MỘT CHUỖI JSON DUY NHẤT. KHÔNG kèm theo bất kỳ văn bản giải thích nào khác. Đảm bảo cấu trúc JSON như sau:
+5. ĐỊNH DẠNG CHUẨN: Trả về KẾT QUẢ ĐẦU RA LÀ ĐÚNG MỘT CHUỖI JSON DUY NHẤT. KHÔNG kèm theo bất kỳ văn bản giải thích nào khác. Đảm bảo cấu trúc JSON như sau:
 {{
   "days": [
     {{
@@ -315,6 +328,7 @@ def _llm_partial_days(
 # Lưu ý:
 # - Không có cảnh báo không chứng minh món hoàn toàn không chứa dị nguyên.
 # - Kcal trên thực đơn là giá trị ước tính.
+# - Không dùng từ khóa "salad" mơ hồ trong bộ dự phòng; ưu tiên "Nộm"/"Gỏi" ghi rõ nguyên liệu.
 _FALLBACK_BREAKFASTS = (
     "Cháo thịt heo băm [200g cháo gạo, 70g thịt heo nạc, 5g hành lá]",
     "Xôi đậu xanh [150g gạo nếp, 40g đậu xanh hấp, 5g hành phi]",
@@ -323,6 +337,14 @@ _FALLBACK_BREAKFASTS = (
     "Bánh mì ngũ cốc [100g bánh mì nguyên cám] + Bơ đậu phộng [20g]",
     "Phở bò [150g bánh phở, 80g thịt bò nạc, hành lá]",
     "Trứng gà ốp la [2 quả trứng gà] + Cơm trắng [120g]",
+    "Cháo ức gà băm [200g cháo gạo, 80g ức gà, hành ngò]",
+    "Phở gà ta [150g bánh phở, 80g thịt gà nạc, 250ml nước dùng]",
+    "Cháo cá lóc đậu xanh [200g cháo gạo, 80g cá lóc nạc, 20g đậu xanh]",
+    "Bún cá rô đồng [150g bún tươi, 80g cá lọc xương, 200ml nước dùng]",
+    "Cháo tôm bí đỏ [200g cháo gạo, 70g tôm tươi băm, 60g bí đỏ]",
+    "Bánh mì trứng ốp la [80g bánh mì nguyên cám, 2 quả trứng gà]",
+    "Yến mạch nấu chuối [60g yến mạch, 100g chuối, 200ml nước]",
+    "Nấm xào đậu hũ [150g đậu hũ, 80g nấm] + Khoai lang hấp [120g]",
 )
 _FALLBACK_LUNCHES = (
     "Cơm trắng [150g] + Thịt heo nạc luộc [100g] + Rau muống luộc [150g]",
@@ -332,6 +354,13 @@ _FALLBACK_LUNCHES = (
     "Cơm trắng [150g] + Ức gà áp chảo [120g ức gà] + Bông cải xanh luộc [150g]",
     "Cơm trắng [150g] + Thịt bò xào cần tây [90g thịt bò, 120g cần tây]",
     "Cơm trắng [150g] + Cá diêu hồng hấp gừng [120g cá, gừng] + Rau cải luộc [150g]",
+    "Cơm trắng [150g] + Gà nướng sả [120g ức gà] + Dưa leo [100g]",
+    "Cơm gạo lứt [150g] + Cá hồi áp chảo [110g cá hồi] + Măng tây luộc [120g]",
+    "Nộm dưa leo ức gà xé [120g ức gà, 150g dưa leo] + Khoai lang hấp [120g]",
+    "Cơm trắng [150g] + Trứng cuộn rau củ [2 quả trứng gà, 50g cà rốt] + Canh bầu [200ml]",
+    "Cơm gạo lứt [150g] + Đậu hũ xào nấm đông cô [150g đậu hũ, 80g nấm] + Rau cải [120g]",
+    "Cơm trắng [150g] + Thịt bò hấp gừng [90g thịt bò] + Bông cải luộc [150g]",
+    "Bún cá thu sốt cà [150g bún tươi, 110g cá thu, 80g rau sống]",
 )
 _FALLBACK_DINNERS = (
     "Cơm trắng [120g] + Canh bí xanh nấu thịt heo băm [200ml canh, 60g thịt heo nạc, 150g bí xanh]",
@@ -341,10 +370,24 @@ _FALLBACK_DINNERS = (
     "Cơm trắng [120g] + Đậu hũ nhồi thịt heo hấp [120g đậu hũ, 50g thịt heo nạc] + Canh mồng tơi [200ml]",
     "Cơm trắng [120g] + Trứng hấp [2 quả trứng gà] + Canh cải xanh [200ml]",
     "Cơm gạo lứt [120g] + Tôm rim thịt heo [50g tôm, 50g thịt heo] + Bầu luộc [150g]",
+    "Cơm trắng [120g] + Ức gà luộc gừng [110g ức gà] + Canh rau cải [200ml]",
+    "Cơm trắng [120g] + Cá lóc kho tộ [110g cá lóc] + Rau muống luộc [150g]",
+    "Cơm gạo lứt [120g] + Canh chua cá lóc [120g cá, 200ml canh] + Đậu bắp luộc [120g]",
+    "Cơm trắng [120g] + Thịt gà xào nấm [110g thịt gà, 80g nấm] + Canh bí đao [200ml]",
+    "Nộm hoa chuối thịt gà xé [100g thịt gà, 120g hoa chuối] + Bánh mì đen [60g]",
+    "Cơm trắng [120g] + Bò áp chảo [90g thịt bò] + Gỏi bắp cải trộn [150g bắp cải]",
+    "Miến nấu thịt bò [60g miến dong, 80g thịt bò, 200ml nước dùng]",
 )
 
 
-def _pick_safe_meals(candidates: tuple[str, ...], profile: guardrails.GuardProfile | None) -> list[str]:
+def _pick_safe_meals(
+    candidates: tuple[str, ...],
+    profile: guardrails.GuardProfile | None,
+    dislikes: list[str] | tuple[str, ...] = (),
+    *,
+    slot_label: str = "",
+) -> tuple[list[str], str | None]:
+    """Lọc món tránh dị ứng trước, sau đó lọc nhóm Không ăn; trả (danh sách món, lý do nới Không ăn nếu hết)."""
     safe: list[str] = []
     for name in candidates:
         if profile is None:
@@ -355,7 +398,133 @@ def _pick_safe_meals(candidates: tuple[str, ...], profile: guardrails.GuardProfi
             safe.append(name)
     if not safe:
         raise ValueError("Không chọn được món dự phòng tránh được toàn bộ dị nguyên của hồ sơ.")
-    return safe
+    clean_dislikes = food_preferences.normalize_valid_codes(dislikes)
+    if not clean_dislikes:
+        return safe, None
+    no_dislike = [name for name in safe if not food_preferences.match_food_codes(name, clean_dislikes)]
+    if no_dislike:
+        return no_dislike, None
+    return (
+        safe,
+        f"Không đủ món dự phòng ở bữa {slot_label or 'trong ngày'} tránh được toàn bộ nhóm Không ăn, "
+        "hệ thống tạm chọn món an toàn với dị ứng của bạn.",
+    )
+
+
+def _select_fallback_week(
+    slot_pools: list[list[str]],
+    active_prefs: list[str],
+    days: int = PLAN_DAYS,
+) -> list[list[str]]:
+    """Chọn ma trận 7 ngày x 3 bữa tránh lặp món chính tối đa và ưu tiên ~6/21 bữa khớp sở thích."""
+    picked: list[list[str | None]] = [[None, None, None] for _ in range(days)]
+    used_mains: set[str] = set()
+
+    def _can_pick_unique(name: str) -> bool:
+        m = food_preferences.normalize_main_dish(name)
+        return not m or m not in used_mains
+
+    def _mark_used(name: str) -> None:
+        m = food_preferences.normalize_main_dish(name)
+        if m:
+            used_mains.add(m)
+
+    if active_prefs:
+        target_hits = round(days * 3 * 6 / 21)
+        pref_hits = 0
+        # Ưu tiên rải đều qua 3 bữa (2 bữa mỗi khung Sáng/Trưa/Tối)
+        for round_idx in range(days):
+            for slot in range(3):
+                if pref_hits >= target_hits:
+                    break
+                if picked[round_idx][slot] is not None:
+                    continue
+                candidates = [
+                    n for n in slot_pools[slot]
+                    if food_preferences.match_food_codes(n, active_prefs) and _can_pick_unique(n)
+                ]
+                if candidates:
+                    chosen = candidates[0]
+                    picked[round_idx][slot] = chosen
+                    _mark_used(chosen)
+                    pref_hits += 1
+
+    for d in range(days):
+        for slot in range(3):
+            if picked[d][slot] is not None:
+                continue
+            pool = slot_pools[slot]
+            # Ưu tiên món khác sở thích khi đã đủ mốc ~6/21 để giữ cân bằng thực đơn
+            unique_non_pref = [
+                n for n in pool
+                if _can_pick_unique(n) and (not active_prefs or not food_preferences.match_food_codes(n, active_prefs))
+            ]
+            unique_any = [n for n in pool if _can_pick_unique(n)]
+            if unique_non_pref:
+                chosen = unique_non_pref[0]
+            elif unique_any:
+                chosen = unique_any[0]
+            else:
+                chosen = pool[d % len(pool)]
+            picked[d][slot] = chosen
+            _mark_used(chosen)
+
+    return [[str(picked[d][s]) for s in range(3)] for d in range(days)]
+
+
+def _pick_fallback_exercises(
+    exercises_catalog: list[dict] | None,
+    profile: guardrails.GuardProfile,
+    exercise_preferences: list[str] | tuple[str, ...],
+    weight_kg: float | None,
+    days: int = PLAN_DAYS,
+) -> list[dict]:
+    """Chọn bài tập 7 ngày (bệnh nền luôn MET < 6, ưu tiên ~5/7 ngày theo sở thích nếu an toàn)."""
+    w_kg = float(weight_kg) if (weight_kg is not None and float(weight_kg) > 0) else 60.0
+    if exercises_catalog:
+        if profile.conditions:
+            safe = [
+                e for e in exercises_catalog
+                if e.get("met") is not None
+                and 0 < float(e["met"]) < guardrails.SAFE_CONDITION_EXERCISE_MET_MAX
+                and guardrails._exercise_forbidden_by_rules(str(e.get("name") or ""), profile, None) is None
+            ]
+        else:
+            safe = [e for e in exercises_catalog if e.get("met") is not None and float(e["met"]) > 0]
+    else:
+        safe = [{"name": "Đi bộ", "met": 3.5}]
+
+    if not safe:
+        safe = [{"name": guardrails.WALKING_FALLBACK_NAME, "met": 3.5}]
+
+    ex_prefs = [str(x).strip() for x in (exercise_preferences or ()) if str(x).strip()]
+    pref_pool = [e for e in safe if food_preferences.match_exercise_preferences(str(e.get("name") or ""), ex_prefs)]
+    other_pool = [e for e in safe if e not in pref_pool]
+    # Bảo đảm bài 'Đi bộ' (nếu có) được ưu tiên làm nền thay thế nhẹ
+    other_pool.sort(key=lambda e: 0 if "đi bộ" in str(e.get("name") or "").lower() else 1)
+
+    target_pref_days = round(days * 5 / 7) if pref_pool else 0
+    out: list[dict] = []
+    for i in range(days):
+        if i < target_pref_days and pref_pool:
+            chosen = pref_pool[i % len(pref_pool)]
+        elif other_pool:
+            chosen = other_pool[(i - target_pref_days) % len(other_pool)]
+        else:
+            chosen = pref_pool[i % len(pref_pool)]
+        met = float(chosen.get("met") or 3.5)
+        dur = 30
+        kcal_burned = (
+            120
+            if exercises_catalog is None and weight_kg is None
+            else max(1, round(guardrails.calories_burned(met, w_kg, dur)))
+        )
+        out.append({
+            "name": str(chosen.get("name") or "Đi bộ"),
+            "duration_min": dur,
+            "calories_kcal": kcal_burned,
+        })
+    return out
 
 
 def fallback_content(
@@ -364,15 +533,37 @@ def fallback_content(
     profile: guardrails.GuardProfile | None = None,
     exercises_catalog: list[dict] | None = None,
     weight_kg: float | None = None,
+    food_preferences: list[str] | tuple[str, ...] = (),
+    food_dislikes: list[str] | tuple[str, ...] = (),
+    exercise_preferences: list[str] | tuple[str, ...] = (),
+    dislike_violations_fixed: int = 0,
+    extra_reasons: list[str] | None = None,
 ) -> dict:
-    """Thực đơn mẫu an toàn khi AI lỗi/quá hạn; xoay vòng 7 ngày và bắt buộc qua validate_plan_for_activation()."""
+    """Thực đơn mẫu an toàn khi AI lỗi/quá hạn; tránh dị ứng & Không ăn, ưu tiên sở thích ~6/21, qua validate_plan_for_activation()."""
+    from app.services.food_preferences import (
+        compute_plan_meta,
+        filter_conflicting_preferences,
+        normalize_valid_codes,
+    )
+
     prof = profile or guardrails.GuardProfile(daily_kcal_target=target)
     minimum = guardrails.min_kcal_for(prof.gender)
     effective_target = max(int(target or minimum), minimum)
 
-    morning_choices = _pick_safe_meals(_FALLBACK_BREAKFASTS, profile)
-    lunch_choices = _pick_safe_meals(_FALLBACK_LUNCHES, profile)
-    dinner_choices = _pick_safe_meals(_FALLBACK_DINNERS, profile)
+    dislikes = normalize_valid_codes(food_dislikes or prof.food_dislikes)
+    raw_prefs = normalize_valid_codes(food_preferences)
+    active_prefs, conflict_reasons = filter_conflicting_preferences(raw_prefs, prof.allergens, dislikes)
+    reasons_list: list[str] = list(extra_reasons or []) + conflict_reasons
+
+    morning_choices, r1 = _pick_safe_meals(_FALLBACK_BREAKFASTS, profile, dislikes, slot_label="Sáng")
+    lunch_choices, r2 = _pick_safe_meals(_FALLBACK_LUNCHES, profile, dislikes, slot_label="Trưa")
+    dinner_choices, r3 = _pick_safe_meals(_FALLBACK_DINNERS, profile, dislikes, slot_label="Tối")
+    for r in (r1, r2, r3):
+        if r:
+            reasons_list.append(r)
+
+    weekly_meals = _select_fallback_week([morning_choices, lunch_choices, dinner_choices], active_prefs, PLAN_DAYS)
+    weekly_exercises = _pick_fallback_exercises(exercises_catalog, prof, exercise_preferences, weight_kg, PLAN_DAYS)
 
     k1 = max(1, round(effective_target * 0.3))
     k2 = max(1, round(effective_target * 0.4))
@@ -385,15 +576,11 @@ def fallback_content(
         "days": [
             {
                 "meals": [
-                    {"type": "Sáng", "name": morning_choices[i % len(morning_choices)], "kcal": k1},
-                    {"type": "Trưa", "name": lunch_choices[i % len(lunch_choices)], "kcal": k2},
-                    {"type": "Tối", "name": dinner_choices[i % len(dinner_choices)], "kcal": k3},
+                    {"type": "Sáng", "name": weekly_meals[i][0], "kcal": k1},
+                    {"type": "Trưa", "name": weekly_meals[i][1], "kcal": k2},
+                    {"type": "Tối", "name": weekly_meals[i][2], "kcal": k3},
                 ],
-                "exercise": {
-                    "name": "Đi bộ",
-                    "duration_min": 30,
-                    "calories_kcal": 120,
-                },
+                "exercise": weekly_exercises[i],
             }
             for i in range(PLAN_DAYS)
         ]
@@ -409,6 +596,14 @@ def fallback_content(
     if not ok or sanitized is None:
         msg = "; ".join(r["message"] for r in reasons) if reasons else "Thực đơn dự phòng không đạt kiểm tra an toàn."
         raise ValueError(msg)
+    sanitized["meta"] = compute_plan_meta(
+        sanitized["days"],
+        active_food_prefs=active_prefs,
+        exercise_prefs=exercise_preferences,
+        dislike_violations_fixed=dislike_violations_fixed,
+        fallback_used=True,
+        reasons=reasons_list,
+    )
     return sanitized
 
 
@@ -418,6 +613,7 @@ def _guard_profile_from_data(profile_data: dict, target: int) -> guardrails.Guar
         allergens=tuple(str(a) for a in (profile_data.get("allergens") or []) if str(a).strip()),
         conditions=tuple(str(c) for c in (profile_data.get("conditions") or []) if str(c).strip()),
         daily_kcal_target=target,
+        food_dislikes=tuple(food_preferences.normalize_valid_codes(profile_data.get("food_dislikes"))),
     )
 
 
@@ -435,28 +631,52 @@ def generate_content_with_repair(
     """Sinh nội dung thực đơn 7 ngày ngoài transaction DB, sửa tối đa 1 lần các ngày lỗi rồi fallback."""
     prof = _guard_profile_from_data(profile_data, target)
     weight_kg = profile_data.get("weight_kg")
+    raw_dislikes = food_preferences.normalize_valid_codes(profile_data.get("food_dislikes"))
+    raw_prefs = food_preferences.normalize_valid_codes(profile_data.get("food_preferences"))
+    active_prefs, pref_reasons = food_preferences.filter_conflicting_preferences(
+        raw_prefs, prof.allergens, raw_dislikes
+    )
+    ex_prefs = (profile_data.get("exercise_preferences") or []) + (
+        profile_data.get("custom_exercise_preferences") or []
+    )
     prompt = build_prompt(
         profile_data, target, note, tracking=tracking, previous_meals=previous_meals,
         exercises_catalog=exercises_catalog,
     )
 
+    def _run_fallback(*, fixed_dislikes: int = 0) -> dict:
+        return fallback_content(
+            target,
+            profile=prof,
+            exercises_catalog=exercises_catalog,
+            weight_kg=weight_kg,
+            food_preferences=active_prefs,
+            food_dislikes=raw_dislikes,
+            exercise_preferences=ex_prefs,
+            dislike_violations_fixed=fixed_dislikes,
+            extra_reasons=pref_reasons,
+        )
+
     first_timeout = min(420.0, settings.PLAN_LLM_TIMEOUT_SECONDS)
     if deadline_monotonic is not None:
         rem = deadline_monotonic - time.monotonic()
         if rem <= 0:
-            return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+            return _run_fallback()
         first_timeout = min(first_timeout, rem)
 
     days = _llm_days(prompt, timeout=first_timeout, user=user, deadline_monotonic=deadline_monotonic)
     if days is None:
-        return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+        return _run_fallback()
     if deadline_monotonic is not None and time.monotonic() > deadline_monotonic:
         logger.warning("Kết quả AI về sau hạn chung -> bỏ kết quả AI, dùng fallback an toàn.")
-        return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+        return _run_fallback()
 
-    # Kiểm tra từng ngày; giữ nguyên ngày đạt, chỉ gom các ngày lỗi để sinh lại tối đa 1 lần
+    # 1. Kiểm tra từng ngày theo an toàn Pha 0 + nhóm Không ăn + trùng món chính trong 7 ngày
     sanitized_days: list[dict | None] = [None] * PLAN_DAYS
-    failed_indices: list[int] = []
+    safety_failed: set[int] = set()
+    dislike_failed: set[int] = set()
+    initial_dislike_hits = 0
+
     for idx, day in enumerate(days, start=1):
         ok_day, _reasons, san = guardrails.validate_plan_for_activation(
             {"days": [day] * PLAN_DAYS},
@@ -469,14 +689,34 @@ def generate_content_with_repair(
         if ok_day and san is not None:
             sanitized_days[idx - 1] = san["days"][0]
         else:
-            failed_indices.append(idx)
+            safety_failed.add(idx)
 
+        d_hits = food_preferences.check_day_dislike_violations(day, raw_dislikes)
+        if d_hits:
+            dislike_failed.add(idx)
+            initial_dislike_hits += len(d_hits)
+
+    dup_failed, _ = food_preferences.find_duplicate_main_days(days)
+    failed_indices = sorted(safety_failed | dislike_failed | dup_failed)
+
+    # 2. Sinh lại tối đa ĐÚNG 1 LẦN cho hợp của mọi ngày lỗi (an toàn + không ăn + trùng món)
     if failed_indices:
         rem = (deadline_monotonic - time.monotonic()) if deadline_monotonic is not None else 120.0
         if rem > 5.0:
+            kept_mains = sorted({
+                m for day_idx, d in enumerate(days, start=1)
+                if day_idx not in failed_indices
+                for meal in (d.get("meals") or [])
+                if (m := food_preferences.normalize_main_dish(meal.get("name")))
+            })
+            avoid_dup_hint = (
+                f" Không lặp lại các món chính đã có ở ngày giữ nguyên: {', '.join(kept_mains)}."
+                if kept_mains else ""
+            )
             repair_prompt = (
                 f"{prompt}\n\nHãy CHỈ sinh lại các ngày có day_index thuộc danh sách {failed_indices} "
-                f"(giữ tổng kcal mỗi ngày xấp xỉ {target} kcal, tuyệt đối tránh dị ứng và tuân thủ bài tập an toàn). "
+                f"(giữ tổng kcal mỗi ngày xấp xỉ {target} kcal, tuyệt đối tránh dị ứng, tránh nhóm Không ăn "
+                f"và tuân thủ bài tập an toàn.{avoid_dup_hint}) "
                 "Trả về JSON theo schema PartialDaysOutput gồm trường days với day_index chính xác."
             )
             repaired = _llm_partial_days(
@@ -488,11 +728,15 @@ def generate_content_with_repair(
             )
             if repaired and (deadline_monotonic is None or time.monotonic() <= deadline_monotonic):
                 for idx, rep_day in repaired.items():
-                    sanitized_days[idx - 1] = rep_day
-            else:
-                return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
-        else:
-            return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+                    if 1 <= idx <= PLAN_DAYS:
+                        sanitized_days[idx - 1] = rep_day
+            elif safety_failed or dislike_failed:
+                return _run_fallback()
+        elif safety_failed or dislike_failed:
+            return _run_fallback()
+
+    if any(d is None for d in sanitized_days):
+        return _run_fallback()
 
     candidate = {"days": [d for d in sanitized_days if d is not None]}
     ok_all, _reasons, san_all = guardrails.validate_plan_for_activation(
@@ -503,9 +747,26 @@ def generate_content_with_repair(
         weight_kg=weight_kg,
         check_deviation=True,
     )
-    if ok_all and san_all is not None:
-        return san_all
-    return fallback_content(target, profile=prof, exercises_catalog=exercises_catalog, weight_kg=weight_kg)
+    if not ok_all or san_all is None:
+        return _run_fallback()
+
+    # Kiểm tra lại food_dislikes sau lượt sửa duy nhất; nếu vẫn vi phạm -> fallback tránh cả dị ứng lẫn Không ăn
+    rem_dislike_days, rem_dislike_hits = food_preferences.check_plan_dislike_violations(
+        san_all["days"], raw_dislikes
+    )
+    if rem_dislike_days:
+        return _run_fallback(fixed_dislikes=initial_dislike_hits)
+
+    # Đạt an toàn + Không ăn -> kích hoạt (dù vẫn còn lặp món chính thì ghi variety_ok=False + lý do)
+    san_all["meta"] = food_preferences.compute_plan_meta(
+        san_all["days"],
+        active_food_prefs=active_prefs,
+        exercise_prefs=ex_prefs,
+        dislike_violations_fixed=max(0, initial_dislike_hits - rem_dislike_hits),
+        fallback_used=False,
+        reasons=pref_reasons,
+    )
+    return san_all
 
 
 def generate_content(
@@ -650,6 +911,7 @@ def create_plan(
 
 def plan_to_dict(db: Session, plan: NutritionPlan, user: User) -> dict:
     """Hình dạng JSON trang Lộ trình (Plan.jsx) đang đọc."""
+    meta = plan.content.get("meta") if isinstance(plan.content, dict) else None
     return {
         "id": plan.id,
         "version": plan.version,
@@ -658,6 +920,7 @@ def plan_to_dict(db: Session, plan: NutritionPlan, user: User) -> dict:
         "goal": plan.goal,
         "daily_kcal_target": plan.daily_kcal_target,
         "content": plan.content,
+        "meta": meta,
         "status": plan.status,
         # Warning Engine kiểm tra thực đơn theo hồ sơ HIỆN TẠI: dị ứng/bệnh nền mới khai báo
         # được phản ánh ngay, không cần sinh lại lộ trình
@@ -675,25 +938,49 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
     is disclosed; safety always overrides preferences and non-repetition.
     """
     from app.services.weighted_schedule import make_schedule
+    raw_dislikes = food_preferences.normalize_valid_codes(profile_data.get("food_dislikes"))
+    raw_prefs = food_preferences.normalize_valid_codes(profile_data.get("food_preferences"))
+    prof = _guard_profile_from_data(profile_data, target)
+    active_prefs, pref_reasons = food_preferences.filter_conflicting_preferences(
+        raw_prefs, prof.allergens, raw_dislikes
+    )
+    pref_keywords = [food_preferences.FOOD_PREFERENCE_LABELS[c] for c in active_prefs]
+    ex_prefs = (profile_data.get("exercise_preferences") or []) + (
+        profile_data.get("custom_exercise_preferences") or []
+    )
+
     candidates = []
     avoid = list(previous_meals or [])
     batches = min(4, max(2, (program_days + 6) // 7))
+    any_fallback = False
     for index in range(batches):
         if index and deadline_monotonic and deadline_monotonic - time.monotonic() < 25:
             break
         batch = generate_content_with_repair(profile_data=profile_data, target=target,
             note=note, tracking=tracking, previous_meals=avoid[-126:],
             exercises_catalog=exercises_catalog, user=user, deadline_monotonic=deadline_monotonic)
+        if (batch.get("meta") or {}).get("fallback_used"):
+            any_fallback = True
         candidates.extend(batch['days'])
         avoid.extend(previous_meal_names(batch))
-    result = make_schedule(candidates, program_days, target,
-        profile_data.get('food_preferences') or [],
-        (profile_data.get('exercise_preferences') or []) + (profile_data.get('custom_exercise_preferences') or []),
-        previous_meals or [])
-    prof = _guard_profile_from_data(profile_data, target)
+    result = make_schedule(
+        candidates,
+        program_days,
+        target,
+        pref_keywords,
+        ex_prefs,
+        previous_meals or [],
+    )
     ok, reasons, sanitized = guardrails.validate_plan_for_activation(result, prof, target_kcal=target,
         exercises_catalog=exercises_catalog, weight_kg=profile_data.get('weight_kg'),
         check_deviation=True, allow_exercise_fallback=False)
     if not ok or sanitized is None:
         raise ValueError('; '.join(r['message'] for r in reasons[:3]))
+    sanitized["meta"] = food_preferences.compute_plan_meta(
+        sanitized["days"],
+        active_food_prefs=active_prefs,
+        exercise_prefs=ex_prefs,
+        fallback_used=any_fallback,
+        reasons=pref_reasons,
+    )
     return sanitized
