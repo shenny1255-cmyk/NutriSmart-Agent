@@ -824,28 +824,46 @@ def persist_generated_plan(
     target: int,
     goal: str,
     old_status: str = "REVISED",
+    status: str = "ACTIVE",
     start_date: date | None = None,
     end_date: date | None = None,
     parent_plan_id=None,
     record_weight: bool = False,
 ) -> NutritionPlan:
-    """Lưu lộ trình mới version+1 và hạ lộ trình đang chạy xuống old_status (không commit)."""
+    """Lưu lộ trình mới version+1.
+
+    - Nếu `status == "ACTIVE"`: hạ lộ trình đang ACTIVE xuống `old_status` (mặc định REVISED).
+    - Nếu `status == "PENDING_EXPERT_REVIEW"`: giữ nguyên lộ trình đang ACTIVE cũ, chỉ hủy các bản nháp chưa duyệt cũ.
+    Không commit - caller quyết định thời điểm commit.
+    """
     effective_start = start_date or date.today()
-    active = (
-        db.query(NutritionPlan)
-        .filter(NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE")  # type: ignore
-        .order_by(NutritionPlan.version.desc())  # type: ignore
-        .first()
-    )
     latest = (
         db.query(NutritionPlan)
         .filter(NutritionPlan.user_id == user.id)  # type: ignore
         .order_by(NutritionPlan.version.desc())  # type: ignore
         .first()
     )
-    if active:
-        active.status = old_status  # type: ignore
-        active.end_date = max(active.start_date, effective_start - timedelta(days=1))  # type: ignore
+    if status == "PENDING_EXPERT_REVIEW":
+        old_drafts = (
+            db.query(NutritionPlan)
+            .filter(
+                NutritionPlan.user_id == user.id,  # type: ignore
+                NutritionPlan.status == "PENDING_EXPERT_REVIEW",  # type: ignore
+            )
+            .all()
+        )
+        for draft in old_drafts:
+            draft.status = "CANCELLED"  # type: ignore
+    else:
+        active = (
+            db.query(NutritionPlan)
+            .filter(NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE")  # type: ignore
+            .order_by(NutritionPlan.version.desc())  # type: ignore
+            .first()
+        )
+        if active:
+            active.status = old_status  # type: ignore
+            active.end_date = max(active.start_date, effective_start - timedelta(days=1))  # type: ignore
 
     from app.services import plan_access
 
@@ -862,7 +880,7 @@ def persist_generated_plan(
         daily_kcal_target=target,
         goal=goal,
         content=content,
-        status="ACTIVE",
+        status=status,
         parent_plan_id=parent_plan_id,
         created_at=now_ts,
     )
@@ -922,6 +940,10 @@ def plan_to_dict(db: Session, plan: NutritionPlan, user: User) -> dict:
         "content": plan.content,
         "meta": meta,
         "status": plan.status,
+        "expert_reviewed": bool(getattr(plan, "reviewed_by", None) or getattr(plan, "reviewed_at", None)),
+        "expert_edited": bool(getattr(plan, "expert_edited", False)),
+        "expert_review_note": getattr(plan, "expert_review_note", None),
+        "reviewed_at": getattr(plan, "reviewed_at", None),
         # Warning Engine kiểm tra thực đơn theo hồ sơ HIỆN TẠI: dị ứng/bệnh nền mới khai báo
         # được phản ánh ngay, không cần sinh lại lộ trình
         "warnings": guardrails.check_plan(

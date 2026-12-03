@@ -261,6 +261,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       if (generationRun.current !== runId) return;
       if (job.status !== 'DONE') throw new Error(job.error_message || job.error || tr("Không thể tạo lộ trình"));
       removeStorage(PLAN_JOB_KEY);
+      if (job.plan_status === 'PENDING_EXPERT_REVIEW') {
+        await Promise.all([fetchPlan(), fetchMedicalStatus(), fetchHistory()]);
+        setError(null);
+        showToast(tr("AI đã tạo lộ trình nháp và gửi chuyên viên kiểm tra cấp 2 trước khi kích hoạt."));
+        return;
+      }
       const newPlan = await api.activePlan();
       hydratePlan(newPlan);
       await fetchMedicalStatus();
@@ -1140,6 +1146,16 @@ function ProgramSummary({ plan, profileWeight }) {
       </div>
       <GoalProjection projection={projection} className="mt-3" />
       <PlanMetaSummary plan={plan} />
+      {plan.expert_reviewed && (
+        <div className="mt-3 flex flex-wrap items-start gap-2 rounded-md border border-accent/30 bg-accent-soft/40 px-3 py-2 text-xs text-ink">
+          <span className="rounded-full bg-paper-2 px-2.5 py-0.5 font-semibold text-accent-strong">
+            {plan.expert_edited ? tr("Đã được chuyên viên kiểm tra & hiệu chỉnh") : tr("Đã được chuyên viên phê duyệt")}
+          </span>
+          {plan.expert_review_note && (
+            <span className="text-ink-2">{plan.expert_review_note}</span>
+          )}
+        </div>
+      )}
       {!(plan.meta || plan.content?.meta) && plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>{tr("Phân bổ thực tế")}</strong><p>{tr("Món theo sở thích:")}{' '}{Math.round(plan.content.allocation.meal_preference_actual*100)}{tr("% · Vận động theo sở thích:")}{' '}{Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">{tr("Nguồn món phù hợp còn hạn chế:")}{' '}{plan.content.allocation.repeated_meals}{' '}{tr("lượt món được sử dụng lại. An toàn được ưu tiên.")}</p>}</div>}
       <p className="mt-2 text-xs text-muted">{tr("Thực đơn bên dưới bám sát mức calo này.")}</p>
     </section>
@@ -1248,6 +1264,7 @@ function GenerateButton({ primary, loading, onClick, children }) {
 
 const MEDICAL_STATUS_LABELS = {
   PENDING: 'Đang chờ chuyên gia duyệt',
+  NEED_MORE_INFO: 'Cần bổ sung hồ sơ',
   APPROVED: 'Đã được chuyên gia duyệt',
   ADJUSTED: 'Chuyên gia chỉ định điều chỉnh',
   SEE_DOCTOR: 'Khuyến nghị gặp bác sĩ trực tiếp',
@@ -1268,10 +1285,12 @@ function MedicalReviewBanner({
   const access = status.access || {};
   const latest = status.latest_review;
   const dir = status.active_directive;
+  const pendingExpert = status.pending_expert_plan;
   const isBlocked = !access.can_generate || !access.can_use_current_plan;
   const isSeeDoctor = latest?.status === 'SEE_DOCTOR';
+  const isNeedMoreInfo = latest?.status === 'NEED_MORE_INFO';
   const showSubmitForm = status.can_enter_queue && status.has_medical_review_consent && (
-    isSeeDoctor || !access.can_generate || latest?.status === 'PENDING'
+    isSeeDoctor || isNeedMoreInfo || !access.can_generate || latest?.status === 'PENDING'
   );
 
   return (
@@ -1280,7 +1299,7 @@ function MedicalReviewBanner({
       className={`space-y-3 rounded-md border p-5 shadow-hairline ${
         isSeeDoctor || !access.can_generate
           ? 'border-warning/40 bg-warning-soft/50'
-          : access.can_use_current_plan === false
+          : access.can_use_current_plan === false || pendingExpert
           ? 'border-info/40 bg-info-soft/50'
           : 'border-accent/30 bg-accent-soft/40'
       }`}
@@ -1290,13 +1309,28 @@ function MedicalReviewBanner({
           Kiểm soát chuyên môn y tế (MEDICAL)
         </h2>
         <span className="rounded-full bg-paper-2 px-3 py-1 text-xs font-bold text-ink shadow-hairline">
-          {latest ? (MEDICAL_STATUS_LABELS[latest.status] || latest.status) : 'Chưa gửi yêu cầu duyệt'}
+          {pendingExpert
+            ? 'Đang chờ duyệt lộ trình cấp 2'
+            : (latest ? (MEDICAL_STATUS_LABELS[latest.status] || latest.status) : 'Chưa gửi yêu cầu duyệt')}
         </span>
       </div>
 
       <p className="text-xs font-medium text-ink-2">
-        {status.disclaimer || 'Chuyên gia duyệt mức năng lượng mục tiêu và hướng dẫn chung, KHÔNG duyệt từng món ăn.'}
+        {status.disclaimer || 'Chuyên gia duyệt mức năng lượng mục tiêu và hướng dẫn chung, đồng thời kiểm tra lộ trình AI tạo trước khi kích hoạt.'}
       </p>
+
+      {pendingExpert && (
+        <div className="space-y-1 rounded-sm border border-info/30 bg-paper-2 p-3 text-sm text-ink">
+          <p className="font-semibold text-info">
+            AI đã tạo xong lộ trình nháp ({pendingExpert.days_count} ngày · {pendingExpert.daily_kcal_target} kcal/ngày) và đang gửi chuyên viên kiểm tra cấp 2 trước khi kích hoạt cho bạn.
+          </p>
+          {pendingExpert.expert_review_note && (
+            <p className="text-xs text-ink-2">
+              <strong>Ghi chú chuyên viên:</strong> {pendingExpert.expert_review_note}
+            </p>
+          )}
+        </div>
+      )}
 
       {isBlocked && access.message && (
         <p className="rounded-sm bg-paper-2 px-3 py-2 text-sm font-medium text-ink">{access.message}</p>
@@ -1358,7 +1392,9 @@ function MedicalReviewBanner({
           <label className="block text-sm font-medium text-ink">
             {isSeeDoctor
               ? 'Thông tin bổ sung sau khi thăm khám bác sĩ (tuyệt đối không nhập họ tên/SĐT/email):'
-              : 'Thông tin bổ sung gửi chuyên gia dinh dưỡng (triệu chứng, y lệnh nếu có — không ghi họ tên/SĐT/email):'}
+              : isNeedMoreInfo
+              ? 'Thông tin bổ sung theo yêu cầu của chuyên viên (không ghi họ tên/SĐT/email):'
+              : 'Thông tin bổ sung gửi chuyên gia dinh dưỡng (triệu chứng, y lệnh nếu có - không ghi họ tên/SĐT/email):'}
             <textarea
               rows={2}
               value={note}
@@ -1377,6 +1413,8 @@ function MedicalReviewBanner({
                 ? 'Đang gửi…'
                 : isSeeDoctor
                 ? 'Gửi duyệt lại sau khám'
+                : isNeedMoreInfo
+                ? 'Gửi bổ sung hồ sơ'
                 : latest?.status === 'PENDING'
                 ? 'Cập nhật thông tin gửi chuyên gia'
                 : 'Gửi hồ sơ chờ chuyên gia duyệt'}

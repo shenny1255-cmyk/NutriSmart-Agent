@@ -15,6 +15,7 @@ from app.schemas import (
     MedicalReviewSubmitIn,
     MedicalReviewUserOut,
     MedicalStatusOut,
+    PendingExpertPlanOut,
     PlanAccessOut,
     PlanCheckinOut,
     PlanExtendIn,
@@ -472,6 +473,7 @@ def generate_plan_status(
             "job_type": job.job_type,
             "status": job.status,
             "plan_id": job.plan_id,
+            "plan_status": job.plan_status,
             "next_checkin_id": job.next_checkin_id,
         }
     if job.status == "FAILED":
@@ -743,6 +745,27 @@ def get_medical_status(
             ):
                 pending_resume = True
 
+    draft_plan = (
+        db.query(NutritionPlan)
+        .filter(
+            NutritionPlan.user_id == user.id,  # type: ignore[arg-type]
+            NutritionPlan.status == "PENDING_EXPERT_REVIEW",  # type: ignore[arg-type]
+        )
+        .order_by(NutritionPlan.created_at.desc())
+        .first()
+    )
+    pending_expert_plan = None
+    if draft_plan is not None:
+        draft_days = (draft_plan.content or {}).get("days") if isinstance(draft_plan.content, dict) else None
+        pending_expert_plan = PendingExpertPlanOut(
+            id=draft_plan.id,  # type: ignore[arg-type]
+            created_at=draft_plan.created_at,  # type: ignore[arg-type]
+            daily_kcal_target=int(draft_plan.daily_kcal_target),
+            days_count=len(draft_days) if isinstance(draft_days, list) and draft_days else 7,
+            expert_edited=bool(getattr(draft_plan, "expert_edited", False)),
+            expert_review_note=getattr(draft_plan, "expert_review_note", None),
+        )
+
     return MedicalStatusOut(
         mode=plan_access.medical_review_mode(),
         can_enter_queue=plan_access.can_enter_medical_queue(user),
@@ -754,6 +777,7 @@ def get_medical_status(
         latest_review=latest,  # type: ignore[arg-type]
         active_directive=directive,  # type: ignore[arg-type]
         pending_resume=pending_resume,
+        pending_expert_plan=pending_expert_plan,
         disclaimer=plan_access.MEDICAL_DISCLAIMER,
     )
 
@@ -813,6 +837,8 @@ def submit_medical_review(
             trigger_type = "EXPIRED"
         elif access["reason_code"] == "MEDICAL_PROFILE_CHANGED":
             trigger_type = "PROFILE_CHANGED"
+        elif access["reason_code"] == "MEDICAL_NEED_MORE_INFO":
+            trigger_type = "RESUBMIT"
         elif latest.checkin_id is not None:
             trigger_type = "CHECKIN"
             series_id = latest.series_id

@@ -17,7 +17,7 @@ user_role   = SAEnum("ADMIN", "EXPERT", "USER", name="user_role", create_type=Fa
 gender_enum = SAEnum("MALE", "FEMALE", "OTHER", name="gender_enum", create_type=False)
 goal_enum   = SAEnum("LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "MEDICAL",
                      name="goal_enum", create_type=False)
-plan_status = SAEnum("ACTIVE", "COMPLETED", "REVISED", "CANCELLED",
+plan_status = SAEnum("ACTIVE", "COMPLETED", "REVISED", "CANCELLED", "PENDING_EXPERT_REVIEW",
                      name="plan_status", create_type=False)
 eval_result = SAEnum("ACHIEVED", "NOT_ACHIEVED", "PARTIAL",
                      name="eval_result", create_type=False)
@@ -193,6 +193,10 @@ class NutritionPlan(Base):
     goal: str         = Column(goal_enum, nullable=False)  # type: ignore
     content           = Column(JSONB, nullable=False)
     status: str       = Column(plan_status, nullable=False, default="ACTIVE")  # type: ignore
+    reviewed_by       = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at       = Column(DateTime(timezone=True))
+    expert_review_note = Column(Text)
+    expert_edited: bool = Column(Boolean, nullable=False, default=False, server_default="false")  # type: ignore
     created_at        = Column(DateTime(timezone=True), server_default=func.now())
 
 

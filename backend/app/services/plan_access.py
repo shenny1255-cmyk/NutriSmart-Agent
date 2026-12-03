@@ -299,6 +299,13 @@ def _evaluate_plan_access(db: Session, user: User, *, plan: NutritionPlan | None
             review_status="SEE_DOCTOR",
         )
 
+    if review_status == "NEED_MORE_INFO":
+        return _blocked_result(
+            "MEDICAL_NEED_MORE_INFO",
+            "Chuyên viên yêu cầu bạn bổ sung thêm thông tin hồ sơ trước khi tiếp tục.",
+            review_status="NEED_MORE_INFO",
+        )
+
     if review_status not in ("APPROVED", "ADJUSTED"):
         return _blocked_result(
             "MEDICAL_REVIEW_REQUIRED",
@@ -544,7 +551,7 @@ def handle_profile_change(db: Session, user: User, old_hash: str) -> MedicalRevi
             allow_replace_pending=True,
         )
 
-    if status in ("APPROVED", "ADJUSTED", "SUPERSEDED") or (status == "CLEARED" and eligible):
+    if status in ("APPROVED", "ADJUSTED", "SUPERSEDED", "NEED_MORE_INFO") or (status == "CLEARED" and eligible):
         return create_or_update_pending_review(
             db,
             user,

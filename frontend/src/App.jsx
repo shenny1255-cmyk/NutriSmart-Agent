@@ -8,7 +8,7 @@ import MealScan from './pages/mealscan.jsx';
 import Chat from './pages/Chat.jsx';
 import Login from './pages/login.jsx';
 import Register from './pages/register.jsx';
-import { Shield, FileCheck, FolderTree, BookOpen, ClipboardCheck, Stethoscope } from 'lucide-react';
+import { Shield, FileCheck, FolderTree, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
 import AdminUsers from './pages/AdminUsers.jsx';
 import AdminDrugs from './pages/AdminDrugs.jsx';
 import AdminAudit from './pages/AdminAudit.jsx';
@@ -16,6 +16,7 @@ import AdminCategories from './pages/AdminCategories.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
 import ExpertChatFlags from './pages/ExpertChatFlags.jsx';
 import ExpertMedicalReviews from './pages/ExpertMedicalReviews.jsx';
+import ExpertPlanReviews from './pages/ExpertPlanReviews.jsx';
 import Articles from './pages/Articles.jsx';
 import ArticleDetail from './pages/ArticleDetail.jsx';
 import Profile from './pages/Profile.jsx';
@@ -38,6 +39,7 @@ const baseNav = [
   { to: '/expert/review', label: 'Duyệt tài liệu', icon: FileCheck, roles: ['EXPERT', 'ADMIN'] },
   { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT', 'ADMIN'] },
   { to: '/expert/medical-reviews', label: 'Duyệt hồ sơ y tế', icon: Stethoscope, roles: ['EXPERT', 'ADMIN'] },
+  { to: '/expert/plan-reviews', label: 'Duyệt lộ trình AI', icon: UtensilsCrossed, roles: ['EXPERT', 'ADMIN'] },
   { to: '/admin/users', label: 'Người dùng', icon: Shield, roles: ['ADMIN'] },
   { to: '/admin/categories', label: 'Danh mục', icon: FolderTree, roles: ['ADMIN'] },
   { to: '/admin/audit', label: 'Nhật ký hệ thống', icon: Shield, roles: ['ADMIN'] },
@@ -320,6 +322,7 @@ export default function App() {
           <Route path="/expert/chat-flags" element={<ExpertChatFlags />} />
           <Route element={<RequireRole roles={['EXPERT', 'ADMIN']} />}>
             <Route path="/expert/medical-reviews" element={<ExpertMedicalReviews />} />
+            <Route path="/expert/plan-reviews" element={<ExpertPlanReviews />} />
           </Route>
           <Route path="/expert/corrections" element={<Navigate to="/expert/chat-flags" replace />} />
           <Route path="/admin/users" element={<AdminUsers />} />

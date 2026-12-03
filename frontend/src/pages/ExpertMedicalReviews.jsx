@@ -8,6 +8,7 @@ import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
 
 const TABS = [
   { key: 'PENDING', label: 'Chờ duyệt' },
+  { key: 'NEED_MORE_INFO', label: 'Cần bổ sung hồ sơ' },
   { key: 'APPROVED', label: 'Đã duyệt' },
   { key: 'ADJUSTED', label: 'Điều chỉnh' },
   { key: 'SEE_DOCTOR', label: 'Gặp bác sĩ' },
@@ -33,6 +34,7 @@ const GOAL_LABELS = {
 
 const STATUS_BADGE = {
   PENDING: 'bg-warning-soft text-warning-strong',
+  NEED_MORE_INFO: 'bg-warning-soft text-warning-strong',
   APPROVED: 'bg-accent-soft text-accent-strong',
   ADJUSTED: 'bg-info-soft text-info',
   SEE_DOCTOR: 'bg-danger-soft text-danger',
@@ -42,6 +44,7 @@ const STATUS_BADGE = {
 
 const STATUS_LABELS = {
   PENDING: 'Chờ duyệt',
+  NEED_MORE_INFO: 'Cần bổ sung hồ sơ',
   APPROVED: 'Đã duyệt',
   ADJUSTED: 'Điều chỉnh',
   SEE_DOCTOR: 'Gặp bác sĩ',
@@ -119,6 +122,10 @@ export default function ExpertMedicalReviews() {
   async function submitDecision(event) {
     event.preventDefault();
     if (!detail) return;
+    if (form.decision === 'NEED_MORE_INFO' && !form.reviewer_note?.trim()) {
+      setError(trAdmin("Vui lòng nhập nhận xét nêu rõ thông tin cần người dùng bổ sung."));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setFeedback(null);
@@ -311,6 +318,7 @@ export default function ExpertMedicalReviews() {
                     >
                       <option value="APPROVED">{trAdmin("Chấp thuận - giữ cấu hình / tiếp tục lộ trình")}</option>
                       <option value="ADJUSTED">{trAdmin("Điều chỉnh chỉ định mới - yêu cầu tạo lại lộ trình")}</option>
+                      <option value="NEED_MORE_INFO">{trAdmin("Yêu cầu bổ sung hồ sơ - người dùng nhập thêm thông tin")}</option>
                       <option value="SEE_DOCTOR">{trAdmin("Khuyến nghị khám bác sĩ trực tiếp - khóa lộ trình")}</option>
                       {!detail.needs_medical_review && (
                         <option value="CLEARED">{trAdmin("Thoát diện kiểm soát y tế (trở về luồng thường)")}</option>

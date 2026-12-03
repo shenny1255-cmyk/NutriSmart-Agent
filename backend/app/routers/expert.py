@@ -23,9 +23,14 @@ from app.schemas import (
     ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
     ExpertMedicalDecisionIn, ExpertMedicalDecisionOut,
     ExpertMedicalReviewDetailOut, ExpertMedicalReviewListOut,
+    ExpertPlanReviewListOut, ExpertPlanReviewDetailOut, ExpertPlanReviewUpdateIn,
+    ExpertPlanReviewApproveIn, ExpertPlanReviewRejectIn, ExpertPlanValidationOut,
 )
 from app.routers.articles import EXPERT_CORRECTION_SOURCE
-from app.services import body_metrics, consent, few_shot, guardrails, plan_access, privacy
+from app.services import (
+    body_metrics, consent, few_shot, food_preferences, guardrails,
+    plan_access, plan_checkin, plan_generator, privacy,
+)
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
 from app.services.doc_upload import (
@@ -693,31 +698,28 @@ def resolve_chat_flag(
                     f"## Câu hỏi tổng quát\n{safe_q}\n\n"
                     f"## Giải đáp chuẩn chuyên môn\n{safe_a}"
                 ),
-                status="APPROVED",
+                status="PENDING",
                 uploaded_by=actor.id,
-                approved_by=actor.id,
-                approved_at=now,
+                approved_by=None,
+                approved_at=None,
             )
             db.add(doc)
             db.flush()
             doc_id = doc.id
+            # Không tự động APPROVED hay index RAG ngay: phải qua con người duyệt ở /expert/reviews
+            rag_indexed = False
 
         write_audit(
             db, actor.id, "RESOLVE", "chat_message_flags", str(flag.id),
-            after={"status": "RESOLVED", "add_to_rag": bool(payload.add_to_rag), "document_id": str(doc_id) if doc_id else None},
+            after={
+                "status": "RESOLVED",
+                "add_to_rag": bool(payload.add_to_rag),
+                "document_id": str(doc_id) if doc_id else None,
+                "document_status": "PENDING" if doc_id else None,
+            },
         )
         db.commit()
         db.refresh(flag)
-
-        if doc_id is not None:
-            rag_indexed = False
-            try:
-                # Pipeline tự nuốt lỗi Ollama (lưu chunk không có embedding) nên phải kiểm tra lại
-                run_indexing_pipeline(str(doc_id))
-                rag_indexed = _rag_ready(db, doc_id)
-            except Exception as exc:  # noqa: BLE001
-                db.rollback()   # phần cập nhật flag đã commit ở trên, không bị ảnh hưởng
-                _logger_expert.warning("Index RAG sau khi đính chính flag %s thất bại (Ollama có thể offline): %s", flag.id, exc)
     else:
         flag.status = "DISMISSED"  # type: ignore
         flag.expert_note = note_clean  # type: ignore
@@ -738,6 +740,7 @@ def resolve_chat_flag(
         expert_note=flag.expert_note,  # type: ignore[arg-type]
         add_to_rag=bool(flag.add_to_rag),
         document_id=doc_id,  # type: ignore[arg-type]
+        document_status="PENDING" if doc_id else None,
         rag_indexed=rag_indexed,
         resolved_at=flag.resolved_at,  # type: ignore[arg-type]
     )
@@ -783,7 +786,7 @@ def _anonymize_submitted_dict(data: dict | None, full_name: str | None) -> dict[
 def list_medical_reviews(
     status: str = Query(
         "PENDING",
-        pattern="^(PENDING|APPROVED|ADJUSTED|SEE_DOCTOR|CLEARED|SUPERSEDED|ALL)$",
+        pattern="^(PENDING|APPROVED|ADJUSTED|SEE_DOCTOR|NEED_MORE_INFO|CLEARED|SUPERSEDED|ALL)$",
     ),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -969,6 +972,16 @@ def decide_medical_review(
         review.reviewer_note = note_clean  # type: ignore[assignment]
         review.reviewed_by = actor.id  # type: ignore[assignment]
         review.reviewed_at = now  # type: ignore[assignment]
+    elif decision == "NEED_MORE_INFO":
+        if not note_clean:
+            raise HTTPException(
+                422,
+                "Vui lòng nhập nhận xét nêu rõ thông tin cần người dùng bổ sung.",
+            )
+        review.status = "NEED_MORE_INFO"  # type: ignore[assignment]
+        review.reviewer_note = note_clean  # type: ignore[assignment]
+        review.reviewed_by = actor.id  # type: ignore[assignment]
+        review.reviewed_at = now  # type: ignore[assignment]
     else:
         # APPROVED hoặc ADJUSTED đều phát hành directive phiên bản mới (đóng bản ACTIVE cũ = SUPERSEDED)
         kcal = payload.approved_kcal_target
@@ -1080,3 +1093,400 @@ def decide_medical_review(
         directive=new_directive,  # type: ignore[arg-type]
         reviewed_at=review.reviewed_at,  # type: ignore[arg-type]
     )
+
+
+# ---------- Quy trình duyệt lộ trình AI cấp 2 (HITL) ----------
+
+def _validate_draft_plan(
+    db: Session,
+    owner: User,
+    content: dict[str, Any] | None,
+    target_kcal: int,
+) -> dict[str, Any]:
+    """Kiểm tra lại toàn bộ kcal, dị ứng, nhóm không ăn và ràng buộc y tế cho lộ trình dự thảo."""
+    from dataclasses import replace
+
+    gp = replace(guardrails.profile_from_user(owner), daily_kcal_target=int(target_kcal))
+    metric = body_metrics.latest_body_metric(db, owner.id)
+    weight_kg = float(metric.weight_kg) if metric and metric.weight_kg is not None else None
+    exercises_catalog = plan_generator.load_exercises_catalog(db)
+
+    ok, reasons, _ = guardrails.validate_plan_for_activation(
+        content,
+        gp,
+        target_kcal=int(target_kcal),
+        exercises_catalog=exercises_catalog,
+        weight_kg=weight_kg,
+        check_deviation=True,
+        allow_exercise_fallback=False,
+    )
+    reasons_list = list(reasons or [])
+
+    info = getattr(owner, "profile", None)
+    dislikes = food_preferences.normalize_valid_codes(getattr(info, "food_dislikes", None))
+    days = (content or {}).get("days") if isinstance(content, dict) else []
+    if dislikes and isinstance(days, list):
+        violations = food_preferences.find_dislike_violations(days, dislikes)
+        for v in violations:
+            reasons_list.append({
+                "level": "DANGER",
+                "code": "FOOD_DISLIKE_VIOLATION",
+                "message": f"Ngày {v['day']}: món '{v['meal']}' thuộc nhóm Không ăn ({v['label']}).",
+                "context": f"Ngày {v['day']}",
+            })
+
+    warnings = guardrails.check_plan(content or {}, gp)
+    return {
+        "ok": bool(ok) and len(reasons_list) == 0,
+        "reasons": reasons_list,
+        "warnings": warnings,
+    }
+
+
+def _recompute_edited_meta(owner: User, content: dict[str, Any]) -> dict[str, Any]:
+    """Cập nhật lại metadata 30% sở thích / đa dạng 7 ngày sau khi chuyên viên sửa lộ trình."""
+    info = getattr(owner, "profile", None)
+    gp = guardrails.profile_from_user(owner)
+    raw_dislikes = food_preferences.normalize_valid_codes(getattr(info, "food_dislikes", None))
+    raw_prefs = food_preferences.normalize_valid_codes(getattr(info, "food_preferences", None))
+    active_prefs, pref_reasons = food_preferences.filter_conflicting_preferences(
+        raw_prefs, gp.allergens, raw_dislikes,
+    )
+    ex_prefs = list(getattr(info, "exercise_preferences", None) or []) + list(
+        getattr(info, "custom_exercise_preferences", None) or []
+    )
+    old_meta = content.get("meta") if isinstance(content.get("meta"), dict) else {}
+    return food_preferences.compute_plan_meta(
+        list(content.get("days") or []),
+        active_food_prefs=active_prefs,
+        exercise_prefs=ex_prefs,
+        dislike_violations_fixed=int(old_meta.get("dislike_violations_fixed") or 0),
+        fallback_used=bool(old_meta.get("fallback_used", False)),
+        reasons=pref_reasons,
+    )
+
+
+def _build_plan_review_detail(db: Session, plan: NutritionPlan, owner: User) -> ExpertPlanReviewDetailOut:
+    metric = body_metrics.latest_body_metric(db, owner.id)
+    info = owner.profile
+    content = dict(plan.content or {}) if isinstance(plan.content, dict) else {}
+    days = content.get("days") if isinstance(content.get("days"), list) else []
+    directive = plan_access.active_directive(db, owner.id)
+    validation = _validate_draft_plan(db, owner, content, int(plan.daily_kcal_target))
+
+    return ExpertPlanReviewDetailOut(
+        id=plan.id,  # type: ignore[arg-type]
+        version=int(plan.version),
+        status=str(plan.status),
+        goal=str(plan.goal),
+        daily_kcal_target=int(plan.daily_kcal_target),
+        days_count=len(days) if days else 7,
+        has_medical_review_consent=True,
+        health_summary=_anonymized_health_summary(owner),
+        expert_edited=bool(getattr(plan, "expert_edited", False)),
+        expert_review_note=getattr(plan, "expert_review_note", None),
+        created_at=plan.created_at,  # type: ignore[arg-type]
+        reviewed_at=getattr(plan, "reviewed_at", None),
+        gender=getattr(info, "gender", None),
+        age_range=_age_range_from_birth(getattr(info, "birth_date", None)),
+        height_cm=float(metric.height_cm) if metric and metric.height_cm is not None else None,
+        weight_kg=float(metric.weight_kg) if metric and metric.weight_kg is not None else None,
+        content=content,
+        meta=content.get("meta") if isinstance(content.get("meta"), dict) else None,
+        active_directive=directive,  # type: ignore[arg-type]
+        validation=ExpertPlanValidationOut(**validation),
+    )
+
+
+@router.get("/plan-reviews", response_model=list[ExpertPlanReviewListOut])
+def list_expert_plan_reviews(
+    status: str = Query(
+        "PENDING_EXPERT_REVIEW",
+        pattern="^(PENDING_EXPERT_REVIEW|ACTIVE|CANCELLED|ALL)$",
+    ),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Hàng đợi lộ trình AI do người dùng thuộc diện kiểm soát y tế tạo (ẩn danh hoàn toàn PII)."""
+    q = (
+        db.query(NutritionPlan, User)
+        .join(User, User.id == NutritionPlan.user_id)
+        .filter(
+            (NutritionPlan.status == "PENDING_EXPERT_REVIEW")  # type: ignore[arg-type]
+            | (NutritionPlan.reviewed_by.isnot(None))  # type: ignore[union-attr]
+        )
+    )
+    if status != "ALL":
+        q = q.filter(NutritionPlan.status == status)  # type: ignore[arg-type]
+    rows = q.order_by(NutritionPlan.created_at.desc(), NutritionPlan.version.desc()).limit(limit).all()
+
+    out: list[ExpertPlanReviewListOut] = []
+    for plan, owner in rows:
+        has_med_consent = consent.has_consent(db, owner.id, "MEDICAL_REVIEW")
+        content = plan.content if isinstance(plan.content, dict) else {}
+        days = content.get("days") if isinstance(content.get("days"), list) else []
+        out.append(
+            ExpertPlanReviewListOut(
+                id=plan.id,  # type: ignore[arg-type]
+                version=int(plan.version),
+                status=str(plan.status),
+                goal=str(plan.goal),
+                daily_kcal_target=int(plan.daily_kcal_target),
+                days_count=len(days) if days else 7,
+                has_medical_review_consent=has_med_consent,
+                health_summary=_anonymized_health_summary(owner) if has_med_consent else {},
+                expert_edited=bool(getattr(plan, "expert_edited", False)),
+                expert_review_note=getattr(plan, "expert_review_note", None),
+                created_at=plan.created_at,  # type: ignore[arg-type]
+                reviewed_at=getattr(plan, "reviewed_at", None),
+            )
+        )
+    return out
+
+
+@router.get("/plan-reviews/{plan_id}", response_model=ExpertPlanReviewDetailOut)
+def get_expert_plan_review_detail(
+    plan_id: UUID,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Xem chi tiết lộ trình AI nháp kèm kết quả kiểm tra an toàn từ Backend."""
+    plan = db.query(NutritionPlan).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
+    if plan is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình cần duyệt.")
+    if not consent.has_consent(db, plan.user_id, "MEDICAL_REVIEW"):
+        raise HTTPException(
+            403,
+            "Người dùng chưa cấp hoặc đã rút đồng ý cho phép chuyên gia xem hồ sơ y tế (MEDICAL_REVIEW).",
+        )
+    owner = db.query(User).filter(User.id == plan.user_id).first()  # type: ignore[arg-type]
+    if owner is None:
+        raise HTTPException(404, "Không tìm thấy chủ sở hữu lộ trình.")
+
+    write_audit(
+        db,
+        actor.id,
+        "VIEW_EXPERT_PLAN_REVIEW",
+        "nutrition_plans",
+        str(plan.id),
+        after={"plan_id": str(plan.id), "status": str(plan.status)},
+    )
+    db.commit()
+    return _build_plan_review_detail(db, plan, owner)
+
+
+@router.put("/plan-reviews/{plan_id}", response_model=ExpertPlanReviewDetailOut)
+def update_expert_plan_review(
+    plan_id: UUID,
+    payload: ExpertPlanReviewUpdateIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Chuyên viên chỉnh sửa món ăn / kcal / bài tập của lộ trình nháp rồi chạy kiểm tra lại an toàn."""
+    meta = db.query(NutritionPlan.id, NutritionPlan.user_id).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
+    if meta is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình cần chỉnh sửa.")
+    if str(meta[1]) == str(actor.id):
+        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự chỉnh sửa/duyệt lộ trình của chính mình.")
+
+    owner = db.query(User).filter(User.id == meta[1]).with_for_update(of=User).first()  # type: ignore[arg-type]
+    if owner is None:
+        raise HTTPException(404, "Không tìm thấy chủ sở hữu lộ trình.")
+    db.refresh(owner)
+
+    plan = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.id == plan_id)  # type: ignore[arg-type]
+        .with_for_update(of=NutritionPlan)
+        .first()
+    )
+    if plan is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình.")
+    if str(plan.status) != "PENDING_EXPERT_REVIEW":
+        raise HTTPException(409, "Chỉ có thể chỉnh sửa lộ trình đang chờ duyệt cấp 2.")
+    if not consent.has_consent(db, owner.id, "MEDICAL_REVIEW"):
+        raise HTTPException(403, "Người dùng đã rút đồng ý MEDICAL_REVIEW.")
+
+    content = dict(plan.content or {}) if isinstance(plan.content, dict) else {}
+    existing_days = content.get("days") if isinstance(content.get("days"), list) else []
+    if len(payload.days) != len(existing_days):
+        raise HTTPException(
+            422,
+            f"Số ngày chỉnh sửa ({len(payload.days)}) phải khớp số ngày hiện có ({len(existing_days)}).",
+        )
+
+    next_target = int(payload.daily_kcal_target) if payload.daily_kcal_target is not None else int(plan.daily_kcal_target)
+    gender = getattr(owner.profile, "gender", None) if owner.profile else None
+    floor = guardrails.min_kcal_for(gender)
+    if next_target < floor or next_target > 4000:
+        raise HTTPException(422, f"Mức calo mục tiêu ({next_target} kcal) phải nằm trong khoảng [{floor}, 4000] kcal.")
+
+    normalized_days = []
+    for idx, d in enumerate(payload.days, start=1):
+        day_dict = d.model_dump()
+        day_dict["day"] = idx
+        normalized_days.append(day_dict)
+    content["days"] = normalized_days
+    content["meta"] = _recompute_edited_meta(owner, content)
+
+    plan.content = content  # type: ignore[assignment]
+    plan.daily_kcal_target = next_target  # type: ignore[assignment]
+    plan.expert_edited = True  # type: ignore[assignment]
+    if payload.expert_review_note is not None:
+        plan.expert_review_note = payload.expert_review_note.strip() or None  # type: ignore[assignment]
+
+    val = _validate_draft_plan(db, owner, content, next_target)
+    write_audit(
+        db,
+        actor.id,
+        "EDIT_EXPERT_PLAN_REVIEW",
+        "nutrition_plans",
+        str(plan.id),
+        after={"plan_id": str(plan.id), "validation_ok": val["ok"]},
+    )
+    db.commit()
+    db.refresh(plan)
+    return _build_plan_review_detail(db, plan, owner)
+
+
+@router.post("/plan-reviews/{plan_id}/approve", response_model=ExpertPlanReviewDetailOut)
+def approve_expert_plan_review(
+    plan_id: UUID,
+    payload: ExpertPlanReviewApproveIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Chuyên viên phê duyệt cuối: kiểm tra an toàn lần cuối, kích hoạt ACTIVE và mở đợt check-in."""
+    meta = db.query(NutritionPlan.id, NutritionPlan.user_id).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
+    if meta is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình cần phê duyệt.")
+    if str(meta[1]) == str(actor.id):
+        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự duyệt lộ trình của chính mình.")
+
+    owner = db.query(User).filter(User.id == meta[1]).with_for_update(of=User).first()  # type: ignore[arg-type]
+    if owner is None:
+        raise HTTPException(404, "Không tìm thấy chủ sở hữu lộ trình.")
+    db.refresh(owner)
+
+    plan = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.id == plan_id)  # type: ignore[arg-type]
+        .with_for_update(of=NutritionPlan)
+        .first()
+    )
+    if plan is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình.")
+    if str(plan.status) != "PENDING_EXPERT_REVIEW":
+        raise HTTPException(409, "Lộ trình này đã được xử lý trước đó.")
+
+    access = plan_access.get_plan_access(db, owner)
+    if not access["can_generate"]:
+        raise HTTPException(
+            403,
+            access["message"] or "Hồ sơ không còn đủ điều kiện phê duyệt y tế để kích hoạt lộ trình.",
+        )
+
+    val = _validate_draft_plan(db, owner, plan.content, int(plan.daily_kcal_target))
+    if not val["ok"]:
+        msg = "; ".join(r["message"] for r in val["reasons"][:4]) or "Lộ trình chưa đạt kiểm tra an toàn của Backend."
+        raise HTTPException(422, f"Lộ trình chưa đạt kiểm tra an toàn Backend: {msg}")
+
+    today = date.today()
+    now = datetime.now(timezone.utc)
+    old_actives = (
+        db.query(NutritionPlan)
+        .filter(
+            NutritionPlan.user_id == owner.id,  # type: ignore[arg-type]
+            NutritionPlan.status == "ACTIVE",  # type: ignore[arg-type]
+            NutritionPlan.id != plan.id,  # type: ignore[arg-type]
+        )
+        .with_for_update()
+        .all()
+    )
+    for old_p in old_actives:
+        old_p.status = "REVISED"  # type: ignore[assignment]
+        old_p.end_date = max(old_p.start_date, today - timedelta(days=1))  # type: ignore[assignment]
+
+    span_days = max(6, (plan.end_date - plan.start_date).days) if (plan.start_date and plan.end_date) else 29
+    plan.status = "ACTIVE"  # type: ignore[assignment]
+    plan.start_date = today  # type: ignore[assignment]
+    plan.end_date = today + timedelta(days=span_days)  # type: ignore[assignment]
+    plan.reviewed_by = actor.id  # type: ignore[assignment]
+    plan.reviewed_at = now  # type: ignore[assignment]
+    if payload.expert_review_note is not None:
+        plan.expert_review_note = payload.expert_review_note.strip() or None  # type: ignore[assignment]
+    if owner.profile is not None:
+        owner.profile.daily_calorie_target = int(plan.daily_kcal_target)  # type: ignore[assignment]
+
+    db.flush()
+    cfg = (plan.content or {}).get("program_config") if isinstance(plan.content, dict) else None
+    cfg = cfg if isinstance(cfg, dict) else {}
+    plan_checkin.start_new_series(
+        db,
+        owner,
+        plan,
+        today=today,
+        duration_months=int(cfg.get("duration_months") or 3),
+        checkin_count=cfg.get("checkin_count"),
+        baseline_weight_kg=cfg.get("baseline_weight_kg"),
+    )
+    write_audit(
+        db,
+        actor.id,
+        "APPROVE_EXPERT_PLAN_REVIEW",
+        "nutrition_plans",
+        str(plan.id),
+        after={"plan_id": str(plan.id), "expert_edited": bool(plan.expert_edited)},
+    )
+    db.commit()
+    db.refresh(plan)
+    return _build_plan_review_detail(db, plan, owner)
+
+
+@router.post("/plan-reviews/{plan_id}/reject", response_model=ExpertPlanReviewDetailOut)
+def reject_expert_plan_review(
+    plan_id: UUID,
+    payload: ExpertPlanReviewRejectIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_or_admin,
+):
+    """Chuyên viên từ chối lộ trình nháp để yêu cầu AI/người dùng tạo lại bản khác."""
+    meta = db.query(NutritionPlan.id, NutritionPlan.user_id).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
+    if meta is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình cần từ chối.")
+    if str(meta[1]) == str(actor.id):
+        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự xử lý lộ trình của chính mình.")
+
+    owner = db.query(User).filter(User.id == meta[1]).with_for_update(of=User).first()  # type: ignore[arg-type]
+    if owner is None:
+        raise HTTPException(404, "Không tìm thấy chủ sở hữu lộ trình.")
+    db.refresh(owner)
+
+    plan = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.id == plan_id)  # type: ignore[arg-type]
+        .with_for_update(of=NutritionPlan)
+        .first()
+    )
+    if plan is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình.")
+    if str(plan.status) != "PENDING_EXPERT_REVIEW":
+        raise HTTPException(409, "Lộ trình này đã được xử lý trước đó.")
+
+    now = datetime.now(timezone.utc)
+    plan.status = "CANCELLED"  # type: ignore[assignment]
+    plan.expert_review_note = payload.expert_review_note.strip()  # type: ignore[assignment]
+    plan.reviewed_by = actor.id  # type: ignore[assignment]
+    plan.reviewed_at = now  # type: ignore[assignment]
+    write_audit(
+        db,
+        actor.id,
+        "REJECT_EXPERT_PLAN_REVIEW",
+        "nutrition_plans",
+        str(plan.id),
+        after={"plan_id": str(plan.id), "status": "CANCELLED"},
+    )
+    db.commit()
+    db.refresh(plan)
+    return _build_plan_review_detail(db, plan, owner)

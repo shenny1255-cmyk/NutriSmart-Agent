@@ -139,8 +139,37 @@ def _ensure_auth_schema() -> None:
         "CREATE INDEX IF NOT EXISTS ix_medical_reviews_status_created ON medical_reviews (status, created_at DESC)",
         "ALTER TABLE user_consents DROP CONSTRAINT IF EXISTS user_consents_consent_type_check",
         "ALTER TABLE user_consents ADD CONSTRAINT user_consents_consent_type_check CHECK (consent_type IN ('TERMS', 'HEALTH_DATA', 'CLOUD_AI', 'MEDICAL_REVIEW', 'CLOUD_AI_MEDICAL'))",
+        # Migration 45: HITL duyệt lộ trình 2 cấp (chỉ định cấp 1 NEED_MORE_INFO + duyệt/sửa lộ trình AI cấp 2)
+        "ALTER TABLE nutrition_plans ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL",
+        "ALTER TABLE nutrition_plans ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ",
+        "ALTER TABLE nutrition_plans ADD COLUMN IF NOT EXISTS expert_review_note TEXT",
+        "ALTER TABLE nutrition_plans ADD COLUMN IF NOT EXISTS expert_edited BOOLEAN NOT NULL DEFAULT FALSE",
+        "CREATE INDEX IF NOT EXISTS ix_nutrition_plans_status_created ON nutrition_plans (status, created_at DESC)",
+        """
+        DO $$
+        DECLARE
+            con_name TEXT;
+        BEGIN
+            FOR con_name IN
+                SELECT c.conname
+                FROM pg_constraint c
+                JOIN pg_class t ON t.oid = c.conrelid
+                WHERE t.relname = 'medical_reviews'
+                  AND c.contype = 'c'
+                  AND pg_get_constraintdef(c.oid) ILIKE '%SEE_DOCTOR%'
+            LOOP
+                EXECUTE format('ALTER TABLE medical_reviews DROP CONSTRAINT IF EXISTS %I', con_name);
+            END LOOP;
+            ALTER TABLE medical_reviews
+                ADD CONSTRAINT medical_reviews_status_check
+                CHECK (status IN ('PENDING', 'APPROVED', 'ADJUSTED', 'SEE_DOCTOR', 'NEED_MORE_INFO', 'CLEARED', 'SUPERSEDED'));
+        END $$;
+        """,
     )
     try:
+        # ALTER TYPE ... ADD VALUE IF NOT EXISTS cần chạy ở chế độ AUTOCOMMIT trong PostgreSQL
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as auto_conn:
+            auto_conn.execute(text("ALTER TYPE plan_status ADD VALUE IF NOT EXISTS 'PENDING_EXPERT_REVIEW'"))
         with engine.begin() as conn:
             for stmt in statements:
                 conn.execute(text(stmt))

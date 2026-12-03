@@ -50,7 +50,7 @@
     {"name": "Nem nướng Nha Trang", "aliases": ["nem nướng"], "ingredients": ["thịt heo nướng", "bánh tráng", "rau sống", "nước chấm đậu phộng", "gan heo"]},
     {"name": "Bánh tráng trộn", "aliases": [], "ingredients": ["bánh tráng", "trứng cút", "khô bò", "xoài xanh", "tôm khô", "đậu phộng rang", "sa tế"]},
     {"name": "Bánh tráng nướng", "aliases": [], "ingredients": ["bánh tráng", "trứng", "tôm khô", "xúc xích", "sốt mayonnaise"]},
-    {"name": "Bánh mì", "aliases": ["bánh mì thịt", "bánh mì pate", "bánh mì kẹp"], "ingredients": ["bánh mì", "pate gan", "thịt nguội", "chả lụa", "sốt mayonnaise", "dưa góp", "nước tương"]},
+    {"name": "Bánh mì thịt", "aliases": ["bánh mì pate", "bánh mì kẹp", "bánh mì thập cẩm"], "ingredients": ["bánh mì", "pate gan", "thịt nguội", "chả lụa", "sốt mayonnaise", "dưa góp", "nước tương"]},
     {"name": "Bánh bao", "aliases": [], "ingredients": ["bột mì", "thịt heo", "trứng cút", "lạp xưởng", "mộc nhĩ"]},
     {"name": "Bột chiên", "aliases": [], "ingredients": ["bột gạo", "trứng", "xì dầu", "đu đủ ngâm", "chiên ngập dầu"]},
     {"name": "Bò lúc lắc", "aliases": [], "ingredients": ["thịt bò", "ớt chuông", "hành tây", "xì dầu", "dầu hào", "bơ bò"]},
