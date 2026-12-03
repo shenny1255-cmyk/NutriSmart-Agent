@@ -22,7 +22,7 @@ from app.services.calorie import resolve_calorie_target
 from app.services.email import send_pin_email
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services.activity_levels import get_activity_level
-from app.services import consent, email_policy, plan_access
+from app.services import consent, email_policy, food_preferences as food_pref_service, plan_access
 from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -223,7 +223,8 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
             daily_calorie_target=target,
             custom_conditions=p.custom_conditions,
             custom_allergens=[item.model_dump() for item in p.custom_allergens],
-            food_preferences=p.food_preferences,
+            food_preferences=list(p.food_preferences),
+            food_dislikes=list(p.food_dislikes),
             custom_exercise_preferences=p.custom_exercise_preferences,
             exercise_preferences=list(p.exercise_preferences),
             # Không đồng ý gửi dữ liệu ra AI đám mây → chỉ dùng AI nội bộ
@@ -392,8 +393,28 @@ def update_me(
         setattr(info, "custom_conditions", payload.custom_conditions)
     if payload.custom_allergens is not None:
         setattr(info, "custom_allergens", [item.model_dump() for item in payload.custom_allergens])
+
+    # Kiểm tra xung đột giữa 'Món thích' và 'Không ăn' trên trạng thái cuối (dưới khóa users FOR UPDATE)
+    final_food_prefs = (
+        list(payload.food_preferences)
+        if payload.food_preferences is not None
+        else list(getattr(info, "food_preferences", None) or [])
+    )
+    final_food_dislikes = (
+        list(payload.food_dislikes)
+        if payload.food_dislikes is not None
+        else list(getattr(info, "food_dislikes", None) or [])
+    )
+    try:
+        food_pref_service.validate_no_pref_dislike_overlap(final_food_prefs, final_food_dislikes)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+
     if payload.food_preferences is not None:
-        setattr(info, "food_preferences", payload.food_preferences)
+        setattr(info, "food_preferences", list(payload.food_preferences))
+    if payload.food_dislikes is not None:
+        setattr(info, "food_dislikes", list(payload.food_dislikes))
     if payload.custom_exercise_preferences is not None:
         setattr(info, "custom_exercise_preferences", payload.custom_exercise_preferences)
     if payload.exercise_preferences is not None:

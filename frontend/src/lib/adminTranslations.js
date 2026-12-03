@@ -1173,6 +1173,30 @@ const dictionary = {
     "Cleared (CLEARED)",
     "解除审核（CLEARED）"
   ],
+  "Chờ duyệt": [
+    "Pending",
+    "待审核"
+  ],
+  "Đã duyệt": [
+    "Approved",
+    "已批准"
+  ],
+  "Điều chỉnh": [
+    "Adjusted",
+    "已调整"
+  ],
+  "Gặp bác sĩ": [
+    "See a doctor",
+    "建议就医"
+  ],
+  "Thoát diện kiểm soát": [
+    "Cleared",
+    "解除审核"
+  ],
+  "Đã thay thế": [
+    "Superseded",
+    "已替代"
+  ],
   "Tất cả": [
     "All",
     "全部"
@@ -1332,6 +1356,26 @@ const dictionary = {
   "Mức kcal chỉ định (tùy chọn với APPROVED)": [
     "Prescribed calorie target (optional for APPROVED)",
     "指定热量目标（APPROVED 时可选）"
+  ],
+  "Chấp thuận - giữ cấu hình / tiếp tục lộ trình": [
+    "Approve - keep settings / continue plan",
+    "批准 - 保留配置 / 继续计划"
+  ],
+  "Điều chỉnh chỉ định mới - yêu cầu tạo lại lộ trình": [
+    "New guidance - regenerate plan",
+    "调整指导 - 需重新生成计划"
+  ],
+  "Khuyến nghị khám bác sĩ trực tiếp - khóa lộ trình": [
+    "Recommend in-person doctor visit - lock plan",
+    "建议线下就医 - 锁定计划"
+  ],
+  "Thoát diện kiểm soát y tế (trở về luồng thường)": [
+    "Release from medical review (return to normal flow)",
+    "解除医疗审核（恢复常规流程）"
+  ],
+  "Mức kcal chỉ định (tùy chọn khi chấp thuận)": [
+    "Prescribed calorie target (optional when approving)",
+    "指定热量目标（批准时可选）"
   ],
   "Để trống = giữ công thức chuẩn": [
     "Leave blank to keep standard formula",

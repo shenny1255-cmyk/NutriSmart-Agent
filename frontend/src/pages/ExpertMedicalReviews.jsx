@@ -7,11 +7,11 @@ import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
 
 const TABS = [
-  { key: 'PENDING', label: 'Chờ duyệt (PENDING)' },
-  { key: 'APPROVED', label: 'Đã duyệt (APPROVED)' },
-  { key: 'ADJUSTED', label: 'Điều chỉnh (ADJUSTED)' },
-  { key: 'SEE_DOCTOR', label: 'Gặp bác sĩ (SEE_DOCTOR)' },
-  { key: 'CLEARED', label: 'Thoát diện (CLEARED)' },
+  { key: 'PENDING', label: 'Chờ duyệt' },
+  { key: 'APPROVED', label: 'Đã duyệt' },
+  { key: 'ADJUSTED', label: 'Điều chỉnh' },
+  { key: 'SEE_DOCTOR', label: 'Gặp bác sĩ' },
+  { key: 'CLEARED', label: 'Thoát diện kiểm soát' },
   { key: 'ALL', label: 'Tất cả' },
 ];
 
@@ -38,6 +38,15 @@ const STATUS_BADGE = {
   SEE_DOCTOR: 'bg-danger-soft text-danger',
   CLEARED: 'bg-paper-3 text-ink-2',
   SUPERSEDED: 'bg-paper-3 text-muted',
+};
+
+const STATUS_LABELS = {
+  PENDING: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  ADJUSTED: 'Điều chỉnh',
+  SEE_DOCTOR: 'Gặp bác sĩ',
+  CLEARED: 'Thoát diện kiểm soát',
+  SUPERSEDED: 'Đã thay thế',
 };
 
 export default function ExpertMedicalReviews() {
@@ -126,7 +135,10 @@ export default function ExpertMedicalReviews() {
         reviewer_note: form.reviewer_note?.trim() || null,
       };
       const res = await api.expertDecideMedicalReview(detail.id, payload);
-      setFeedback({ tone: 'success', text: trAdmin("Đã xử lý hồ sơ với quyết định: {0}." , res.status) });
+      setFeedback({
+        tone: 'success',
+        text: trAdmin("Đã xử lý hồ sơ với quyết định: {0}.", trAdmin(STATUS_LABELS[res.status] || res.status)),
+      });
       setDetail(null);
       setSelectedId(null);
       loadList(statusTab);
@@ -142,7 +154,7 @@ export default function ExpertMedicalReviews() {
       <header>
         <h1 className="flex items-center gap-2 font-display text-2xl font-bold text-ink sm:text-3xl">
           <Stethoscope size={26} className="text-accent-strong" aria-hidden="true" />
-          {trAdmin("Duyệt hồ sơ y tế (MEDICAL)")}
+          {trAdmin("Duyệt hồ sơ y tế")}
         </h1>
         <p className="mt-1 text-base text-ink-2">
           {trAdmin("Xem xét hồ sơ đã che định danh, phê duyệt mức năng lượng mục tiêu và hướng dẫn dinh dưỡng chung. Lưu ý: chuyên gia duyệt mức năng lượng & hướng dẫn chung, không duyệt từng món ăn.")}
@@ -175,7 +187,7 @@ export default function ExpertMedicalReviews() {
             <Card className="p-6 text-center text-sm text-muted">{trAdmin("Đang tải hàng đợi…")}</Card>
           ) : items.length === 0 ? (
             <Card className="p-8 text-center text-sm text-muted">
-              {trAdmin("Không có yêu cầu duyệt nào ở trạng thái {0}." , statusTab)}
+              {trAdmin("Không có yêu cầu duyệt nào ở trạng thái {0}.", trAdmin(TABS.find((t) => t.key === statusTab)?.label || statusTab))}
             </Card>
           ) : (
             items.map((item) => {
@@ -190,7 +202,7 @@ export default function ExpertMedicalReviews() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${STATUS_BADGE[item.status] || 'bg-paper-3 text-ink-2'}`}>
-                      {item.status}
+                      {trAdmin(STATUS_LABELS[item.status] || item.status)}
                     </span>
                     <span className="text-xs font-medium text-muted">
                       {new Date(item.created_at).toLocaleString(adminLocale)}
@@ -244,7 +256,7 @@ export default function ExpertMedicalReviews() {
                   </p>
                 </div>
                 <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS_BADGE[detail.status] || 'bg-paper-3'}`}>
-                  {detail.status}
+                  {trAdmin(STATUS_LABELS[detail.status] || detail.status)}
                 </span>
               </div>
 
@@ -293,16 +305,16 @@ export default function ExpertMedicalReviews() {
                   <label className="block space-y-1 text-sm">
                     <span className="font-semibold text-ink">{trAdmin("Kết quả duyệt")}</span>
                     <Select
-                      value={form.decision}
+                      value={detail.needs_medical_review && form.decision === 'CLEARED' ? 'APPROVED' : form.decision}
                       onChange={(e) => setForm((f) => ({ ...f, decision: e.target.value }))}
                       className="w-full"
                     >
-                      <option value="APPROVED">{trAdmin("APPROVED — Chấp thuận giữ cấu hình / tiếp tục lộ trình")}</option>
-                      <option value="ADJUSTED">{trAdmin("ADJUSTED — Chỉ định điều chỉnh mới (yêu cầu tạo lại lộ trình)")}</option>
-                      <option value="SEE_DOCTOR">{trAdmin("SEE_DOCTOR — Khuyến nghị đi khám bác sĩ trực tiếp (khóa lộ trình)")}</option>
-                      <option value="CLEARED" disabled={detail.needs_medical_review}>
-                        {trAdmin("CLEARED — Thoát diện kiểm soát y tế")} {detail.needs_medical_review ? trAdmin("(không khả dụng vì hồ sơ vẫn thuộc diện duyệt)") : ''}
-                      </option>
+                      <option value="APPROVED">{trAdmin("Chấp thuận - giữ cấu hình / tiếp tục lộ trình")}</option>
+                      <option value="ADJUSTED">{trAdmin("Điều chỉnh chỉ định mới - yêu cầu tạo lại lộ trình")}</option>
+                      <option value="SEE_DOCTOR">{trAdmin("Khuyến nghị khám bác sĩ trực tiếp - khóa lộ trình")}</option>
+                      {!detail.needs_medical_review && (
+                        <option value="CLEARED">{trAdmin("Thoát diện kiểm soát y tế (trở về luồng thường)")}</option>
+                      )}
                     </Select>
                   </label>
 
@@ -310,7 +322,7 @@ export default function ExpertMedicalReviews() {
                     <>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="block space-y-1 text-sm">
-                          <span className="font-semibold text-ink">{trAdmin("Mức kcal chỉ định (tùy chọn với APPROVED)")}</span>
+                          <span className="font-semibold text-ink">{trAdmin("Mức kcal chỉ định (tùy chọn khi chấp thuận)")}</span>
                           <Field
                             type="number"
                             min={detail.gender === 'MALE' ? 1500 : 1200}
@@ -404,7 +416,7 @@ export default function ExpertMedicalReviews() {
               ) : (
                 <div className="rounded-md bg-paper-3 p-4 text-sm text-ink-2">
                   <p className="flex items-center gap-1.5 font-semibold text-ink">
-                    <ShieldCheck size={16} className="text-accent-strong" /> {trAdmin("Hồ sơ này đã được xử lý (")}{detail.status})
+                    <ShieldCheck size={16} className="text-accent-strong" /> {trAdmin("Hồ sơ này đã được xử lý (")}{trAdmin(STATUS_LABELS[detail.status] || detail.status)})
                   </p>
                   {detail.reviewer_note && <p className="mt-1">{trAdmin("Nhận xét:")} {detail.reviewer_note}</p>}
                   {detail.active_directive && (

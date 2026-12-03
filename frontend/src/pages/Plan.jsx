@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import PlanProgram from '../components/PlanProgram.jsx';
+import PlanMetaSummary from '../components/PlanMetaSummary.jsx';
 
 const PLAN_JOB_KEY = 'nutrismart_plan_job';
 
@@ -189,6 +190,7 @@ function LegacyPlan() {
             </span>
           )}
         </div>
+        <PlanMetaSummary plan={plan} />
       </div>
 
       <CheckinPanel

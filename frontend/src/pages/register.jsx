@@ -16,6 +16,7 @@ import { POLICY_VERSION } from './Privacy.jsx';
 import PreferenceTerms from '../components/PreferenceTerms.jsx';
 import CustomHealthTerms from '../components/CustomHealthTerms.jsx';
 import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
+import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
 
@@ -43,7 +44,7 @@ const INITIAL_FORM = {
   gender: 'MALE', birth_date: '', height_cm: '', weight_kg: '',
   activity_level: 3, goal: 'MAINTAIN',
   condition_ids: [], allergen_ids: [],
-  food_preferences: [], custom_exercise_preferences: [],
+  food_preferences: [], food_dislikes: [], custom_exercise_preferences: [],
     exercise_preferences: [],
   custom_conditions: [], custom_allergens: [],
   // Đồng ý (Nghị định 13/2023): KHÔNG tick sẵn - người dùng phải tự chọn từng mục
@@ -266,6 +267,7 @@ export default function Register() {
         custom_conditions: form.custom_conditions,
         custom_allergens: form.custom_allergens,
         food_preferences: form.food_preferences,
+        food_dislikes: form.food_dislikes,
         custom_exercise_preferences: form.custom_exercise_preferences,
         exercise_preferences: form.exercise_preferences,
       },
@@ -576,7 +578,18 @@ export default function Register() {
                 onChange={(values) => set('exercise_preferences', values)}
               />
               <PreferenceTerms label="Hoạt động yêu thích khác" values={form.custom_exercise_preferences} onChange={(v) => set('custom_exercise_preferences', v)} />
-              <PreferenceTerms label="Món ăn yêu thích" values={form.food_preferences} onChange={(v) => set('food_preferences', v)} />
+            </FieldGroup>
+
+            <FieldGroup
+              label={`Sở thích ăn uống & nhóm không ăn${(form.food_preferences.length + form.food_dislikes.length) ? ` (${form.food_preferences.length + form.food_dislikes.length})` : ''}`}
+              hint="Không bắt buộc. Món thích được ưu tiên (~6/21 bữa) nếu phù hợp an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình."
+            >
+              <FoodPreferencePicker
+                foodPreferences={form.food_preferences}
+                foodDislikes={form.food_dislikes}
+                onChangePreferences={(v) => set('food_preferences', v)}
+                onChangeDislikes={(v) => set('food_dislikes', v)}
+              />
             </FieldGroup>
 
             <FieldGroup label={`Bệnh nền${form.condition_ids.length ? ` (${form.condition_ids.length})` : ''}`}>

@@ -284,6 +284,7 @@ def test_approved_lan_dau_va_mo_ky_moi_khong_mat_phe_duyet(monkeypatch):
 
     monkeypatch.setattr(settings, "MEDICAL_REVIEW_MODE", "on")
     monkeypatch.setattr(plan_generator, "_llm_days", lambda *a, **kw: _valid_7_days(kcal_per_meal=500)["days"])
+    monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
     db = SessionLocal()
     u, tok_u = _create_user(db, goal="MEDICAL", gender="FEMALE")
     exp, tok_e = _create_user(db, role="EXPERT", goal="MAINTAIN")
@@ -448,6 +449,7 @@ def test_medical_resume_approved_va_adjusted_va_missed_va_ky_cuoi_va_song_song(m
 
     monkeypatch.setattr(settings, "MEDICAL_REVIEW_MODE", "on")
     monkeypatch.setattr(plan_generator, "_llm_days", lambda *a, **kw: _valid_7_days(kcal_per_meal=500)["days"])
+    monkeypatch.setattr(plan_generator, "_llm_partial_days", lambda *a, **kw: None)
     db = SessionLocal()
     u1, tok_u1 = _create_user(db, goal="MEDICAL", gender="FEMALE")
     u2, tok_u2 = _create_user(db, goal="MEDICAL", gender="FEMALE")

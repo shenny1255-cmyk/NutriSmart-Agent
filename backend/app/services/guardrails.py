@@ -58,10 +58,13 @@ class GuardProfile:
     allergens: tuple[str, ...] = ()
     conditions: tuple[str, ...] = ()
     daily_kcal_target: int | None = None
+    food_dislikes: tuple[str, ...] = ()
 
 
 def profile_from_user(user) -> GuardProfile:
     """Gom dị ứng/bệnh nền từ danh mục chuẩn + ô tự khai báo."""
+    from app.services.food_preferences import normalize_valid_codes
+
     info = getattr(user, "profile", None)
     if info is None:
         return GuardProfile()
@@ -72,11 +75,13 @@ def profile_from_user(user) -> GuardProfile:
         (item.get("name", "") if isinstance(item, dict) else str(item))
         for item in (getattr(info, "custom_allergens", None) or [])
     ]
+    dislikes = normalize_valid_codes(getattr(info, "food_dislikes", None))
     return GuardProfile(
         gender=getattr(info, "gender", None),
         allergens=tuple(a for a in allergens if a and a.strip()),
         conditions=tuple(c for c in conditions if c and c.strip()),
         daily_kcal_target=getattr(info, "daily_calorie_target", None),
+        food_dislikes=tuple(dislikes),
     )
 
 
@@ -474,14 +479,31 @@ def check_plan(content: dict | None, profile: GuardProfile) -> list[dict]:
                       f"Chỉ tiêu {target} kcal/ngày thấp hơn mức tối thiểu an toàn {minimum} kcal."))
 
     days = (content or {}).get("days") if isinstance(content, dict) else None
+    dislikes = profile.food_dislikes
+    if dislikes:
+        from app.services.food_preferences import FOOD_PREFERENCE_LABELS, match_food_codes
     for i, day in enumerate(days or [], start=1):
         meals = (day or {}).get("meals") or []
         total = 0.0
         for meal in meals:
             if not isinstance(meal, dict):
                 continue
-            for w in check_food_text(str(meal.get("name") or ""), profile):
+            meal_name = str(meal.get("name") or "")
+            for w in check_food_text(meal_name, profile):
                 out.append({**w, "_loc": (i, meal.get("type") or "Bữa")})
+            if dislikes:
+                matched = match_food_codes(meal_name, dislikes)
+                if matched:
+                    labels = ", ".join(FOOD_PREFERENCE_LABELS.get(c, c) for c in matched)
+                    out.append({
+                        **_w(
+                            "INFO",
+                            "FOOD_DISLIKE_NOTICE",
+                            f"Món chứa nhóm Không ăn ({labels}); lộ trình hiện tại vẫn được giữ nguyên để theo dõi.",
+                            source="Hồ sơ Không ăn",
+                        ),
+                        "_loc": (i, meal.get("type") or "Bữa"),
+                    })
             try:
                 total += float(meal.get("kcal") or 0)
             except (TypeError, ValueError):

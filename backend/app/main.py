@@ -20,10 +20,15 @@ def _ensure_auth_schema() -> None:
     from app.database import engine
     statements = (
         "ALTER TABLE plan_checkin_series ADD COLUMN IF NOT EXISTS period_days JSONB",
+        "ALTER TABLE plan_checkins DROP CONSTRAINT IF EXISTS plan_checkins_check",
+        "ALTER TABLE plan_checkins DROP CONSTRAINT IF EXISTS plan_checkins_check1",
+        "ALTER TABLE plan_checkins DROP CONSTRAINT IF EXISTS plan_checkins_period_dates_check",
+        "ALTER TABLE plan_checkins ADD CONSTRAINT plan_checkins_period_dates_check CHECK (period_end >= start_date AND due_date >= period_end)",
         "ALTER TABLE plan_daily_progress DROP CONSTRAINT IF EXISTS plan_daily_progress_template_day_index_check",
         "ALTER TABLE plan_daily_progress ADD CONSTRAINT plan_daily_progress_template_day_index_check CHECK (template_day_index BETWEEN 0 AND 359)",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS food_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
+        "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS food_dislikes JSONB NOT NULL DEFAULT '[]'::jsonb",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS custom_exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
         # Migration 37: tóm tắt, ảnh bìa, nguồn ảnh của bài viết
