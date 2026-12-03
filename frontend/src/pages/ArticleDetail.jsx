@@ -1,3 +1,5 @@
+import { useArticleTranslation } from '../lib/useArticleTranslation.js';
+import { usePageTranslation } from '../lib/pageTranslations.js';
 // Trang đọc bài viết kiểu báo: tiêu đề lớn, đoạn mở đầu, dòng tác giả/duyệt, ảnh bìa có chú thích,
 // mục lục, thân bài chữ có chân, nguồn và kiểm duyệt, bài đọc tiếp.
 import { useEffect, useState } from 'react';
@@ -18,13 +20,17 @@ function readSize() {
   try { return localStorage.getItem(SIZE_KEY) || 'm'; } catch { return 'm'; }
 }
 
-function formatDate(value) {
-  return value ? new Date(value).toLocaleDateString('vi-VN') : null;
+function formatDate(value, locale) {
+  return value ? new Date(value).toLocaleDateString(locale) : null;
 }
 
 export default function ArticleDetail() {
+  const { tr, lang, locale, trf } = usePageTranslation();
   const { id } = useParams();
   const [article, setArticle] = useState(null);
+  const { data: translated, note } = useArticleTranslation(article, 'full');
+  const [original, setOriginal] = useState(false);
+  const display = original || !translated ? article : { ...article, ...translated };
   const [error, setError] = useState(null);
   const [size, setSize] = useState(readSize);
   const [related, setRelated] = useState([]);
@@ -32,6 +38,7 @@ export default function ArticleDetail() {
   useEffect(() => {
     let active = true;
     setArticle(null);
+    setOriginal(false);
     setError(null);
     setRelated([]);
     window.scrollTo?.(0, 0);
@@ -56,8 +63,8 @@ export default function ArticleDetail() {
   }
 
   const bodySize = (SIZES.find((s) => s.key === size) || SIZES[1]).body;
-  const parsed = article ? parseArticle(article.content || '') : { blocks: [], toc: [] };
-  const approved = formatDate(article?.approved_at);
+  const parsed = display ? parseArticle(display.content || '') : { blocks: [], toc: [] };
+  const approved = formatDate(article?.approved_at, locale);
   const cover = article && isSystemImage(article.cover_image_url) ? article.cover_image_url : null;
   const source = article?.display_source || article?.source_name || 'Chưa rõ nguồn';
 
@@ -69,16 +76,16 @@ export default function ArticleDetail() {
           className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold text-ink-2 hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
         >
           <ArrowLeft size={16} />
-          Kho bài viết
+          {tr("Kho bài viết")}
         </Link>
         {article && (
-          <div role="group" aria-label="Cỡ chữ" className="flex items-center gap-1 rounded-md bg-paper-2 p-1 shadow-hairline">
-            <span className="px-2 text-xs text-ink-2">Cỡ chữ</span>
+          <div role="group" aria-label={tr("Cỡ chữ")} className="flex items-center gap-1 rounded-md bg-paper-2 p-1 shadow-hairline">
+            <span className="px-2 text-xs text-ink-2">{tr("Cỡ chữ")}</span>
             {SIZES.map((s) => (
               <button
                 key={s.key}
                 type="button"
-                aria-label={s.label}
+                aria-label={tr(s.label)}
                 aria-pressed={size === s.key}
                 onClick={() => pickSize(s.key)}
                 className={`min-h-9 min-w-10 rounded-sm font-bold ${s.button} ${size === s.key ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-3'}`}
@@ -90,7 +97,7 @@ export default function ArticleDetail() {
         )}
       </div>
 
-      {error && <Alert>{error}</Alert>}
+      {error && <Alert>{tr(error)}</Alert>}
 
       {!article && !error && (
         <div className="animate-pulse space-y-4" aria-busy="true">
@@ -106,13 +113,14 @@ export default function ArticleDetail() {
           <div className="nutri-reading-surface">
           <header className="nutri-reader-header space-y-4">
             <p className="flex flex-wrap items-center gap-2.5 text-sm">
-              <span className="font-bold uppercase tracking-wider text-accent-strong">{article.category?.name || 'Kiến thức chung'}</span>
+              <span className="font-bold uppercase tracking-wider text-accent-strong">{tr(article.category?.name || 'Kiến thức chung')}</span>
               <span className="text-rule" aria-hidden="true">/</span>
-              <span className="text-ink-2">{article.reading_minutes || 1} phút đọc</span>
+              <span className="text-ink-2">{article.reading_minutes || 1} {tr('phút đọc')}</span>
             </p>
-            <h1 className="nutri-article-title font-display font-bold tracking-tight text-ink">{article.title}</h1>
-            {article.summary && (
-              <p className="nutri-article-summary leading-relaxed text-ink-2">{article.summary}</p>
+            {note && <div className="rounded-md bg-paper-3 p-3 text-sm text-ink-2" role="status">{original ? tr('Xem bản gốc') : note}{translated && <button type="button" className="ml-3 underline text-accent-strong" onClick={() => setOriginal(v => !v)}>{original ? tr('Xem bản dịch') : tr('Xem bản gốc')}</button>}</div>}
+            <h1 className="nutri-article-title font-display font-bold tracking-tight text-ink">{display.title}</h1>
+            {display.summary && (
+              <p className="nutri-article-summary leading-relaxed text-ink-2">{display.summary}</p>
             )}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-rule-2 py-3.5">
               <div className="flex min-w-0 max-w-full items-start gap-2.5">
@@ -121,12 +129,12 @@ export default function ArticleDetail() {
                 </span>
                 <div className="min-w-0 text-sm leading-snug">
                   <p className="break-words font-bold text-ink">{source}</p>
-                  {/^https?:\/\//i.test(article.source_url || "") && <a className="text-accent-strong underline break-words" href={article.source_url} target="_blank" rel="noopener noreferrer">Đọc bài gốc ↗</a>}
-                  {approved && <p className="text-ink-2">Chuyên gia duyệt ngày {approved}</p>}
+                  {/^https?:\/\//i.test(article.source_url || "") && <a className="text-accent-strong underline break-words" href={article.source_url} target="_blank" rel="noopener noreferrer">{tr("Đọc bài gốc ↗")}</a>}
+                  {approved && <p className="text-ink-2">{trf('Chuyên gia duyệt ngày {0}', approved)}</p>}
                 </div>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent-strong">
-                <ShieldCheck size={14} aria-hidden="true" /> Chuyên gia đã duyệt
+                <ShieldCheck size={14} aria-hidden="true" /> {tr('Chuyên gia đã duyệt')}
               </span>
             </div>
           </header>
@@ -135,7 +143,7 @@ export default function ArticleDetail() {
             {cover ? (
               <img
                 src={mediaUrl(cover)}
-                alt={`Ảnh bìa: ${article.title}`}
+                alt={`Ảnh bìa: ${display.title}`}
                 className="nutri-cover-image w-full rounded-lg bg-paper-3"
               />
             ) : (
@@ -148,8 +156,8 @@ export default function ArticleDetail() {
 
           <div className="nutri-reading-layout">
             {parsed.toc.length >= 2 && (
-              <nav aria-label="Mục lục" className="nutri-toc space-y-1 rounded-md p-3">
-                <p className="px-2 pb-1 text-xs font-bold uppercase tracking-wider text-accent-strong">Mục lục</p>
+              <nav aria-label={tr("Mục lục")} className="nutri-toc space-y-1 rounded-md p-3">
+                <p className="px-2 pb-1 text-xs font-bold uppercase tracking-wider text-accent-strong">{tr("Mục lục")}</p>
                 {parsed.toc.map((t) => (
                   <a
                     key={t.id}
@@ -167,21 +175,21 @@ export default function ArticleDetail() {
             )}
 
             <article className={`nutri-article-body min-w-0 space-y-5 leading-[1.8] text-ink-2 [overflow-wrap:anywhere] ${bodySize}`}>
-              {article.content
+              {display.content
                 ? <ArticleBody blocks={parsed.blocks} credit={article.image_credit} coverSrc={cover} />
-                : <p className="text-base italic text-muted">Bài viết này chưa có nội dung văn bản.</p>}
+                : <p className="text-base italic text-muted">{tr("Bài viết này chưa có nội dung văn bản.")}</p>}
 
               <section className="space-y-1 rounded-md bg-paper-3 px-4 py-3.5 font-body text-sm leading-relaxed">
-                <p className="font-bold text-ink">Nguồn và kiểm duyệt</p>
+                <p className="font-bold text-ink">{tr("Nguồn và kiểm duyệt")}</p>
                 <p className="text-ink-2">
-                  {source}{approved ? ` · Chuyên gia duyệt ngày ${approved}` : ''}
+                  {source}{approved ? ' · ' + trf('Chuyên gia duyệt ngày {0}', approved) : ''}
                   {article.image_credit ? ` · ${article.image_credit}` : ''}
                 </p>
                 {/^https?:\/\//i.test(article.source_url || "") && <a className="block break-all text-accent-strong underline" href={article.source_url} target="_blank" rel="noopener noreferrer">{article.source_url}</a>}
               </section>
 
               <p className="border-t border-rule-2 pt-4 font-body text-sm text-muted">
-                NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.
+                {tr("NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.")}
               </p>
             </article>
           </div>
@@ -189,7 +197,7 @@ export default function ArticleDetail() {
 
           {related.length > 0 && (
             <section className="space-y-3">
-              <h2 className="font-display text-lg font-bold">Đọc tiếp</h2>
+              <h2 className="font-display text-lg font-bold">{tr("Đọc tiếp")}</h2>
               <div className="nutri-article-grid grid gap-4">
                 {related.map((r) => (
                   <Link
@@ -201,8 +209,8 @@ export default function ArticleDetail() {
                       ? <img src={mediaUrl(r.cover_image_url)} alt="" loading="lazy" className="aspect-video w-full object-cover" />
                       : <CategoryCover name={r.category?.name} compact className="aspect-video w-full" />}
                     <div className="space-y-1 p-4">
-                      <p className="text-xs font-semibold text-accent-strong">{r.category?.name || 'Kiến thức chung'} · {r.reading_minutes || 1} phút</p>
-                      <p className="line-clamp-2 font-semibold leading-snug text-ink group-hover:text-accent-strong">{r.title}</p>
+                      <p className="text-xs font-semibold text-accent-strong">{tr(r.category?.name || 'Kiến thức chung')} · {r.reading_minutes || 1} {tr('phút')}</p>
+                      <p className="line-clamp-2 font-semibold leading-snug text-ink group-hover:text-accent-strong">{<LocalizedArticleTitle article={r} />}</p>
                     </div>
                   </Link>
                 ))}
@@ -213,4 +221,9 @@ export default function ArticleDetail() {
       )}
     </div>
   );
+}
+
+function LocalizedArticleTitle({ article }) {
+  const { data, note } = useArticleTranslation(article);
+  return <span>{data?.title || article.title}{note && <small className="block text-xs font-normal text-muted">{note}</small>}</span>;
 }

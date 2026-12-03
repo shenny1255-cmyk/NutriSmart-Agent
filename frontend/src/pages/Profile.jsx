@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Check, Save, ShieldCheck, User } from 'lucide-react';
@@ -28,6 +29,7 @@ const GOALS = [
 const ROLE_LABELS = { ADMIN: 'Quản trị viên', EXPERT: 'Chuyên gia', USER: 'Người dùng' };
 
 export default function Profile() {
+  const { tr, lang, locale, trf } = usePageTranslation();
   const navigate = useNavigate();
   const { toast, show } = useToast();
 
@@ -37,7 +39,7 @@ export default function Profile() {
   const [pendingTarget, setPendingTarget] = useState(null);
   const [err, setErr] = useState(null);
   const initialFormRef = useRef('');
-  const countLabel = (label, n) => (n ? `${label} (${n})` : label);
+  const countLabel = (label, n) => (n ? `${tr(label)} (${n})` : tr(label));
 
   // Dữ liệu dropdown
   const [conditions, setConditions] = useState(FALLBACK_CONDITIONS);
@@ -191,7 +193,7 @@ export default function Profile() {
       return false;
     }
     if (!birthDateValid) {
-      setErr(birthDateError || `Ngày sinh không hợp lệ. Độ tuổi hợp lệ từ 15 đến 100 tuổi (từ ${MIN_BIRTH_DATE} đến ${MAX_BIRTH_DATE}).`);
+      setErr(birthDateError || trf('Ngày sinh không hợp lệ. Độ tuổi hợp lệ từ 15 đến 100 tuổi (từ {0} đến {1}).', MIN_BIRTH_DATE, MAX_BIRTH_DATE));
       return false;
     }
     if (!metricsValid) {
@@ -230,7 +232,7 @@ export default function Profile() {
       initialFormRef.current = JSON.stringify(savedForm);
       setSavedRecently(true);
       window.setTimeout(() => setSavedRecently(false), 1800);
-      show('Đã lưu thông tin thành công!', 'success');
+      show(tr("Đã lưu thông tin thành công!"), 'success');
       return true;
     } catch (e) {
       if (e.status === 422) {
@@ -305,7 +307,7 @@ export default function Profile() {
   if (loading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
-        <p className="text-base font-medium text-ink-2">Đang tải thông tin…</p>
+        <p className="text-base font-medium text-ink-2">{tr("Đang tải thông tin…")}</p>
       </div>
     );
   }
@@ -316,11 +318,11 @@ export default function Profile() {
         <button
           onClick={() => requestLeave(-1)}
           className="flex h-9 w-9 items-center justify-center rounded-md text-ink-2 transition-colors duration-short ease-out hover:bg-paper-3"
-          aria-label="Quay lại"
+          aria-label={tr("Quay lại")}
         >
           <ArrowLeft size={18} />
         </button>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Thông tin cá nhân</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">{tr("Thông tin cá nhân")}</h1>
       </header>
 
       <form onSubmit={handleSave} className="space-y-6">
@@ -330,11 +332,11 @@ export default function Profile() {
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
               <User size={20} />
             </span>
-            <h2 className="font-display text-lg font-bold">Tài khoản</h2>
+            <h2 className="font-display text-lg font-bold">{tr("Tài khoản")}</h2>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FieldGroup label="Họ và tên">
+            <FieldGroup label={tr("Họ và tên")}>
               <TextInput
                 required
                 maxLength={100}
@@ -345,17 +347,17 @@ export default function Profile() {
               />
               {form.full_name !== '' && !fullNameValid && (
                 <p className="mt-1 text-xs font-medium text-danger">
-                  Nhập 2-100 ký tự; không dùng emoji hoặc ký tự đặc biệt.
+                  {tr("Nhập 2-100 ký tự; không dùng emoji hoặc ký tự đặc biệt.")}
                 </p>
               )}
             </FieldGroup>
 
-            <FieldGroup label="Email" hint="Không thể thay đổi">
+            <FieldGroup label="Email" hint={tr("Không thể thay đổi")}>
               <TextInput value={form.email} disabled className="w-full" />
             </FieldGroup>
 
-            <FieldGroup label="Vai trò">
-              <TextInput value={ROLE_LABELS[form.role] || form.role} disabled className="w-full" />
+            <FieldGroup label={tr("Vai trò")}>
+              <TextInput value={tr(ROLE_LABELS[form.role] || form.role)} disabled className="w-full" />
             </FieldGroup>
           </div>
         </section>
@@ -366,19 +368,19 @@ export default function Profile() {
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-warning-soft text-warning-strong">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3.332.835-4.5 2.165C10.832 3.835 9.24 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
             </span>
-            <h2 className="font-display text-lg font-bold">Hồ sơ sức khỏe</h2>
+            <h2 className="font-display text-lg font-bold">{tr("Hồ sơ sức khỏe")}</h2>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FieldGroup label="Giới tính">
+            <FieldGroup label={tr("Giới tính")}>
               <Select value={form.gender} onChange={(e) => set('gender', e.target.value)} className="w-full">
-                <option value="MALE">Nam</option>
-                <option value="FEMALE">Nữ</option>
-                <option value="OTHER">Khác</option>
+                <option value="MALE">{tr("Nam")}</option>
+                <option value="FEMALE">{tr("Nữ")}</option>
+                <option value="OTHER">{tr("Khác")}</option>
               </Select>
             </FieldGroup>
 
-            <FieldGroup label="Ngày sinh">
+            <FieldGroup label={tr("Ngày sinh")}>
               <TextInput
                 type="date"
                 required
@@ -391,12 +393,12 @@ export default function Profile() {
               />
               {form.birth_date !== '' && !birthDateValid && (
                 <p className="mt-1 text-xs font-medium text-danger">
-                  {birthDateError || `Ngày sinh phải từ ${MIN_BIRTH_DATE} đến ${MAX_BIRTH_DATE} (từ 15 đến 100 tuổi).`}
+                  {birthDateError || trf('Ngày sinh phải từ {0} đến {1} (từ 15 đến 100 tuổi).', MIN_BIRTH_DATE, MAX_BIRTH_DATE)}
                 </p>
               )}
             </FieldGroup>
 
-            <FieldGroup label="Chiều cao (cm)">
+            <FieldGroup label={tr("Chiều cao (cm)")}>
               <TextInput
                 type="number" min="50.1" max="249.9" step="0.1" required
                 value={form.height_cm}
@@ -405,11 +407,11 @@ export default function Profile() {
                 className={`w-full ${form.height_cm !== '' && !heightValid ? 'outline outline-2 outline-danger' : ''}`}
               />
               {form.height_cm !== '' && !heightValid && (
-                <p className="mt-1 text-xs font-medium text-danger">Chiều cao phải lớn hơn 50 cm và nhỏ hơn 250 cm.</p>
+                <p className="mt-1 text-xs font-medium text-danger">{tr("Chiều cao phải lớn hơn 50 cm và nhỏ hơn 250 cm.")}</p>
               )}
             </FieldGroup>
 
-            <FieldGroup label="Cân nặng (kg)">
+            <FieldGroup label={tr("Cân nặng (kg)")}>
               <TextInput
                 type="number" min="20" max="300" step="0.1" required
                 value={form.weight_kg}
@@ -418,24 +420,24 @@ export default function Profile() {
                 className={`w-full ${form.weight_kg !== '' && !weightValid ? 'outline outline-2 outline-danger' : ''}`}
               />
               {form.weight_kg !== '' && !weightValid && (
-                <p className="mt-1 text-xs font-medium text-danger">Cân nặng phải từ 20 đến 300 kg.</p>
+                <p className="mt-1 text-xs font-medium text-danger">{tr("Cân nặng phải từ 20 đến 300 kg.")}</p>
               )}
             </FieldGroup>
           </div>
 
           {heightValid && weightValid && !metricsValid && (
-            <div className="mt-3"><Alert tone="danger">Tổ hợp chiều cao và cân nặng không hợp lý. BMI cần nằm trong khoảng 10-80.</Alert></div>
+            <div className="mt-3"><Alert tone="danger">{tr("Tổ hợp chiều cao và cân nặng không hợp lý. BMI cần nằm trong khoảng 10-80.")}</Alert></div>
           )}
 
           {metricsValid && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {bmi && (
                 <span className="rounded-sm bg-accent-soft px-3 py-2 text-sm text-accent-strong">
-                  BMI dự kiến: <b className="[font-variant-numeric:tabular-nums]">{bmi}</b>
+                  {tr("BMI dự kiến:")} <b className="[font-variant-numeric:tabular-nums]">{bmi}</b>
                 </span>
               )}
               <span className={`rounded-sm px-3 py-2 text-sm font-medium ${liveTdee ? 'bg-accent-soft text-accent-strong' : 'bg-paper-3 text-ink-2'}`}>
-                ⚡ TDEE ước tính live:{' '}
+                ⚡ {tr('TDEE ước tính live:')}{' '}
                 <b className="[font-variant-numeric:tabular-nums]">{liveTdee ? `${liveTdee} kcal` : '-- kcal'}</b>
               </span>
               <TdeeReferenceModal
@@ -452,26 +454,26 @@ export default function Profile() {
 
           {metricsValid && birthDateValid && form.daily_calorie_target && (
             <p className="mt-2 rounded-sm bg-accent-soft px-3 py-2 text-sm text-accent-strong">
-              🎯 Mục tiêu calo hàng ngày: <b className="[font-variant-numeric:tabular-nums]">{form.daily_calorie_target}</b> kcal
+              🎯 {tr("Mục tiêu calo hàng ngày:")} <b className="[font-variant-numeric:tabular-nums]">{form.daily_calorie_target}</b> kcal
             </p>
           )}
 
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FieldGroup label="Mức độ vận động">
+            <FieldGroup label={tr("Mức độ vận động")}>
               <Select value={form.activity_level} onChange={(e) => set('activity_level', e.target.value)} className="w-full">
                 {ACTIVITY_LEVELS.map((a) => (
-                  <option key={a.value} value={a.value}>{a.label}</option>
+                  <option key={a.value} value={a.value}>{tr(a.label)}</option>
                 ))}
               </Select>
               <p className="mt-1 text-xs text-ink-2">
-                {findActivityLevel(form.activity_level).shortDesc}
+                {tr(findActivityLevel(form.activity_level).shortDesc)}
               </p>
             </FieldGroup>
 
-            <FieldGroup label="Mục tiêu">
+            <FieldGroup label={tr("Mục tiêu")}>
               <Select value={form.goal} onChange={(e) => set('goal', e.target.value)} className="w-full">
                 {GOALS.map((g) => (
-                  <option key={g.value} value={g.value}>{g.label}</option>
+                  <option key={g.value} value={g.value}>{tr(g.label)}</option>
                 ))}
               </Select>
             </FieldGroup>
@@ -494,18 +496,18 @@ export default function Profile() {
 
             <FieldGroup
               label={countLabel('Sở thích luyện tập', form.exercise_preferences.length)}
-              hint="Lộ trình tạo sau khi lưu sẽ ưu tiên bài tập thuộc các môn này."
+              hint={tr("Lộ trình tạo sau khi lưu sẽ ưu tiên bài tập thuộc các môn này.")}
             >
               <ExercisePreferencePicker
                 selected={form.exercise_preferences}
                 onChange={(values) => set('exercise_preferences', values)}
               />
-              <PreferenceTerms label="Hoạt động yêu thích khác" values={form.custom_exercise_preferences} onChange={(v) => set('custom_exercise_preferences', v)} />
+              <PreferenceTerms label={tr("Hoạt động yêu thích khác")} values={form.custom_exercise_preferences} onChange={(v) => set('custom_exercise_preferences', v)} />
             </FieldGroup>
 
             <FieldGroup
               label={countLabel('Sở thích ăn uống & nhóm không ăn', form.food_preferences.length + form.food_dislikes.length)}
-              hint="Không bắt buộc. Món thích được ưu tiên (~6/21 bữa) nếu an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình."
+              hint={tr("Không bắt buộc. Món thích được ưu tiên (~6/21 bữa) nếu an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình.")}
             >
               <FoodPreferencePicker
                 foodPreferences={form.food_preferences}
@@ -522,7 +524,7 @@ export default function Profile() {
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
               <ShieldCheck size={18} aria-hidden="true" />
             </span>
-            <h2 id="privacy-heading" className="font-display text-lg font-bold">Quyền riêng tư và AI</h2>
+            <h2 id="privacy-heading" className="font-display text-lg font-bold">{tr("Quyền riêng tư và AI")}</h2>
           </div>
           <label className="flex cursor-pointer items-start gap-3">
             <input
@@ -533,14 +535,12 @@ export default function Profile() {
               onChange={(e) => togglePrivacy(e.target.checked)}
             />
             <span className="min-w-0">
-              <span className="block text-sm font-semibold text-ink">Chỉ xử lý bằng AI nội bộ</span>
+              <span className="block text-sm font-semibold text-ink">{tr("Chỉ xử lý bằng AI nội bộ")}</span>
               <span className="mt-1 block text-sm text-ink-2">
-                Khi bật, hồ sơ sức khỏe và tin nhắn của bạn chỉ được xử lý trên máy chủ của NutriSmart,
-                không gửi tới nhà cung cấp AI bên ngoài. Câu trả lời có thể chậm hơn.
+                {tr("Khi bật, hồ sơ sức khỏe và tin nhắn của bạn chỉ được xử lý trên máy chủ của NutriSmart, không gửi tới nhà cung cấp AI bên ngoài. Câu trả lời có thể chậm hơn.")}
               </span>
               <span className="mt-1 block text-sm font-medium text-ink-2">
-                Khi dùng AI bên ngoài, hệ thống luôn ẩn họ tên, email, số điện thoại và chỉ gửi khoảng tuổi.
-                Phân tích ảnh món ăn cần gửi ảnh tới AI bên ngoài nên sẽ tạm khóa khi bật mục này.
+                {tr("Khi dùng AI bên ngoài, hệ thống luôn ẩn họ tên, email, số điện thoại và chỉ gửi khoảng tuổi. Phân tích ảnh món ăn cần gửi ảnh tới AI bên ngoài nên sẽ tạm khóa khi bật mục này.")}
               </span>
             </span>
           </label>
@@ -555,10 +555,10 @@ export default function Profile() {
               />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-ink">
-                  Cho phép chuyên gia xem hồ sơ ẩn danh để duyệt y tế (MEDICAL_REVIEW)
+                  {tr("Cho phép chuyên gia xem hồ sơ ẩn danh để duyệt y tế (MEDICAL_REVIEW)")}
                 </span>
                 <span className="mt-0.5 block text-sm text-ink-2">
-                  Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình, Nhật ký vẫn dùng bình thường.
+                  {tr("Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình, Nhật ký vẫn dùng bình thường.")}
                 </span>
               </span>
             </label>
@@ -572,31 +572,31 @@ export default function Profile() {
               />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-ink">
-                  Cho phép gửi mức calo chỉ định y tế tới AI đám mây (CLOUD_AI_MEDICAL)
+                  {tr("Cho phép gửi mức calo chỉ định y tế tới AI đám mây (CLOUD_AI_MEDICAL)")}
                 </span>
                 <span className="mt-0.5 block text-sm text-ink-2">
-                  Nếu tắt, mọi tác vụ AI khi bạn có chỉ định sẽ chỉ chạy AI nội bộ (hoặc dự phòng an toàn). Ghi chú chuyên môn và thông tin tự gửi không bao giờ được gửi tới Gemini.
+                  {tr("Nếu tắt, mọi tác vụ AI khi bạn có chỉ định sẽ chỉ chạy AI nội bộ (hoặc dự phòng an toàn). Ghi chú chuyên môn và thông tin tự gửi không bao giờ được gửi tới Gemini.")}
                 </span>
               </span>
             </label>
           </div>
           <p className="mt-4 border-t border-rule-2 pt-3 text-sm font-medium text-ink-2">
             {termsConsent
-              ? `Bạn đã đồng ý Chính sách quyền riêng tư phiên bản ${termsConsent.version} ngày ${new Date(termsConsent.created_at).toLocaleDateString('vi-VN')}. `
-              : 'Chưa có bản ghi đồng ý (tài khoản tạo trước khi có bước đồng ý). '}
-            <Link to="/privacy" className="font-semibold text-accent-strong underline underline-offset-2">Xem chính sách</Link>
+              ? trf('Bạn đã đồng ý Chính sách quyền riêng tư phiên bản {0} ngày {1}.', termsConsent.version, new Date(termsConsent.created_at).toLocaleDateString(locale)) + ' '
+              : tr('Chưa có bản ghi đồng ý (tài khoản tạo trước khi có bước đồng ý).') + ' '}
+            <Link to="/privacy" className="font-semibold text-accent-strong underline underline-offset-2">{tr("Xem chính sách")}</Link>
           </p>
         </section>
 
-        {err && <Alert tone="danger">{err}</Alert>}
+        {err && <Alert tone="danger">{tr(err)}</Alert>}
 
         <div className="sticky bottom-3 z-10 flex justify-end gap-3 rounded-md border border-rule-2 bg-paper-2 p-3 shadow-card">
           <Btn type="button" variant="subtle" className="min-w-24 text-base" onClick={() => requestLeave(-1)}>
-            Huỷ
+            {tr("Huỷ")}
           </Btn>
           <Btn type="submit" variant="primary" className="text-base" disabled={saving || !fullNameValid || !birthDateValid || !metricsValid}>
             {savedRecently ? <Check size={16} /> : <Save size={16} />}
-            {saving ? 'Đang lưu…' : savedRecently ? 'Đã lưu' : 'Lưu thay đổi'}
+            {saving ? tr('Đang lưu…') : savedRecently ? tr('Đã lưu') : tr('Lưu thay đổi')}
           </Btn>
         </div>
       </form>
@@ -604,15 +604,15 @@ export default function Profile() {
       <Toast toast={toast} position="top" />
 
       <Modal open={pendingTarget !== null} onClose={() => setPendingTarget(null)}
-        icon={<AlertTriangle size={18} />} tone="warning" title="Bạn chưa lưu thay đổi"
+        icon={<AlertTriangle size={18} />} tone="warning" title={tr("Bạn chưa lưu thay đổi")}
         footer={<>
-          <Btn variant="ghost" onClick={() => setPendingTarget(null)} disabled={saving}>Ở lại</Btn>
-          <Btn variant="danger-subtle" onClick={discardAndLeave} disabled={saving}>Bỏ thay đổi</Btn>
+          <Btn variant="ghost" onClick={() => setPendingTarget(null)} disabled={saving}>{tr("Ở lại")}</Btn>
+          <Btn variant="danger-subtle" onClick={discardAndLeave} disabled={saving}>{tr("Bỏ thay đổi")}</Btn>
           <Btn variant="primary" onClick={saveAndLeave} disabled={saving || !fullNameValid || !birthDateValid || !metricsValid}>
-            {saving ? 'Đang lưu…' : 'Lưu và rời đi'}
+            {saving ? tr('Đang lưu…') : tr('Lưu và rời đi')}
           </Btn>
         </>}>
-        <p className="text-sm text-ink-2">Bạn đang chỉnh sửa hồ sơ. Nếu rời trang bây giờ, các thay đổi chưa lưu sẽ bị mất.</p>
+        <p className="text-sm text-ink-2">{tr("Bạn đang chỉnh sửa hồ sơ. Nếu rời trang bây giờ, các thay đổi chưa lưu sẽ bị mất.")}</p>
       </Modal>
     </div>
   );

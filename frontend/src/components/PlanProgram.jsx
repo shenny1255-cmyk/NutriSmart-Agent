@@ -575,6 +575,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     goal: profileGoal,
     durationMonths: Number(generatorForm.duration_months) || 3,
     weightKg: weightValid ? weight : null,
+    bmi: heightValid && weightValid ? weight / ((height / 100) ** 2) : null,
   });
   const needsProfile = error?.includes('hoàn thiện hồ sơ') || error?.includes('cập nhật');
 
@@ -1045,7 +1046,10 @@ const GOAL_INFO = {
 };
 
 // Dự kiến kết quả nếu tuân thủ: giảm ~0.45-0.5 kg/tuần (thâm hụt ~500 kcal), tăng ~0.25-0.3 kg/tuần (thặng dư ~300 kcal).
-function buildGoalProjection({ goal, durationMonths, weightKg }) {
+function buildGoalProjection({ goal, durationMonths, weightKg, bmi }) {
+  if (goal === 'LOSE_WEIGHT' && Number(bmi) > 0 && Number(bmi) < 18.5) {
+    return { label: 'Dự kiến nếu tuân thủ', headline: 'Cần đánh giá lại mục tiêu giảm cân.', detail: 'Không hiển thị dự báo giảm cân khi BMI thấp. Cần chuyên gia đánh giá.' };
+  }
   const months = Math.max(1, Number(durationMonths) || 3);
   const weeks = months * 4;
   const hasWeight = Number.isFinite(weightKg) && weightKg > 0;
@@ -1091,14 +1095,14 @@ function buildGoalProjection({ goal, durationMonths, weightKg }) {
 }
 
 function GoalProjection({ projection, className = '' }) {
-  const { tr } = usePageTranslation();
+  const { tr, trf } = usePageTranslation();
   return (
     <div className={`flex items-start gap-2.5 rounded-md bg-accent-soft px-3.5 py-2.5 ${className}`}>
       <Target size={18} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
       <div className="min-w-0">
         <p className="text-xs font-medium text-ink-2">{tr(projection.label)}</p>
-        <p className="font-semibold text-accent-strong">{projection.headline}</p>
-        <p className="mt-0.5 text-xs text-ink-2">{tr(projection.detail)}</p>
+        <p className="font-semibold text-accent-strong">{translateProjection(projection.headline, tr, trf)}</p>
+        <p className="mt-0.5 text-xs text-ink-2">{translateProjection(projection.detail, tr, trf)}</p>
       </div>
     </div>
   );
@@ -1107,7 +1111,7 @@ function GoalProjection({ projection, className = '' }) {
 function ProgramSummary({ plan, profileWeight }) {
   const { tr } = usePageTranslation();
   const program = plan.program;
-  const goalLabel = GOAL_INFO[plan.goal]?.label || plan.goal;
+  const goalLabel = tr(GOAL_INFO[plan.goal]?.label || plan.goal);
   // Mốc tính dự kiến là cân nặng lúc bắt đầu chương trình, không đổi khi người dùng cập nhật cân nặng giữa chừng.
   const startWeight = plan.program_summary?.start_weight_kg
     ?? plan.current_checkin?.baseline_weight_kg
@@ -1116,6 +1120,7 @@ function ProgramSummary({ plan, profileWeight }) {
     goal: plan.goal,
     durationMonths: program?.duration_months || 3,
     weightKg: startWeight != null ? Number(startWeight) : null,
+    bmi: plan.bmi,
   });
   const stats = [
     { label: tr("Mục tiêu"), value: goalLabel },
@@ -1424,4 +1429,22 @@ function MedicalReviewBanner({
       )}
     </section>
   );
+}
+
+
+function translateProjection(value, tr, trf) {
+  if (typeof value !== 'string') return value;
+  const rules = [
+    [/^Giảm ([\d.]+) - ([\d.]+) kg sau (\d+) tháng$/, 'Giảm {0} - {1} kg sau {2} tháng'],
+    [/^Tăng ([\d.]+) - ([\d.]+) kg sau (\d+) tháng$/, 'Tăng {0} - {1} kg sau {2} tháng'],
+    [/^Kiểm soát dinh dưỡng an toàn trong (\d+) tháng$/, 'Kiểm soát dinh dưỡng an toàn trong {0} tháng'],
+    [/^Giữ ổn định (.+) trong (\d+) tháng$/, 'Giữ ổn định {0} trong {1} tháng'],
+    [/^([\d.]+) kg → ([\d.]+) - ([\d.]+) kg, khoảng 0\.5 kg\/tuần\.$/, '{0} kg → {1} - {2} kg, khoảng 0.5 kg/tuần.'],
+    [/^([\d.]+) kg → ([\d.]+) - ([\d.]+) kg, khi ăn đủ đạm và tập đều\.$/, '{0} kg → {1} - {2} kg, khi ăn đủ đạm và tập đều.'],
+  ];
+  for (const [pattern, key] of rules) {
+    const match = value.match(pattern);
+    if (match) return trf(key, ...match.slice(1).map(tr));
+  }
+  return tr(value);
 }

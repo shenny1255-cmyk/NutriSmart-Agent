@@ -1,4 +1,5 @@
 import { usePageTranslation } from '../lib/pageTranslations.js';
+import { useArticleTranslation } from '../lib/useArticleTranslation.js';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, X, Tag } from 'lucide-react';
@@ -32,6 +33,7 @@ function SkeletonCard() {
 function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
   const { tr, locale } = usePageTranslation();
   const approved = formatApprovedDate(article.approved_at, locale);
+  const { data: translated, note } = useArticleTranslation(article);
   const cover = isSystemImage(article.cover_image_url) ? article.cover_image_url : null;
   return (
     <Card className="nutri-article-card group flex min-w-0 flex-col overflow-hidden p-0 transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card">
@@ -43,16 +45,17 @@ function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
       <div className="flex flex-1 flex-col gap-2.5 p-5">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="truncate font-bold uppercase tracking-wide text-accent-strong">
-            {article.category?.name || tr("Chưa phân loại")}
+            {tr(article.category?.name || "Chưa phân loại")}
           </span>
           <span className="shrink-0 text-ink-2">{article.reading_minutes || 1}{' '}{tr("phút đọc")}</span>
         </div>
         <h3 className="line-clamp-2 min-h-[2.6em] font-display text-lg font-bold leading-snug text-ink">
           <Link to={`/articles/${article.id}`} className="transition-colors group-hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-            {article.title}
+            {translated?.title || article.title}
           </Link>
         </h3>
-        <p className="line-clamp-3 min-h-[4.5em] text-sm leading-relaxed text-ink-2">{article.excerpt}</p>
+        {note && <p className="text-xs text-muted">{note}</p>}
+        <p className="line-clamp-3 min-h-[4.5em] text-sm leading-relaxed text-ink-2">{translated?.excerpt || article.excerpt}</p>
         <div className="mt-auto flex items-center gap-2 border-t border-rule-2 pt-3 text-xs text-ink-2">
           <span className="min-w-0 flex-1 truncate font-semibold text-ink">
             {article.display_source || article.source_name || tr("Chưa rõ nguồn")}
@@ -67,7 +70,7 @@ function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
               className="min-w-0 flex-1 rounded-sm bg-paper-2 px-2 py-1 text-xs font-medium text-ink shadow-hairline focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
             >
               <option value="">{tr("- Chưa phân loại -")}</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {categories.map((c) => <option key={c.id} value={c.id}>{tr(c.name)}</option>)}
             </select>
           </label>
         )}
@@ -198,7 +201,7 @@ export default function Articles() {
         >
           <option value="">{tr("Tất cả danh mục")}</option>
           {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name} ({c.article_count})</option>
+            <option key={c.id} value={c.id}>{tr(c.name)} ({c.article_count})</option>
           ))}
         </Select>
         <Btn type="submit" variant="primary" disabled={loading}>

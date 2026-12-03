@@ -263,6 +263,8 @@ export const api = {
   articleDetail: (id) => request(`/articles/${id}`),
   articleCategories: () => request('/articles/categories'),
   article: (id) => request(`/articles/${id}`),
+  articleTranslation: (id, language, part = 'preview') => request(`/articles/${encodeURIComponent(id)}/translation?${new URLSearchParams({language, part})}`),
+  pendingTitleTranslation: (id, language) => request(`/expert/documents/${encodeURIComponent(id)}/title-translation?${new URLSearchParams({language})}`),
   me: () => request('/auth/me'),
   updateProfile: (payload) => request('/auth/me', { method: 'PUT', body: payload }),
   consents: () => request('/auth/consents'),
