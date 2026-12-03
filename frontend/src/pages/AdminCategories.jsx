@@ -160,7 +160,7 @@ function BangDanhMuc({ icon: Icon, tieuDe, moTa, cot, demKey, coSlug, tai, them,
                                       </div>
                                       {loiTenSua && <p className="mt-1 text-xs font-normal text-danger">{trAdmin(loiTenSua)}</p>}
                                     </div>
-                                ) : c.name}
+                                ) : trAdmin(c.name)}
                             </Td>
                             {coSlug && (
                                 <Td className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{c.slug}</Td>

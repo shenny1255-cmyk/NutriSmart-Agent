@@ -1,3 +1,4 @@
+import { useArticleTranslation } from '../lib/useArticleTranslation.js';
 import { useAdminTranslation } from '../lib/adminTranslations.js';
 import { useEffect, useState } from 'react';
 import {
@@ -278,7 +279,7 @@ export default function ExpertReview() {
                     className="cursor-pointer text-base font-bold text-ink hover:text-accent-strong [overflow-wrap:anywhere]"
                     onClick={() => handlePreview(d.id)}
                   >
-                    {d.title}
+                    <PendingLocalizedTitle article={d} />
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink-2">
                     <span className="font-semibold text-ink">{d.source_name || trAdmin("Nguồn web")}</span>
@@ -314,7 +315,7 @@ export default function ExpertReview() {
                         className="rounded border border-paper-3 bg-paper px-2 py-1 text-xs font-medium text-ink focus:border-accent-strong focus:outline-none"
                       >
                         <option value="">{trAdmin("- Chưa phân loại -")}</option>
-                        {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        {cats.map(c => <option key={c.id} value={c.id}>{trAdmin(c.name)}</option>)}
                       </select>
                     </div>
                   </div>
@@ -392,7 +393,7 @@ export default function ExpertReview() {
                   className="rounded border border-paper-3 bg-paper px-3 py-1.5 text-sm font-medium text-ink focus:border-accent-strong focus:outline-none"
                 >
                   <option value="">{trAdmin("- Chưa phân loại -")}</option>
-                  {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {cats.map(c => <option key={c.id} value={c.id}>{trAdmin(c.name)}</option>)}
                 </select>
               </div>
             </div>
@@ -462,4 +463,9 @@ export default function ExpertReview() {
       </Modal>
     </div>
   );
+}
+
+function PendingLocalizedTitle({ article }) {
+  const { data, note } = useArticleTranslation(article, 'staff-title');
+  return <span>{data?.title || article.title}{data && <small className="block text-xs font-normal text-muted">{article.title}</small>}{note && <small className="block text-xs font-normal text-muted">{note}</small>}</span>;
 }

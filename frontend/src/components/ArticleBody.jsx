@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 // Thân bài viết kiểu báo: ## tiêu đề mục, ### tiêu đề phụ, đoạn văn, danh sách, bảng, > trích dẫn,
 // ![chú thích](ảnh). Dựng phần tử React trực tiếp, không dùng dangerouslySetInnerHTML.
 // Các dòng liền nhau trong một đoạn được nối bằng dấu cách, nên chữ từ PDF cũ (xuống dòng
@@ -242,16 +243,17 @@ const COVER_THEMES = [
 ];
 
 export function CategoryCover({ name, compact = false, className = '' }) {
+  const { tr, lang, locale, trf } = usePageTranslation();
   const theme = COVER_THEMES.find((t) => t.match.test(name || '')) || { icon: BookOpen, bg: 'bg-accent-strong', fg: 'text-accent-ink' };
   const Icon = theme.icon;
   return (
     <div
       role="img"
-      aria-label={`Ảnh bìa mặc định chủ đề ${name || 'kiến thức chung'}`}
+      aria-label={trf('Ảnh bìa mặc định chủ đề {0}', tr(name || 'kiến thức chung'))}
       className={`flex flex-col justify-end ${compact ? 'gap-1 p-4' : 'gap-3 p-6 sm:p-10'} ${theme.bg} ${theme.fg} ${className}`}
     >
       <Icon size={compact ? 32 : 64} strokeWidth={1.6} aria-hidden="true" className="opacity-80" />
-      <span className={`font-display font-extrabold ${compact ? 'text-base' : 'text-2xl sm:text-3xl'}`}>{name || 'Kiến thức dinh dưỡng'}</span>
+      <span className={`font-display font-extrabold ${compact ? 'text-base' : 'text-2xl sm:text-3xl'}`}>{tr(name || 'Kiến thức dinh dưỡng')}</span>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { usePreferences } from '../lib/preferences.jsx';
 // Toàn bộ lộ trình: hiện hết mọi ngày của chương trình, mỗi Đợt check-in 14 ngày là một khung riêng,
 // Đợt 1 ở trên, Đợt 2 ở dưới... Bấm một ngày để xem chi tiết ngay dưới khung của Đợt đó.
@@ -52,6 +53,7 @@ export function programRange(plan) {
 export default function ProgramOverview({
   plan, today, activeDate, onPick, checkedByDate, statusByDate, totalItems, renderDetail,
 }) {
+  const { tr, lang, locale, trf } = usePageTranslation();
   const {t}=usePreferences();
   const range = programRange(plan);
   if (!range) return null;
@@ -97,13 +99,13 @@ export default function ProgramOverview({
   const fullDays = pastDays.filter((d) => d.status === 'done').length;
 
   return (
-    <section aria-label="Toàn bộ lộ trình" className="space-y-4">
+    <section aria-label={tr("Toàn bộ lộ trình")} className="space-y-4">
       <div className="space-y-3 rounded-md bg-paper-2 p-4 shadow-hairline sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display font-semibold">{t('Toàn bộ lộ trình')}</h2>
           <p className="text-sm text-ink-2">
-            Ngày <strong className="text-ink">{dayNumber}</strong>/{range.totalDays} · {dm(range.start)} → {dm(range.end)}
-            {pastDays.length > 0 && <> · Đủ 4/4 mục: <strong className="text-ink">{fullDays}/{pastDays.length}</strong> ngày</>}
+            {tr("Ngày")} <strong className="text-ink">{dayNumber}</strong>/{range.totalDays} · {dm(range.start)} → {dm(range.end)}
+            {pastDays.length > 0 && <> · {tr('Đủ 4/4 mục:')} <strong className="text-ink">{fullDays}/{pastDays.length}</strong> {tr("ngày")}</>}
           </p>
         </div>
         <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(range.total, 6)}, minmax(0, 1fr))` }}>
@@ -111,7 +113,7 @@ export default function ProgramOverview({
             <a
               key={p.number}
               href={`#dot-${p.number}`}
-              aria-label={`Tới Đợt ${p.number}`}
+              aria-label={trf('Tới Đợt {0}', p.number)}
               className={`flex h-9 items-end gap-px rounded-sm p-1 ${p.state === 'current' ? 'bg-accent-soft' : 'bg-paper-3'}`}
             >
               {p.days.map((d) => (
@@ -125,11 +127,11 @@ export default function ProgramOverview({
           ))}
         </div>
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-accent-strong" />Đủ mục</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-accent-soft shadow-[inset_0_0_0_1px_rgba(21,122,64,0.35)]" />Một phần</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-danger-soft shadow-[inset_0_0_0_1px_rgba(201,54,58,0.3)]" />Bỏ lỡ</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-paper-2 shadow-[inset_0_0_0_2px_rgb(46,154,91)]" />Hôm nay</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-paper-2 shadow-hairline" />Sắp tới</li>
+          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-accent-strong" />{tr("Đủ mục")}</li>
+          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-accent-soft shadow-[inset_0_0_0_1px_rgba(21,122,64,0.35)]" />{tr("Một phần")}</li>
+          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-danger-soft shadow-[inset_0_0_0_1px_rgba(201,54,58,0.3)]" />{tr("Bỏ lỡ")}</li>
+          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-paper-2 shadow-[inset_0_0_0_2px_rgb(46,154,91)]" />{tr("Hôm nay")}</li>
+          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-paper-2 shadow-hairline" />{tr("Sắp tới")}</li>
         </ul>
       </div>
 
@@ -146,18 +148,18 @@ export default function ProgramOverview({
                 p.state === 'current' ? 'bg-accent-strong text-accent-ink' : p.state === 'done' ? 'bg-accent-soft text-accent-strong' : 'bg-paper-3 text-ink-2'
               }`}>{p.number}</span>
               <div className="min-w-0 flex-1">
-                <h3 className="font-semibold text-ink">Đợt {p.number} · {dm(p.from)} – {dm(p.to)}</h3>
+                <h3 className="font-semibold text-ink">{tr('Đợt')} {p.number} · {dm(p.from)} – {dm(p.to)}</h3>
                 <p className={`text-xs font-semibold ${p.state === 'current' ? 'text-warning-strong' : p.state === 'done' ? 'text-accent-strong' : 'text-ink-2'}`}>
                   {p.state === 'current'
                     ? (today > p.to
-                      ? `Đã đủ ${p.days.length} ngày · chờ check-in`
-                      : `Đang diễn ra · ngày ${Math.max(1, Math.round((parseDate(today) - parseDate(p.from)) / 86400000) + 1)}/${p.days.length}`)
-                    : p.state === 'done' ? 'Đã kết thúc' : 'Sắp tới'}
+                      ? trf('Đã đủ {0} ngày · chờ check-in', p.days.length)
+                      : trf('Đang diễn ra · ngày {0}/{1}', Math.max(1, Math.round((parseDate(today) - parseDate(p.from)) / 86400000) + 1), p.days.length))
+                    : p.state === 'done' ? tr('Đã kết thúc') : tr('Sắp tới')}
                 </p>
               </div>
             </header>
 
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="group" aria-label={`Các ngày của Đợt ${p.number}`}>
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="group" aria-label={trf('Các ngày của Đợt {0}', p.number)}>
               {p.days.map((d) => {
                 const selected = d.date === activeDate;
                 return (
@@ -173,7 +175,7 @@ export default function ProgramOverview({
                       selected ? 'outline outline-[2.5px] outline-offset-1 outline-ink' : '',
                     ].join(' ')}
                   >
-                    <span className="text-[10px] font-semibold opacity-80">{WEEKDAYS[parseDate(d.date).getDay()]}</span>
+                    <span className="text-[10px] font-semibold opacity-80">{tr(WEEKDAYS[parseDate(d.date).getDay()])}</span>
                     <span className="text-sm font-bold [font-variant-numeric:tabular-nums]">{parseDate(d.date).getDate()}</span>
                     <span className="flex gap-0.5" aria-hidden="true">
                       {Array.from({ length: need }, (_, k) => (
@@ -196,18 +198,19 @@ export default function ProgramOverview({
 }
 
 function CheckinBar({ period, today }) {
+  const { tr, trf } = usePageTranslation();
   const c = period.checkin;
   const opens = addDays(period.to, 1);
   let tone = 'bg-paper-3 text-ink-2';
-  let title = `Check-in dự kiến ${dm(opens)}`;
-  let text = `Mở sau check-in Đợt ${period.number - 1}. Thực đơn có thể đổi theo kết quả đợt trước.`;
+  let title = trf('Check-in dự kiến {0}', dm(opens));
+  let text = trf('Mở sau check-in Đợt {0}. Thực đơn có thể đổi theo kết quả đợt trước.', period.number - 1);
 
   if (period.state === 'current') {
     tone = 'bg-warning-soft text-warning-strong';
     const left = Math.round((parseDate(opens) - parseDate(today)) / 86400000);
-    title = left > 0 ? `Check-in mở ngày ${dm(opens)}` : 'Check-in đang mở';
+    title = left > 0 ? trf('Check-in mở ngày {0}', dm(opens)) : 'Check-in đang mở';
     text = left > 0
-      ? `Còn ${left} ngày. Ghi nhật ký đều để kết quả đủ tin cậy.`
+      ? trf('Còn {0} ngày. Ghi nhật ký đều để kết quả đủ tin cậy.', left)
       : 'Hãy cập nhật cân nặng và cảm nhận ở khung theo dõi phía trên.';
   } else if (period.state === 'done') {
     if (c?.status === 'COMPLETED') {
@@ -216,8 +219,8 @@ function CheckinBar({ period, today }) {
         ? `Check-in · ${c.baseline_weight_kg} → ${c.actual_weight_kg} kg`
         : 'Đã check-in';
       text = [
-        c.adherence_pct != null ? `Tuân thủ khoảng ${c.adherence_pct}%` : null,
-        c.meal_log_days != null ? `${c.meal_log_days} ngày có nhật ký` : null,
+        c.adherence_pct != null ? trf('Tuân thủ khoảng {0}%', c.adherence_pct) : null,
+        c.meal_log_days != null ? trf('{0} ngày có nhật ký', c.meal_log_days) : null,
       ].filter(Boolean).join(' · ') || 'Đã ghi nhận kết quả đợt này.';
     } else {
       tone = 'bg-danger-soft text-danger';
@@ -232,8 +235,8 @@ function CheckinBar({ period, today }) {
     <div className={`flex items-start gap-2.5 rounded-sm px-3 py-2.5 ${tone}`}>
       <CalendarDays size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div className="min-w-0">
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="text-xs leading-relaxed text-ink-2">{text}</p>
+        <p className="text-sm font-semibold">{tr(title)}</p>
+        <p className="text-xs leading-relaxed text-ink-2">{tr(text)}</p>
       </div>
     </div>
   );

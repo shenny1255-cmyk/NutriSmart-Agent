@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 // Bộ chọn 2 nhóm mã cố định: Món ăn yêu thích (food_preferences) và Không ăn (food_dislikes).
 // Dùng chung cho trang Đăng ký và Hồ sơ; không cho nhập tự do ở Pha 2 và chặn chọn trùng hai nhóm.
 import {
@@ -15,6 +16,7 @@ function CodeGroupList({
   accentClass,
   onToggle,
 }) {
+  const { tr, lang, locale, trf } = usePageTranslation();
   return (
     <div className="space-y-2 rounded-sm border border-rule-2 bg-paper p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -29,7 +31,7 @@ function CodeGroupList({
           if (!items.length) return null;
           return (
             <div key={group.key}>
-              <p className="mb-1 text-xs font-medium text-ink-2">{group.label}</p>
+              <p className="mb-1 text-xs font-medium text-ink-2">{tr(group.label)}</p>
               <div className="flex flex-wrap gap-1.5">
                 {items.map((item) => {
                   const isSelected = selected.includes(item.id);
@@ -46,7 +48,7 @@ function CodeGroupList({
                         isBlocked
                           ? blockedLabel
                           : atLimit
-                            ? `Tối đa ${MAX_FOOD_PREFERENCE_ITEMS} mục`
+                            ? trf('Tối đa {0} mục', MAX_FOOD_PREFERENCE_ITEMS)
                             : undefined
                       }
                       aria-pressed={isSelected}
@@ -58,7 +60,7 @@ function CodeGroupList({
                         disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
                       ].join(' ')}
                     >
-                      {item.name}
+                      {tr(item.name)}
                     </button>
                   );
                 })}
@@ -77,6 +79,7 @@ export default function FoodPreferencePicker({
   onChangePreferences,
   onChangeDislikes,
 }) {
+  const { tr } = usePageTranslation();
   const toggleCode = (list, code, onChange) => {
     if (list.includes(code)) {
       onChange(list.filter((c) => c !== code));
@@ -88,20 +91,20 @@ export default function FoodPreferencePicker({
   return (
     <div className="mt-3 space-y-3">
       <CodeGroupList
-        title="Món ăn yêu thích"
-        hint="Ưu tiên khoảng 6/21 bữa (~30%) khi phù hợp an toàn với dị ứng và bệnh nền."
+        title={tr("Món ăn yêu thích")}
+        hint={tr("Ưu tiên khoảng 6/21 bữa (~30%) khi phù hợp an toàn với dị ứng và bệnh nền.")}
         selected={foodPreferences}
         blocked={foodDislikes}
-        blockedLabel="Đang chọn trong danh sách Không ăn"
+        blockedLabel={tr("Đang chọn trong danh sách Không ăn")}
         accentClass="border-accent-strong bg-accent-soft text-accent-strong"
         onToggle={(code) => toggleCode(foodPreferences, code, onChangePreferences)}
       />
       <CodeGroupList
-        title="Nhóm thực phẩm không ăn"
-        hint="Bắt buộc tránh khi tạo lộ trình (xếp sau dị ứng, chỉ định y tế và bệnh nền)."
+        title={tr("Nhóm thực phẩm không ăn")}
+        hint={tr("Bắt buộc tránh khi tạo lộ trình (xếp sau dị ứng, chỉ định y tế và bệnh nền).")}
         selected={foodDislikes}
         blocked={foodPreferences}
-        blockedLabel="Đang chọn trong danh sách Món ăn yêu thích"
+        blockedLabel={tr("Đang chọn trong danh sách Món ăn yêu thích")}
         accentClass="border-warning-strong bg-warning-soft text-warning-strong"
         onToggle={(code) => toggleCode(foodDislikes, code, onChangeDislikes)}
       />

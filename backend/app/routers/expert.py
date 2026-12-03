@@ -1490,3 +1490,25 @@ def reject_expert_plan_review(
     db.commit()
     db.refresh(plan)
     return _build_plan_review_detail(db, plan, owner)
+
+
+
+@router.get("/documents/{doc_id}/title-translation")
+def translate_pending_document_title(
+    doc_id: UUID,
+    language: str = Query(..., pattern="^(en|zh)$"),
+    db: Session = Depends(get_db),
+    _: User = expert_or_admin,
+):
+    """Local machine translation of pending titles for authorized reviewers. Original retained."""
+    from app.services.article_translation import translate_article
+    doc = db.query(Document).filter(Document.id == doc_id, Document.status == "PENDING", Document.deleted_at.is_(None)).first()
+    if doc is None:
+        raise HTTPException(404, "Document not found")
+    title = doc.title
+    db.rollback()
+    try:
+        fields = translate_article({"title": title}, language)
+    except Exception as exc:
+        raise HTTPException(503, "Translation unavailable") from exc
+    return {"language": language, "machine_translated": True, "reviewed": False, **fields}

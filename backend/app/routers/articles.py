@@ -220,3 +220,33 @@ def get_article_detail(
 
 
 article_detail = get_article_detail
+
+
+
+@router.get("/{article_id}/translation")
+def translate_public_article(
+    article_id: UUID,
+    language: str = Query(..., pattern="^(en|zh)$"),
+    part: str = Query("preview", pattern="^(preview|full)$"),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Machine translation of approved public articles only, using local Ollama."""
+    from app.services.article_translation import translate_article
+    doc = _public_articles_query(db).filter(Document.id == article_id).first()
+    if doc is None:
+        raise HTTPException(404, "Article not found")
+    media = media_fields(doc)
+    fields = {"title": doc.title, "excerpt": media["excerpt"], "summary": media["summary"]}
+    if part == "full":
+        fields["content"] = noi_dung_hien_thi(doc.raw_text, doc.source_url)
+    # Do not hold a database connection while the model is translating.
+    db.rollback()
+    try:
+        translated = translate_article(fields, language)
+    except Exception as exc:
+        # Do not log the article or model prompt. Original remains accessible.
+        import logging
+        logging.getLogger(__name__).warning("Article translation unavailable: %s", type(exc).__name__)
+        raise HTTPException(503, "Translation unavailable") from exc
+    return {"language": language, "machine_translated": True, "reviewed": False, **translated}

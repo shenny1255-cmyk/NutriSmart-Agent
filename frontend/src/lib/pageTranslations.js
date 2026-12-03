@@ -1,4 +1,5 @@
 import { usePreferences } from './preferences.jsx';
+import { extraDictionary } from './localizationV3.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
@@ -400,6 +401,7 @@ export const pageDictionary = {
 
 export function usePageTranslation() {
   const { lang, t } = usePreferences();
-  const tr = (value) => lang === 'vi' || typeof value !== 'string' ? value : (pageDictionary[value]?.[lang === 'en' ? 0 : 1] ?? t(value));
-  return { tr, lang, locale: ({ vi: 'vi-VN', en: 'en-US', zh: 'zh-CN' })[lang] || 'vi-VN' };
+  const tr = (value) => lang === 'vi' || typeof value !== 'string' ? value : ((Object.hasOwn(extraDictionary, value) ? extraDictionary[value][lang === 'en' ? 0 : 1] : undefined) ?? (Object.hasOwn(pageDictionary, value) ? pageDictionary[value][lang === 'en' ? 0 : 1] : undefined) ?? t(value));
+  const trf = (key, ...values) => tr(key).replace(/\{(\d+)\}/g, (match, index) => values[Number(index)] ?? match);
+  return { tr, trf, lang, locale: ({ vi: 'vi-VN', en: 'en-US', zh: 'zh-CN' })[lang] || 'vi-VN' };
 }
