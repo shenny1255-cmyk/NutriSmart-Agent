@@ -795,3 +795,44 @@ def test_hotfix_bug04_khong_nuot_ly_do_thieu_bua_so_thich():
     assert any("SHRIMP" in r or "Tôm" in r for r in meta["reasons"])
     assert any("mục tiêu ~6/21" in r for r in meta["reasons"])
 
+    # Lệch nhẹ <= 10% (ví dụ 76/270 so với mục tiêu 77) không phát cảnh báo nhiễu
+    day_fish = {
+        "meals": [
+            {"type": "Sáng", "name": "Bún cá [120g cá]", "kcal": 500},
+            {"type": "Trưa", "name": "Đậu hũ hấp [120g]", "kcal": 500},
+            {"type": "Tối", "name": "Trứng hấp [2 quả]", "kcal": 500},
+        ],
+        "exercise": {"name": "Đi bộ"},
+    }
+    day_plain = {
+        "meals": [
+            {"type": "Sáng", "name": "Xôi đậu xanh [120g]", "kcal": 500},
+            {"type": "Trưa", "name": "Đậu hũ hấp [120g]", "kcal": 500},
+            {"type": "Tối", "name": "Trứng hấp [2 quả]", "kcal": 500},
+        ],
+        "exercise": {"name": "Đi bộ"},
+    }
+    meta_close = compute_plan_meta([day_fish] * 76 + [day_plain] * 14, active_food_prefs=["FISH"])
+    assert meta_close["preference_target"] == 77
+    assert meta_close["preference_meal_hits"] == 76
+    assert not any("Chỉ đạt" in r for r in meta_close["reasons"])
+
+
+# 17. _requires_local_for_medical không ném UnmappedInstanceError khi nhận SimpleNamespace từ job nền
+def test_llm_requires_local_for_medical_handles_simple_namespace():
+    from types import SimpleNamespace
+    from app.services import llm
+
+    db = SessionLocal()
+    u, _ = _create_user(db, goal="MAINTAIN")
+    try:
+        ns = SimpleNamespace(
+            id=u.id,
+            _force_medical_local=False,
+            profile=SimpleNamespace(ai_local_only=False, full_name="Test NS"),
+        )
+        assert llm._requires_local_for_medical(ns) is False
+    finally:
+        _cleanup_users(db, [u.id])
+        db.close()
+

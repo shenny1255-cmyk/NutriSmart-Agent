@@ -57,7 +57,7 @@ def _requires_local_for_medical(user, db=None) -> bool:
     from app.models import MedicalNutritionDirective
     from app.services import consent
 
-    sess = db if db is not None else object_session(user)
+    sess = db if db is not None else (object_session(user) if hasattr(user, "_sa_instance_state") else None)
     own_sess = None
     try:
         if sess is None:

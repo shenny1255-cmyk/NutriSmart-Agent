@@ -1140,7 +1140,7 @@ function ProgramSummary({ plan, profileWeight }) {
       </div>
       <GoalProjection projection={projection} className="mt-3" />
       <PlanMetaSummary plan={plan} />
-      {plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>{tr("Phân bổ thực tế")}</strong><p>{tr("Món theo sở thích:")}{' '}{Math.round(plan.content.allocation.meal_preference_actual*100)}{tr("% · Vận động theo sở thích:")}{' '}{Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">{tr("Nguồn món phù hợp còn hạn chế:")}{' '}{plan.content.allocation.repeated_meals}{' '}{tr("lượt món được sử dụng lại. An toàn được ưu tiên.")}</p>}</div>}
+      {!(plan.meta || plan.content?.meta) && plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>{tr("Phân bổ thực tế")}</strong><p>{tr("Món theo sở thích:")}{' '}{Math.round(plan.content.allocation.meal_preference_actual*100)}{tr("% · Vận động theo sở thích:")}{' '}{Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">{tr("Nguồn món phù hợp còn hạn chế:")}{' '}{plan.content.allocation.repeated_meals}{' '}{tr("lượt món được sử dụng lại. An toàn được ưu tiên.")}</p>}</div>}
       <p className="mt-2 text-xs text-muted">{tr("Thực đơn bên dưới bám sát mức calo này.")}</p>
     </section>
   );

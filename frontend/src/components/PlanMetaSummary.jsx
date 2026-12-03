@@ -1,10 +1,12 @@
 // Tóm tắt metadata cá nhân hóa & chống lặp của lộ trình (content.meta / plan.meta).
 // Lộ trình cũ không có meta -> không hiển thị (trả null), vẫn đọc bình thường.
-import { AlertTriangle, Info, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, ChevronDown, Info, Sparkles } from 'lucide-react';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 
 export default function PlanMetaSummary({ plan }) {
   const { tr } = usePageTranslation();
+  const [showDupList, setShowDupList] = useState(false);
   const meta = plan?.meta || plan?.content?.meta;
   if (!meta) return null;
 
@@ -50,14 +52,30 @@ export default function PlanMetaSummary({ plan }) {
       </div>
 
       {meta.variety_ok === false && (
-        <p className="flex items-start gap-1.5 text-xs font-medium text-warning-strong">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>
-            {tr('Có')} {dupMains.length || 1} {tr('món chính lặp')}
-            {dupMains.length > 0 ? ` (${dupMains.join(', ')})` : ''}{' '}
-            {tr('vì thiếu lựa chọn an toàn hoặc hết lượt sinh lại.')}
-          </span>
-        </p>
+        <div className="space-y-1 text-xs font-medium text-warning-strong">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+              {tr('Có')} {dupMains.length || 1} {tr('món chính lặp trong chu kỳ 7 ngày để ưu tiên an toàn dinh dưỡng.')}
+            </span>
+            {dupMains.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowDupList((v) => !v)}
+                className="inline-flex items-center gap-1 underline underline-offset-2 hover:opacity-80"
+                aria-expanded={showDupList}
+              >
+                <ChevronDown size={13} className={showDupList ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                {showDupList ? tr('Thu gọn') : tr('Xem danh sách')}
+              </button>
+            )}
+          </div>
+          {showDupList && dupMains.length > 0 && (
+            <p className="pl-5 text-xs font-normal text-ink-2">
+              {dupMains.join(', ')}
+            </p>
+          )}
+        </div>
       )}
 
       {reasons.length > 0 && (

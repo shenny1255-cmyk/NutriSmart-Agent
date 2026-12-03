@@ -514,7 +514,7 @@ def compute_plan_meta(
         )
     if (
         preference_target > 0
-        and pref_hits < preference_target
+        and (preference_target - pref_hits) > max(1, round(preference_target * 0.1))
         and not any("mục tiêu ~" in r.lower() or "bữa theo sở thích" in r.lower() for r in reason_list)
     ):
         reason_list.append(
