@@ -507,6 +507,20 @@ def compute_plan_meta(
             ex_hits += 1
 
     preference_target = round(total_meals * 6 / 21) if (clean_prefs and total_meals > 0) else 0
+    preference_ratio_pct = round(pref_hits * 100 / total_meals) if (clean_prefs and total_meals > 0) else 0
+    if not clean_prefs or preference_target <= 0:
+        preference_status = "NONE"
+        preference_short_note = None
+    elif preference_ratio_pct < 27:
+        preference_status = "BELOW"
+        preference_short_note = "Thấp hơn ~30% (ưu tiên an toàn)"
+    elif preference_ratio_pct > 35:
+        preference_status = "ABOVE"
+        preference_short_note = "Cao hơn ~30% (món thích phổ biến, vẫn an toàn)"
+    else:
+        preference_status = "ON_TARGET"
+        preference_short_note = "Đạt mục tiêu ~30%"
+
     reason_list = list(dict.fromkeys(r for r in (reasons or []) if r))
     if not variety_ok and not any("lặp" in r.lower() for r in reason_list):
         reason_list.append(
@@ -526,6 +540,9 @@ def compute_plan_meta(
         "duplicate_mains": dup_mains,
         "preference_meal_hits": pref_hits,
         "preference_target": preference_target,
+        "preference_ratio_pct": preference_ratio_pct,
+        "preference_status": preference_status,
+        "preference_short_note": preference_short_note,
         "exercise_pref_hits": ex_hits,
         "dislike_violations_fixed": int(dislike_violations_fixed),
         "fallback_used": bool(fallback_used),

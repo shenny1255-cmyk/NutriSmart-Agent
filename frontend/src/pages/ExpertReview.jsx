@@ -282,6 +282,11 @@ export default function ExpertReview() {
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink-2">
                     <span className="font-semibold text-ink">{d.source_name || trAdmin("Nguồn web")}</span>
+                    {(d.source_name === 'Đính chính chuyên môn NutriSmart' || d.source_name === 'Chuyên gia dinh dưỡng NutriSmart (Đính chính hội thoại)') && (
+                      <span className="rounded-full bg-info-soft px-2.5 py-0.5 text-xs font-bold text-info">
+                        {trAdmin("Đính chính phản hồi AI")}
+                      </span>
+                    )}
                     {d.source_url && (
                       <>
                         <span>·</span>

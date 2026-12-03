@@ -1008,7 +1008,8 @@ class ExpertChatFlagResolveOut(BaseModel):
     expert_note: str | None = None
     add_to_rag: bool
     document_id: UUID | None = None
-    # None = không lưu RAG; False = đã lưu tài liệu nhưng chưa có đủ embedding nên AI chưa tìm thấy
+    document_status: str | None = None
+    # None = không lưu RAG; False = chờ duyệt tài liệu / chưa index RAG nên AI chưa dùng
     rag_indexed: bool | None = None
     resolved_at: datetime | None = None
 
@@ -1220,6 +1221,16 @@ class MedicalReviewUserOut(BaseModel):
     reviewed_at: datetime | None = None
 
 
+class PendingExpertPlanOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    created_at: datetime
+    daily_kcal_target: int
+    days_count: int = 7
+    expert_edited: bool = False
+    expert_review_note: str | None = None
+
+
 class MedicalStatusOut(BaseModel):
     mode: str
     can_enter_queue: bool
@@ -1231,6 +1242,7 @@ class MedicalStatusOut(BaseModel):
     latest_review: MedicalReviewUserOut | None = None
     active_directive: MedicalDirectiveOut | None = None
     pending_resume: bool = False
+    pending_expert_plan: PendingExpertPlanOut | None = None
     disclaimer: str
 
 
@@ -1264,7 +1276,7 @@ class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
 
 
 class ExpertMedicalDecisionIn(BaseModel):
-    decision: Literal["APPROVED", "ADJUSTED", "SEE_DOCTOR", "CLEARED"]
+    decision: Literal["APPROVED", "ADJUSTED", "SEE_DOCTOR", "NEED_MORE_INFO", "CLEARED"]
     approved_kcal_target: int | None = None
     guideline_notes: str | None = Field(default=None, max_length=2000)
     macro_reference_notes: str | None = Field(default=None, max_length=2000)
@@ -1282,4 +1294,70 @@ class ExpertMedicalDecisionOut(BaseModel):
     directive_id: UUID | None = None
     directive: MedicalDirectiveOut | None = None
     reviewed_at: datetime | None = None
+
+
+class ExpertPlanValidationOut(BaseModel):
+    ok: bool
+    reasons: list[GuardWarningOut] = []
+    warnings: list[GuardWarningOut] = []
+
+
+class ExpertPlanReviewListOut(BaseModel):
+    id: UUID
+    version: int
+    status: str
+    goal: str
+    daily_kcal_target: int
+    days_count: int = 7
+    has_medical_review_consent: bool
+    health_summary: dict[str, Any] = {}
+    expert_edited: bool = False
+    expert_review_note: str | None = None
+    created_at: datetime
+    reviewed_at: datetime | None = None
+
+
+class ExpertPlanReviewDetailOut(ExpertPlanReviewListOut):
+    gender: str | None = None
+    age_range: str | None = None
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    content: dict[str, Any] = {}
+    meta: dict[str, Any] | None = None
+    active_directive: MedicalDirectiveOut | None = None
+    validation: ExpertPlanValidationOut
+
+
+class ExpertPlanMealEditIn(BaseModel):
+    type: str = Field(..., min_length=1, max_length=40)
+    name: str = Field(..., min_length=2, max_length=300)
+    kcal: int = Field(..., ge=50, le=2500)
+    notes: str | None = Field(default=None, max_length=300)
+
+
+class ExpertPlanExerciseEditIn(BaseModel):
+    name: str = Field(..., min_length=2, max_length=200)
+    duration_min: int = Field(..., ge=1, le=600)
+    calories_kcal: int = Field(..., ge=1, le=3000)
+
+
+class ExpertPlanDayEditIn(BaseModel):
+    day: int | None = Field(default=None, ge=1, le=360)
+    meals: list[ExpertPlanMealEditIn] = Field(..., min_length=3, max_length=3)
+    exercise: ExpertPlanExerciseEditIn
+    note: str | None = Field(default=None, max_length=300)
+
+
+class ExpertPlanReviewUpdateIn(BaseModel):
+    daily_kcal_target: int | None = Field(default=None, ge=1200, le=4000)
+    days: list[ExpertPlanDayEditIn] = Field(..., min_length=7, max_length=360)
+    expert_review_note: str | None = Field(default=None, max_length=2000)
+
+
+class ExpertPlanReviewApproveIn(BaseModel):
+    expert_review_note: str | None = Field(default=None, max_length=2000)
+
+
+class ExpertPlanReviewRejectIn(BaseModel):
+    expert_review_note: str = Field(..., min_length=2, max_length=2000)
 

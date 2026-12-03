@@ -37,6 +37,7 @@ class PlanJob:
     target_id: uuid.UUID | None = None
     status: str = "QUEUED"
     plan_id: uuid.UUID | None = None
+    plan_status: str | None = None
     next_checkin_id: uuid.UUID | None = None
     error: str | None = None
     error_code: str | None = None
@@ -321,8 +322,18 @@ def _run(job_id: str) -> None:
                 with _lock:
                     job.status = "DONE"
                     job.plan_id = plan.id
+                    job.plan_status = "ACTIVE"
                     job.next_checkin_id = next_period.id if next_period else None
             else:
+                under_medical = plan_access.is_under_medical_control(db, user)
+                target_plan_status = "PENDING_EXPERT_REVIEW" if under_medical else "ACTIVE"
+                if under_medical and isinstance(sanitized, dict):
+                    sanitized = dict(sanitized)
+                    sanitized["program_config"] = {
+                        "duration_months": job.duration_months,
+                        "checkin_count": job.checkin_count,
+                        "baseline_weight_kg": job.baseline_weight_kg,
+                    }
                 end_date = today + timedelta(days=job.duration_months * 30 - 1) if job.checkin_count is not None else plan_checkin.program_end_date(today, job.duration_months)
                 plan = plan_generator.persist_generated_plan(
                     db,
@@ -330,24 +341,27 @@ def _run(job_id: str) -> None:
                     content=sanitized,
                     target=target_kcal,
                     goal=str(profile_data.get("goal") or user.profile.goal),
+                    status=target_plan_status,
                     start_date=today,
                     end_date=end_date,
                     record_weight=(job.profile_data is None),
                 )
                 db.flush()
-                plan_checkin.start_new_series(
-                    db,
-                    user,
-                    plan,
-                    today=today,
-                    duration_months=job.duration_months,
-                    checkin_count=job.checkin_count,
-                    baseline_weight_kg=job.baseline_weight_kg,
-                )
+                if not under_medical:
+                    plan_checkin.start_new_series(
+                        db,
+                        user,
+                        plan,
+                        today=today,
+                        duration_months=job.duration_months,
+                        checkin_count=job.checkin_count,
+                        baseline_weight_kg=job.baseline_weight_kg,
+                    )
                 db.commit()
                 with _lock:
                     job.status = "DONE"
                     job.plan_id = plan.id
+                    job.plan_status = target_plan_status
         except Exception:  # noqa: BLE001 - không trả exception thô cho người dùng
             db.rollback()
             log.exception("Lỗi transaction cuối ở job %s", job_id)

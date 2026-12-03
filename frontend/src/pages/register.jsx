@@ -17,20 +17,14 @@ import PreferenceTerms from '../components/PreferenceTerms.jsx';
 import CustomHealthTerms from '../components/CustomHealthTerms.jsx';
 import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
 import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
+import TdeeReferenceModal from '../components/TdeeReferenceModal.jsx';
+import { ACTIVITY_LEVELS, findActivityLevel } from '../lib/activityLevels.js';
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
 
 // Fallback khi backend chưa chạy - sau này lấy từ API
 const FALLBACK_CONDITIONS = [{ id: 1, name: 'Đái tháo đường típ 2' }, { id: 2, name: 'Tăng huyết áp' }, { id: 3, name: 'Rối loạn lipid máu' }];
 const FALLBACK_ALLERGENS = [{ id: 1, name: 'Đậu phộng' }, { id: 2, name: 'Hải sản có vỏ' }, { id: 3, name: 'Sữa bò' }, { id: 4, name: 'Gluten' }];
-
-const ACTIVITY_LEVELS = [
-  { value: 1, label: 'Ít vận động (ngồi nhiều)' },
-  { value: 2, label: 'Vận động nhẹ (1-3 buổi/tuần)' },
-  { value: 3, label: 'Vận động vừa (3-5 buổi/tuần)' },
-  { value: 4, label: 'Vận động nhiều (6-7 buổi/tuần)' },
-  { value: 5, label: 'Vận động rất nhiều (thể thao chuyên nghiệp)' },
-];
 
 const GOALS = [
   { value: 'LOSE_WEIGHT', label: 'Giảm cân' },
@@ -550,6 +544,15 @@ export default function Register() {
                 ⚡ TDEE ước tính live:{' '}
                 <b className="[font-variant-numeric:tabular-nums]">{liveTdee ? `${liveTdee} kcal` : '-- kcal'}</b>
               </span>
+              <TdeeReferenceModal
+                gender={form.gender}
+                age={birthDateValid ? age : null}
+                heightCm={heightNumber}
+                weightKg={weightNumber}
+                activityLevel={form.activity_level}
+                goal={form.goal}
+                tdee={liveTdee}
+              />
             </div>
           )}
 
@@ -559,6 +562,9 @@ export default function Register() {
                   <option key={a.value} value={a.value}>{a.label}</option>
                 ))}
               </Select>
+              <p className="mt-1 text-xs text-ink-2">
+                {findActivityLevel(form.activity_level).shortDesc}
+              </p>
             </FieldGroup>
 
             <FieldGroup label="Mục tiêu">

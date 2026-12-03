@@ -168,11 +168,9 @@ def test_expert_resolve_tao_document_approved_va_hien_trong_chat(ctx, monkeypatc
     assert "rieng@example.com" not in serialized
     assert ctx["u1"].email not in serialized
 
-    # Giả lập Ollama offline khi index RAG -> API vẫn phải trả 200 OK và lưu DB bình thường
-    def _ollama_offline(_doc_id):
-        raise RuntimeError("Ollama offline")
-
-    monkeypatch.setattr(expert_router, "run_indexing_pipeline", _ollama_offline)
+    # Ghi nhận số lần gọi indexer (resolve_chat_flag KHÔNG được tự gọi indexer trước khi duyệt tài liệu)
+    index_calls: list[str] = []
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: index_calls.append(str(doc_id)))
 
     chuan_y_khoa = "Bạn tuyệt đối tránh bơ đậu phộng vì có dị ứng đậu phộng; nên thay bằng bơ hạt hướng dương hoặc dầu ô liu."
 
@@ -200,6 +198,9 @@ def test_expert_resolve_tao_document_approved_va_hien_trong_chat(ctx, monkeypatc
     assert res_body["status"] == "RESOLVED"
     assert res_body["expert_reply"] == chuan_y_khoa
     assert res_body["document_id"] is not None
+    assert res_body["document_status"] == "PENDING"
+    assert res_body["rag_indexed"] is False
+    assert index_calls == []
 
     # Chống xử lý lại flag đã RESOLVED -> 409 Conflict
     r_re_resolve = client.patch(
@@ -209,15 +210,26 @@ def test_expert_resolve_tao_document_approved_va_hien_trong_chat(ctx, monkeypatc
     )
     assert r_re_resolve.status_code == 409
 
-    # Kiểm tra Document APPROVED được tạo cho RAG dùng rag_question (không lưu câu hỏi thô có PII)
+    # Kiểm tra Document PENDING (chờ duyệt thủ công, chưa tự APPROVED) dùng rag_question (không lưu câu hỏi thô có PII)
     db = ctx["db"]
     doc = db.query(Document).filter(Document.id == uuid.UUID(res_body["document_id"])).first()
     assert doc is not None
-    assert doc.status == "APPROVED"
+    assert doc.status == "PENDING"
+    assert doc.approved_by is None
     assert doc.source_name == "Đính chính chuyên môn NutriSmart"
     assert rag_q in (doc.raw_text or "")
     assert chuan_y_khoa in (doc.raw_text or "")
     assert "Nguyễn Văn Bí Mật" not in (doc.raw_text or "")
+
+    # Sau khi con người duyệt ở hàng đợi Duyệt tài liệu -> mới APPROVED và đưa vào index RAG
+    r_doc_approve = client.patch(
+        f"/api/v1/expert/documents/{doc.id}/review",
+        headers=he,
+        json={"status": "APPROVED"},
+    )
+    assert r_doc_approve.status_code == 200, r_doc_approve.text
+    assert r_doc_approve.json()["status"] == "APPROVED"
+    assert index_calls == [str(doc.id)]
 
     # Bản đính chính RAG KHÔNG xuất hiện trên Kho bài viết công khai (/articles và /articles/{id})
     r_pub_list = client.get("/api/v1/articles?q=đậu phộng", headers=h1)
@@ -505,25 +517,32 @@ def test_dinh_chinh_bi_an_khoi_bai_viet_va_link_trich_dan(ctx, monkeypatch, nguo
         db.commit()
 
 
-@pytest.mark.parametrize("ollama_chay", [True, False])
-def test_resolve_bao_dung_trang_thai_index(ctx, monkeypatch, ollama_chay):
-    """Chạy indexer thật: indexer tự nuốt lỗi Ollama nên API phải tự kiểm tra embedding."""
-    from app.services import indexer
-    from app.services.ollama_client import OllamaError
+def test_resolve_chuyen_document_pending_va_khong_tu_index_rag(ctx, monkeypatch):
+    """Đính chính xong chỉ tạo tài liệu PENDING; phải qua duyệt tài liệu thủ công mới chạy indexer."""
+    from app.routers import expert as expert_router
 
-    def embedding(*_a, **_k):
-        if not ollama_chay:
-            raise OllamaError("offline")
-        return [0.1] * 1024
+    indexed_ids: list[str] = []
+    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: indexed_ids.append(str(doc_id)))
 
-    monkeypatch.setattr(indexer, "get_embedding", embedding)
     client = TestClient(app)
     flag_id = _flag(client, ctx)
     r = _resolve(client, ctx, flag_id, action="RESOLVE", expert_reply="Nên hạn chế.",
                  add_to_rag=True, rag_question="Câu hỏi chung?")
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "RESOLVED"
-    assert r.json()["rag_indexed"] is ollama_chay
+    assert r.json()["document_status"] == "PENDING"
+    assert r.json()["rag_indexed"] is False
+    assert indexed_ids == []
+
+    doc_id = r.json()["document_id"]
+    r_rev = client.patch(
+        f"/api/v1/expert/documents/{doc_id}/review",
+        headers={"Authorization": f"Bearer {ctx['tok_exp']}"},
+        json={"status": "APPROVED"},
+    )
+    assert r_rev.status_code == 200, r_rev.text
+    assert r_rev.json()["status"] == "APPROVED"
+    assert indexed_ids == [doc_id]
 
 
 def test_resolve_khong_luu_rag_thi_khong_co_trang_thai_index(ctx):

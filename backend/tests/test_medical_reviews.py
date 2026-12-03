@@ -312,7 +312,7 @@ def test_approved_lan_dau_va_mo_ky_moi_khong_mat_phe_duyet(monkeypatch):
         assert acc["can_generate"] is True
         assert acc["can_use_current_plan"] is True
 
-        # 3. Sinh lộ trình -> thành công và mở kỳ 1 OPEN
+        # 3. Sinh lộ trình nháp (PENDING_EXPERT_REVIEW) -> chuyên gia duyệt cấp 2 -> ACTIVE & mở kỳ 1 OPEN
         r_gen = client.post("/api/v1/plans/generate", headers=hu, json={"height_cm": 160, "weight_kg": 58})
         assert r_gen.status_code == 202, r_gen.text
         job_id = r_gen.json()["job_id"]
@@ -322,6 +322,13 @@ def test_approved_lan_dau_va_mo_ky_moi_khong_mat_phe_duyet(monkeypatch):
                 break
             threading.Event().wait(0.05)
         assert st["status"] == "DONE", st
+        assert st["plan_status"] == "PENDING_EXPERT_REVIEW"
+        r_app2 = client.post(
+            f"/api/v1/expert/plan-reviews/{st['plan_id']}/approve",
+            headers=he,
+            json={"expert_review_note": "Lộ trình phù hợp."},
+        )
+        assert r_app2.status_code == 200, r_app2.text
 
         # 4. Đọc lộ trình active -> không bị chặn; mở kỳ check-in (OPEN) không làm lệch hash
         r_act = client.get("/api/v1/plans/active", headers=hu)

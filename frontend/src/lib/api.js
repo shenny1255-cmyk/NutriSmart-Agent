@@ -199,6 +199,20 @@ export const api = {
     method: 'PATCH',
     body: payload,
   }),
+  expertPlanReviews: (status = 'PENDING_EXPERT_REVIEW') => request(`/expert/plan-reviews?status=${encodeURIComponent(status)}`),
+  expertPlanReviewDetail: (id) => request(`/expert/plan-reviews/${id}`),
+  expertUpdatePlanReview: (id, payload) => request(`/expert/plan-reviews/${id}`, {
+    method: 'PUT',
+    body: payload,
+  }),
+  expertApprovePlanReview: (id, payload = {}) => request(`/expert/plan-reviews/${id}/approve`, {
+    method: 'POST',
+    body: payload,
+  }),
+  expertRejectPlanReview: (id, payload) => request(`/expert/plan-reviews/${id}/reject`, {
+    method: 'POST',
+    body: payload,
+  }),
   visionFeedbackQueue: () => request('/expert/vision-feedback'),
   reviewVisionFeedback: (id, payload) => request(`/expert/vision-feedback/${id}/review`, { method: 'PATCH', body: payload }),
   fewShotExamples: () => request('/expert/few-shot'),

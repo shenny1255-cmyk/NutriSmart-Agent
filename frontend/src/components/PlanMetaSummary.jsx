@@ -14,10 +14,31 @@ export default function PlanMetaSummary({ plan }) {
   const totalMeals = daysCount * 3;
   const dupMains = Array.isArray(meta.duplicate_mains) ? meta.duplicate_mains : [];
   const rawReasons = Array.isArray(meta.reasons) ? meta.reasons : [];
-  // Khi đã hiện banner cảnh báo lặp món, ẩn dòng lý do lặp trùng nội dung ở danh sách bên dưới
-  const reasons = meta.variety_ok === false
-    ? rawReasons.filter((r) => !/món chính bị lặp/i.test(String(r)))
-    : rawReasons;
+  const hasPrefTarget = Number(meta.preference_target) > 0;
+  const prefHits = Number(meta.preference_meal_hits || 0);
+  const prefPct = meta.preference_ratio_pct ?? (totalMeals > 0 ? Math.round((prefHits * 100) / totalMeals) : 0);
+  const prefStatus = !hasPrefTarget
+    ? 'NONE'
+    : (meta.preference_status && meta.preference_status !== 'NONE'
+      ? meta.preference_status
+      : (prefPct < 27 ? 'BELOW' : prefPct > 35 ? 'ABOVE' : 'ON_TARGET'));
+  const prefShortNote = meta.preference_short_note || (
+    prefStatus === 'BELOW'
+      ? 'Thấp hơn ~30% (ưu tiên an toàn)'
+      : prefStatus === 'ABOVE'
+      ? 'Cao hơn ~30% (món thích phổ biến, vẫn an toàn)'
+      : prefStatus === 'ON_TARGET'
+      ? 'Đạt mục tiêu ~30%'
+      : ''
+  );
+
+  // Ẩn dòng lý do dài bị trùng với banner lặp món hoặc chip trạng thái 30% bên cạnh badge
+  const reasons = rawReasons.filter((r) => {
+    const s = String(r);
+    if (meta.variety_ok === false && /món chính bị lặp/i.test(s)) return false;
+    if (hasPrefTarget && /mục tiêu ~|bữa theo sở thích/i.test(s)) return false;
+    return true;
+  });
 
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-rule-2 bg-paper-3 p-3 text-sm text-ink-2">
@@ -33,11 +54,26 @@ export default function PlanMetaSummary({ plan }) {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2 text-xs">
-        {Number(meta.preference_target) > 0 && (
-          <span className="rounded-full bg-accent-soft px-2.5 py-1 font-medium text-accent-strong">
-            {meta.preference_meal_hits}/{totalMeals} {tr('bữa có món bạn thích')}
-          </span>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {hasPrefTarget && (
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-accent-soft px-2.5 py-1 font-medium text-accent-strong">
+              {prefHits}/{totalMeals} {tr('bữa có món bạn thích')} ({prefPct}%)
+            </span>
+            {prefShortNote && (
+              <span
+                className={`rounded-full px-2.5 py-1 font-medium ${
+                  prefStatus === 'BELOW'
+                    ? 'bg-warning-soft text-warning-strong'
+                    : prefStatus === 'ABOVE'
+                    ? 'bg-info-soft text-info'
+                    : 'bg-paper-2 text-accent-strong'
+                }`}
+              >
+                {tr(prefShortNote)}
+              </span>
+            )}
+          </div>
         )}
         {Number(meta.exercise_pref_hits) > 0 && (
           <span className="rounded-full bg-paper-2 px-2.5 py-1 font-medium text-ink-2">

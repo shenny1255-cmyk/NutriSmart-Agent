@@ -1480,6 +1480,198 @@ const dictionary = {
   "Kiến thức dinh dưỡng": [
     "Nutrition knowledge",
     "营养知识"
+  ],
+  "Đính chính phản hồi AI": [
+    "AI response correction",
+    "AI 回复更正"
+  ],
+  "Chờ xử lý": [
+    "Pending",
+    "待处理"
+  ],
+  "Đã đính chính": [
+    "Resolved",
+    "已更正"
+  ],
+  "Đã bỏ qua": [
+    "Dismissed",
+    "已忽略"
+  ],
+  "Xem & Xử lý": [
+    "View & Resolve",
+    "查看并处理"
+  ],
+  "Chọn một báo cáo ở danh sách bên trái để xem nội dung câu hỏi, câu trả lời AI và xử lý.": [
+    "Select a report on the left to view the question, AI reply, and take action.",
+    "请在左侧选择举报项以查看问题、AI 回复并处理。"
+  ],
+  "Kiểm duyệt các câu trả lời AI bị người dùng báo cáo, gửi đính chính chuyên môn và đề xuất tài liệu chờ duyệt nếu cần bổ sung tri thức.": [
+    "Review reported AI answers, send expert corrections, and submit pending documents for human approval before RAG indexing.",
+    "审核被举报的 AI 回复、发送专业更正并在需要补充知识时提交待审文档。"
+  ],
+  "Đề xuất đưa vào hàng đợi Duyệt tài liệu (cần chuyên viên duyệt trước khi AI học)": [
+    "Submit to Document Review queue (requires human approval before RAG learning)",
+    "提交至文档审核队列（需人工审核后 AI 方可学习）"
+  ],
+  "Bản đính chính sẽ vào trạng thái Chờ duyệt ở mục Duyệt tài liệu; con người kiểm tra và bấm Duyệt thì AI mới dùng trong RAG.": [
+    "This correction enters Pending status in Document Review; it is only indexed into RAG after human approval.",
+    "该更正将进入文档审核待审状态；人工批准后才会编入 RAG。"
+  ],
+  "Đã gửi đính chính tới người dùng và chuyển cặp Hỏi-Đáp sang hàng đợi Duyệt tài liệu (chưa tự đưa vào RAG cho đến khi được duyệt).": [
+    "Correction sent to the user and Q&A queued in Document Review (not auto-indexed into RAG until approved).",
+    "已向用户发送更正，并将问答转入文档审核队列（批准前不会自动编入 RAG）。"
+  ],
+  "Cần bổ sung hồ sơ": [
+    "Needs more info",
+    "需补充资料"
+  ],
+  "Yêu cầu bổ sung hồ sơ - người dùng nhập thêm thông tin": [
+    "Request more profile info - ask user to supplement details",
+    "要求补充资料 - 请用户补充信息"
+  ],
+  "Vui lòng nhập nhận xét nêu rõ thông tin cần người dùng bổ sung.": [
+    "Please enter a note specifying what details the user needs to provide.",
+    "请填写说明需要用户补充的具体信息。"
+  ],
+  "Duyệt lộ trình AI": [
+    "AI Plan Review",
+    "AI 计划审核"
+  ],
+  "Kiểm tra lộ trình do AI tạo sau khi đã duyệt hồ sơ y tế, chỉnh sửa món ăn/bài tập chưa hợp lý và phê duyệt kích hoạt cho người dùng.": [
+    "Inspect AI-generated plans after medical profile approval, edit unsuitable meals/exercises, and approve activation for the user.",
+    "在医疗档案初审通过后复核 AI 生成的计划，修改不合理的餐食或运动并批准启用。"
+  ],
+  "Chờ duyệt cấp 2": [
+    "Pending Tier-2 Review",
+    "待二级审核"
+  ],
+  "Đã kích hoạt": [
+    "Activated",
+    "已启用"
+  ],
+  "Đã yêu cầu tạo lại": [
+    "Regeneration requested",
+    "已要求重新生成"
+  ],
+  "Đã hoàn thành": [
+    "Completed",
+    "已完成"
+  ],
+  "Đang tải danh sách lộ trình…": [
+    "Loading plan review queue…",
+    "正在加载计划队列…"
+  ],
+  "Không có lộ trình nào ở trạng thái {0}.": [
+    "No plans in status {0}.",
+    "状态 {0} 下暂无计划。"
+  ],
+  "ngày": [
+    "days",
+    "天"
+  ],
+  "Đã hiệu chỉnh": [
+    "Edited",
+    "已修改"
+  ],
+  "Đang tải chi tiết lộ trình…": [
+    "Loading plan details…",
+    "正在加载计划详情…"
+  ],
+  "Chọn một lộ trình ở danh sách bên trái để kiểm tra, chỉnh sửa và phê duyệt.": [
+    "Select a plan on the left to inspect, edit, and approve.",
+    "请在左侧选择一项计划进行复核、修改和批准。"
+  ],
+  "Chi tiết lộ trình AI (v{0})": [
+    "AI Plan Details (v{0})",
+    "AI 计划详情 (v{0})"
+  ],
+  "Chỉ định cấp 1 v{0}:": [
+    "Tier-1 Directive v{0}:",
+    "一级医疗指导 v{0}："
+  ],
+  "Backend đã kiểm tra: Đạt an toàn (Kcal, dị ứng, ràng buộc y tế)": [
+    "Backend safety check passed (calories, allergies, medical rules)",
+    "后端安全校验通过（热量、过敏与医疗约束）"
+  ],
+  "Chưa đạt kiểm tra an toàn của Backend - cần chỉnh sửa trước khi phê duyệt": [
+    "Backend safety check failed - edit the plan before approving",
+    "后端安全校验未通过 - 请修改后再批准"
+  ],
+  "Lưu ý từ khóa thực đơn:": [
+    "Menu keyword notices:",
+    "菜单关键词提示："
+  ],
+  "Mục tiêu kcal/ngày": [
+    "Daily calorie target",
+    "每日热量目标"
+  ],
+  "Ngày": [
+    "Day",
+    "第"
+  ],
+  "Tổng bữa trong ngày:": [
+    "Daily meal total:",
+    "当日餐食总热量："
+  ],
+  "Tên món ăn & định lượng": [
+    "Dish name & portion",
+    "菜名与分量"
+  ],
+  "Vận động": [
+    "Exercise",
+    "运动"
+  ],
+  "Tên bài tập trong danh mục": [
+    "Catalog exercise name",
+    "目录运动名称"
+  ],
+  "phút": [
+    "min",
+    "分钟"
+  ],
+  "Ghi chú chuyên viên (hiển thị cho người dùng)": [
+    "Specialist note (shown to user)",
+    "专家备注（向用户展示）"
+  ],
+  "Ví dụ: Đã điều chỉnh bữa tối nhẹ đạm hơn phù hợp chỉ định...": [
+    "Example: Adjusted dinner with lighter protein per directive...",
+    "例如：按医嘱调轻晚餐蛋白..."
+  ],
+  "Yêu cầu tạo lại": [
+    "Request regeneration",
+    "要求重新生成"
+  ],
+  "Lưu & Kiểm tra lại": [
+    "Save & Re-validate",
+    "保存并重新校验"
+  ],
+  "Phê duyệt & Kích hoạt lộ trình": [
+    "Approve & Activate Plan",
+    "批准并启用计划"
+  ],
+  "Đã lưu chỉnh sửa và vượt qua kiểm tra an toàn của Backend.": [
+    "Edits saved and backend safety checks passed.",
+    "修改已保存并通过后端安全校验。"
+  ],
+  "Đã lưu bản nháp nhưng vẫn còn cảnh báo an toàn cần sửa trước khi kích hoạt.": [
+    "Draft saved, but backend safety issues still block activation.",
+    "草稿已保存，但仍存在安全问题需修改后再启用。"
+  ],
+  "Bạn vừa chỉnh sửa nội dung: hãy bấm \"Lưu & Kiểm tra lại\" trước khi phê duyệt kích hoạt.": [
+    "You have unsaved edits: click \"Save & Re-validate\" before approving activation.",
+    "您有未保存的修改：请先点击“保存并重新校验”再批准启用。"
+  ],
+  "Đã phê duyệt và kích hoạt lộ trình cho người dùng.": [
+    "Plan approved and activated for the user.",
+    "已批准并为用户启用该计划。"
+  ],
+  "Đã từ chối bản nháp và yêu cầu tạo lại lộ trình mới.": [
+    "Draft rejected and regeneration requested.",
+    "已退回草稿并要求重新生成新计划。"
+  ],
+  "Vui lòng nhập nhận xét/lý do yêu cầu tạo lại lộ trình.": [
+    "Please enter a reason for requesting regeneration.",
+    "请输入要求重新生成计划的原因。"
   ]
 };
 
