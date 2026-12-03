@@ -85,8 +85,8 @@ export const api = {
   }),
   notifications: (limit = 20) => request(`/notifications?limit=${limit}`),
   markNotificationRead: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
-  chat: (message) => request('/chat/messages', { method: 'POST', body: { message } }),
-  streamChat: async (message, { onToken, onDone, onError }) => {
+  chat: (message, language = localStorage.getItem('nutri_language') || 'vi') => request('/chat/messages', { method: 'POST', body: { message, language } }),
+  streamChat: async (message, { onToken, onDone, onError, language = localStorage.getItem('nutri_language') || 'vi' }) => {
     const token = localStorage.getItem('access_token');
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -95,7 +95,7 @@ export const api = {
       const res = await fetch(`${BASE}/chat/stream`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({ message, language }),
       });
 
       if (!res.ok) {

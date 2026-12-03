@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -26,6 +27,7 @@ export default function Plan() {
 
 // Giữ tạm phần trình bày cũ để đối chiếu trong lúc chuyển toàn bộ tiến độ sang ngày thực.
 function LegacyPlan() {
+  const { tr } = usePageTranslation();
   const [plan, setPlan] = useState(null);
   const [err, setErr] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -78,7 +80,7 @@ function LegacyPlan() {
       }
       if (status.status !== 'DONE') {
         window.localStorage.removeItem(PLAN_JOB_KEY);
-        throw new Error('Trạng thái tạo lộ trình không hợp lệ');
+        throw new Error(tr("Trạng thái tạo lộ trình không hợp lệ"));
       }
       const newPlan = await api.activePlan();
       if (generationRun.current !== runId) return;
@@ -121,22 +123,18 @@ function LegacyPlan() {
         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
           <UtensilsCrossed size={26} strokeWidth={2} />
         </span>
-        <h2 className="font-display text-xl font-bold">Chưa có lộ trình nào</h2>
-        <p className="text-base font-medium text-ink-2">Hệ thống chưa tạo lộ trình dinh dưỡng cho bạn.</p>
+        <h2 className="font-display text-xl font-bold">{tr("Chưa có lộ trình nào")}</h2>
+        <p className="text-base font-medium text-ink-2">{tr("Hệ thống chưa tạo lộ trình dinh dưỡng cho bạn.")}</p>
         {needsProfile ? (
           <Link
             to="/profile"
             className="inline-flex min-h-11 items-center justify-center rounded-sm bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink shadow-whisper"
-          >
-            Cập nhật hồ sơ sức khỏe
-          </Link>
+          >{tr("Cập nhật hồ sơ sức khỏe")}{' '}</Link>
         ) : (
-          <GenerateButton primary loading={isGenerating} onClick={handleGeneratePlan}>
-            Tạo lộ trình cá nhân hóa mới
-          </GenerateButton>
+          <GenerateButton primary loading={isGenerating} onClick={handleGeneratePlan}>{tr("Tạo lộ trình cá nhân hóa mới")}{' '}</GenerateButton>
         )}
         {err && !err.includes('HTTP 404') && (
-          <p className="rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>
+          <p className="rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger">{tr(err)}</p>
         )}
       </div>
     );
@@ -162,19 +160,15 @@ function LegacyPlan() {
   return (
     <div className="max-w-4xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-bold tracking-tight">Lộ trình cá nhân hóa</h1>
-        <GenerateButton loading={isGenerating} onClick={handleGeneratePlan}>
-          Tạo lộ trình mới
-        </GenerateButton>
+        <h1 className="font-display text-2xl font-bold tracking-tight">{tr("Lộ trình cá nhân hóa")}</h1>
+        <GenerateButton loading={isGenerating} onClick={handleGeneratePlan}>{tr("Tạo lộ trình mới")}{' '}</GenerateButton>
       </header>
 
       {err && (
         <div className="space-y-2">
-          <p className="rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>
+          <p className="rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger">{tr(err)}</p>
           {needsProfile && (
-            <Link to="/profile" className="inline-flex min-h-11 items-center rounded-sm bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink">
-              Cập nhật hồ sơ sức khỏe
-            </Link>
+            <Link to="/profile" className="inline-flex min-h-11 items-center rounded-sm bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink">{tr("Cập nhật hồ sơ sức khỏe")}{' '}</Link>
           )}
         </div>
       )}
@@ -182,14 +176,13 @@ function LegacyPlan() {
       {/* Thẻ meta */}
       <div className="rounded-md bg-paper-2 p-5 shadow-hairline">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="font-display font-semibold">Phiên bản {plan.version}</h2>
+          <h2 className="font-display font-semibold">{tr("Phiên bản")}{' '}{plan.version}</h2>
           <span className="text-sm text-muted">{plan.start_date} → {plan.end_date}</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-accent-soft px-3 py-1 font-medium text-accent-strong">{plan.goal}</span>
           <span className="rounded-full bg-paper-3 px-3 py-1 text-ink-2 [font-variant-numeric:tabular-nums]">
-            {plan.daily_kcal_target} kcal/ngày
-          </span>
+            {plan.daily_kcal_target}{' '}{tr("kcal/ngày")}{' '}</span>
           {plan.bmi && (
             <span className="rounded-full bg-paper-3 px-3 py-1 text-ink-2 [font-variant-numeric:tabular-nums]">
               BMI {plan.bmi}
@@ -210,7 +203,7 @@ function LegacyPlan() {
       {/* Tab ngày - button thường, không radio-hack nên không scroll-jump */}
       {days.length > 0 && (
         <>
-          <div role="tablist" aria-label="Chọn ngày" className="flex gap-2 overflow-x-auto pb-1">
+          <div role="tablist" aria-label={tr("Chọn ngày")} className="flex gap-2 overflow-x-auto pb-1">
             {days.map((d, i) => {
               const active = i === activeDay;
               const doneN = dayDoneCount(d, i);
@@ -229,7 +222,7 @@ function LegacyPlan() {
                       : 'bg-paper-2 text-ink-2 shadow-hairline hover:bg-paper-3 active:bg-paper-3',
                   ].join(' ')}
                 >
-                  <span className="text-sm font-semibold">Ngày {i + 1}</span>
+                  <span className="text-sm font-semibold">{tr("Ngày")}{' '}{i + 1}</span>
                   <span className={`text-xs [font-variant-numeric:tabular-nums] ${active ? 'text-accent-ink/80' : 'text-muted'}`}>
                     {doneN}/{total} xong
                   </span>
@@ -264,7 +257,7 @@ function LegacyPlan() {
                     checked={!!done[`${activeDay}-ex`]}
                     onToggle={() => toggle(`${activeDay}-ex`)}
                     title={day.exercise}
-                    tag="Vận động"
+                    tag={tr("Vận động")}
                     exercise
                   />
                 )}
@@ -319,6 +312,7 @@ function adherenceValue(value) {
 }
 
 function CheckinPanel({ checkin, onChanged, onError }) {
+  const { tr } = usePageTranslation();
   const [busy, setBusy] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const adjustJobKey = 'nutrismart_plan_adjust_job';
@@ -388,7 +382,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       sessionStorage.removeItem(draftKey);
       onChanged();
     } catch (error) {
-      onError(typeof error.detail === 'string' ? error.detail : 'Không gửi được báo cáo tiến độ.');
+      onError(typeof error.detail === 'string' ? error.detail : tr("Không gửi được báo cáo tiến độ."));
     } finally {
       setBusy(false);
     }
@@ -407,7 +401,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       if (adjustPollRef.current !== runId) return;
       window.localStorage.removeItem(adjustJobKey);
       if (job.status !== 'DONE') {
-        onError(job.error_message || job.error || 'Không áp dụng được điều chỉnh lộ trình.');
+        onError(job.error_message || job.error || tr("Không áp dụng được điều chỉnh lộ trình."));
         return;
       }
       onChanged();
@@ -415,9 +409,9 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       if (adjustPollRef.current !== runId) return;
       window.localStorage.removeItem(adjustJobKey);
       if (error.status === 404) {
-        onError('Tác vụ điều chỉnh không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử bấm Áp dụng lại.');
+        onError(tr("Tác vụ điều chỉnh không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử bấm Áp dụng lại."));
       } else {
-        onError(typeof error.detail === 'string' ? error.detail : (error.message || 'Không áp dụng được điều chỉnh.'));
+        onError(typeof error.detail === 'string' ? error.detail : (error.message || tr("Không áp dụng được điều chỉnh.")));
       }
     } finally {
       if (adjustPollRef.current === runId) setAdjusting(false);
@@ -454,7 +448,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       }
       onChanged();
     } catch (error) {
-      onError(typeof error.detail === 'string' ? error.detail : 'Không áp dụng được quyết định.');
+      onError(typeof error.detail === 'string' ? error.detail : tr("Không áp dụng được quyết định."));
     } finally {
       setBusy(false);
     }
@@ -468,21 +462,21 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       await api.reopenCheckin(checkin.id);
       onChanged();
     } catch (error) {
-      onError(typeof error.detail === 'string' ? error.detail : 'Không thể mở lại báo cáo để sửa.');
+      onError(typeof error.detail === 'string' ? error.detail : tr("Không thể mở lại báo cáo để sửa."));
     } finally {
       setBusy(false);
     }
   }
 
   async function simulateDue() {
-    if (!window.confirm('Chuyển kỳ hiện tại sang ngày tổng kết đợt để thử nghiệm? Nhật ký hiện có vẫn được giữ nguyên.')) return;
+    if (!window.confirm(tr("Chuyển kỳ hiện tại sang ngày tổng kết đợt để thử nghiệm? Nhật ký hiện có vẫn được giữ nguyên."))) return;
     setBusy(true);
     onError(null);
     try {
       await api.simulateCheckinDue();
       onChanged();
     } catch (error) {
-      onError(typeof error.detail === 'string' ? error.detail : 'Không thể mô phỏng ngày theo dõi đợt.');
+      onError(typeof error.detail === 'string' ? error.detail : tr("Không thể mô phỏng ngày theo dõi đợt."));
     } finally {
       setBusy(false);
     }
@@ -495,14 +489,14 @@ function CheckinPanel({ checkin, onChanged, onError }) {
           <CalendarClock size={19} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-display font-semibold">Theo dõi Đợt {checkin.period_number} · {periodDays} ngày</h2>
+          <h2 className="font-display font-semibold">{tr("Theo dõi Đợt")}{' '}{checkin.period_number} · {periodDays}{' '}{tr("ngày")}</h2>
           <p className="text-sm font-medium text-ink-2">{checkin.start_date} → {checkin.period_end}</p>
         </div>
         <span className="rounded-full bg-paper-3 px-3 py-1 text-xs font-semibold text-ink-2">
           {checkin.display_status === 'UPCOMING' ? `Còn ${daysLeft} ngày` :
-            checkin.display_status === 'DUE' ? 'Đến hạn' :
-              checkin.display_status === 'OVERDUE' ? 'Quá hạn' :
-                checkin.display_status === 'COMPLETED' ? 'Đã hoàn tất' : checkin.display_status}
+            checkin.display_status === 'DUE' ? tr("Đến hạn") :
+              checkin.display_status === 'OVERDUE' ? tr("Quá hạn") :
+                checkin.display_status === 'COMPLETED' ? tr("Đã hoàn tất") : checkin.display_status}
         </span>
       </div>
 
@@ -514,13 +508,11 @@ function CheckinPanel({ checkin, onChanged, onError }) {
 
       {checkin.display_status === 'UPCOMING' && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-medium text-ink-2">
-            Form sẽ mở vào ngày {checkin.due_date}. Hãy ghi nhật ký hằng ngày để kết quả đủ tin cậy.
-          </p>
+          <p className="text-sm font-medium text-ink-2">{tr("Form sẽ mở vào ngày")}{' '}{checkin.due_date}{tr(". Hãy ghi nhật ký hằng ngày để kết quả đủ tin cậy.")}{' '}</p>
           {canSimulate && (
             <button type="button" onClick={simulateDue} disabled={busy}
               className="min-h-10 rounded-md border border-dashed border-info px-3 py-2 text-sm font-semibold text-info disabled:opacity-50">
-              {busy ? 'Đang mô phỏng…' : 'Thử nghiệm · Mở theo dõi đợt ngay'}
+              {busy ? tr("Đang mô phỏng…") : tr("Thử nghiệm · Mở theo dõi đợt ngay")}
             </button>
           )}
         </div>
@@ -529,24 +521,22 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       {isDue && checkin.status === 'OPEN' && (
         <form onSubmit={submit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <CheckinField label="Cân nặng hiện tại (kg)" error={form.actual_weight_kg !== '' && !weightValid
-              ? 'Nhập từ 20 đến 300 kg'
+            <CheckinField label={tr("Cân nặng hiện tại (kg)")} error={form.actual_weight_kg !== '' && !weightValid
+              ? tr("Nhập từ 20 đến 300 kg")
               : !weightChangeValid ? `Chênh lệch quá 20% so với đầu kỳ ${checkin.baseline_weight_kg} kg. Vui lòng kiểm tra lại.` : null}>
               <input type="number" min="20" max="300" step="0.1" required value={form.actual_weight_kg}
                 onChange={(e) => set('actual_weight_kg', e.target.value)}
                 className={`min-h-11 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${form.actual_weight_kg !== '' && !weightValid ? 'outline outline-2 outline-danger' : ''}`} />
             </CheckinField>
-            <CheckinField label="Mức vận động thực tế">
+            <CheckinField label={tr("Mức vận động thực tế")}>
               <select value={form.actual_activity_level} onChange={(e) => set('actual_activity_level', e.target.value)} className="min-h-11 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-                <option value="1">1 · Ít vận động</option><option value="2">2 · Vận động nhẹ</option>
-                <option value="3">3 · Vận động vừa</option><option value="4">4 · Vận động nhiều</option>
-                <option value="5">5 · Rất năng động</option>
+                <option value="1">{tr("1 · Ít vận động")}</option><option value="2">{tr("2 · Vận động nhẹ")}</option>
+                <option value="3">{tr("3 · Vận động vừa")}</option><option value="4">{tr("4 · Vận động nhiều")}</option>
+                <option value="5">{tr("5 · Rất năng động")}</option>
               </select>
             </CheckinField>
             <fieldset className="sm:col-span-2">
-              <legend className="mb-2 text-sm font-medium text-ink-2">
-                Bạn đã thực hiện lộ trình ở mức nào?
-              </legend>
+              <legend className="mb-2 text-sm font-medium text-ink-2">{tr("Bạn đã thực hiện lộ trình ở mức nào?")}{' '}</legend>
               <div className="grid gap-2 sm:grid-cols-5">
                 {ADHERENCE_OPTIONS.map((option) => (
                   <label key={option.value} className="cursor-pointer">
@@ -555,7 +545,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
                       onChange={() => set('adherence_pct', option.value)} />
                     <span className="flex h-full min-h-20 flex-col justify-center rounded-sm bg-paper-3 px-2 py-2 text-center text-xs text-ink-2 shadow-hairline peer-checked:bg-accent-soft peer-checked:text-accent-strong peer-checked:outline peer-checked:outline-2 peer-checked:outline-accent-strong peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-focus">
                       <strong className="mb-1">{option.range}</strong>
-                      {option.label}
+                      {tr(option.label)}
                     </span>
                   </label>
                 ))}
@@ -564,14 +554,12 @@ function CheckinPanel({ checkin, onChanged, onError }) {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <RatingField label="Mức năng lượng" value={form.energy_level} onChange={(v) => set('energy_level', v)} />
-            <RatingField label="Mức đói" value={form.hunger_level} onChange={(v) => set('hunger_level', v)} />
-            <RatingField label="Chất lượng giấc ngủ" value={form.sleep_quality} onChange={(v) => set('sleep_quality', v)} />
+            <RatingField label={tr("Mức năng lượng")} value={form.energy_level} onChange={(v) => set('energy_level', v)} />
+            <RatingField label={tr("Mức đói")} value={form.hunger_level} onChange={(v) => set('hunger_level', v)} />
+            <RatingField label={tr("Chất lượng giấc ngủ")} value={form.sleep_quality} onChange={(v) => set('sleep_quality', v)} />
           </div>
 
-          <label className="block text-sm font-medium text-ink-2">
-            Ghi chú · không bắt buộc
-            <textarea value={form.notes} maxLength={1000} rows={3} onChange={(e) => set('notes', e.target.value)}
+          <label className="block text-sm font-medium text-ink-2">{tr("Ghi chú · không bắt buộc")}{' '}<textarea value={form.notes} maxLength={1000} rows={3} onChange={(e) => set('notes', e.target.value)}
               className="mt-1 w-full rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus" />
             <span className="mt-1 block text-right text-xs font-medium text-ink-2">{form.notes.length}/1000</span>
           </label>
@@ -579,14 +567,14 @@ function CheckinPanel({ checkin, onChanged, onError }) {
           <button type="submit" disabled={!canSubmit || busy}
             className="flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink disabled:cursor-not-allowed disabled:opacity-50">
             {busy ? <RefreshCw size={16} className="animate-spin" /> : <ClipboardCheck size={16} />}
-            {busy ? 'Đang gửi báo cáo…' : 'Gửi báo cáo tiến độ'}
+            {busy ? tr("Đang gửi báo cáo…") : tr("Gửi báo cáo tiến độ")}
           </button>
         </form>
       )}
 
       {checkin.status === 'COMPLETED' && <CheckinResult checkin={checkin} busy={busy || adjusting} adjusting={adjusting} onDecide={decide} onReopen={reopen} />}
-      {checkin.status === 'MISSED' && <p className="text-sm text-danger">Đợt này đã quá thời gian theo dõi.</p>}
-      {checkin.status === 'CANCELLED' && <p className="text-sm font-medium text-ink-2">Đợt này đã bị hủy do lộ trình thay đổi.</p>}
+      {checkin.status === 'MISSED' && <p className="text-sm text-danger">{tr("Đợt này đã quá thời gian theo dõi.")}</p>}
+      {checkin.status === 'CANCELLED' && <p className="text-sm font-medium text-ink-2">{tr("Đợt này đã bị hủy do lộ trình thay đổi.")}</p>}
     </section>
   );
 }
@@ -621,13 +609,14 @@ function RatingField({ label, value, onChange }) {
 }
 
 function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
+  const { tr } = usePageTranslation();
   const hasSafety = checkin.safety_flags?.length > 0;
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <ResultMetric label="Đầu kỳ" value={`${checkin.baseline_weight_kg} kg`} />
-        <ResultMetric label="Khoảng kỳ vọng" value={`${checkin.expected_weight_min_kg}-${checkin.expected_weight_max_kg} kg`} />
-        <ResultMetric label="Thực tế" value={`${checkin.actual_weight_kg} kg`} />
+        <ResultMetric label={tr("Đầu kỳ")} value={`${checkin.baseline_weight_kg} kg`} />
+        <ResultMetric label={tr("Khoảng kỳ vọng")} value={`${checkin.expected_weight_min_kg}-${checkin.expected_weight_max_kg} kg`} />
+        <ResultMetric label={tr("Thực tế")} value={`${checkin.actual_weight_kg} kg`} />
       </div>
       <div className={`rounded-md p-4 ${hasSafety ? 'bg-warning-soft' : 'bg-accent-soft'}`}>
         <p className={`flex items-center gap-2 font-semibold ${hasSafety ? 'text-warning-strong' : 'text-accent-strong'}`}>
@@ -643,29 +632,24 @@ function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
       )}
       <p className="rounded-md bg-paper-3 p-4 text-sm leading-relaxed text-ink-2">
         {checkin.ai_feedback || (checkin.feedback_status === 'PENDING'
-          ? 'Đang tạo nhận xét cá nhân hóa…'
-          : 'Hãy tiếp tục theo dõi và ghi nhật ký đều đặn.')}
+          ? tr("Đang tạo nhận xét cá nhân hóa…")
+          : tr("Hãy tiếp tục theo dõi và ghi nhật ký đều đặn."))}
       </p>
       {adjusting && (
         <div className="flex items-center gap-2 rounded-md bg-info-soft p-3 text-sm font-medium text-info">
           <RefreshCw size={16} className="animate-spin shrink-0" />
-          <span>AI đang điều chỉnh thực đơn theo mức {checkin.proposed_kcal_target} kcal, bạn có thể chờ hoặc tải lại trang sau…</span>
+          <span>{tr("AI đang điều chỉnh thực đơn theo mức")}{' '}{checkin.proposed_kcal_target}{' '}{tr("kcal, bạn có thể chờ hoặc tải lại trang sau…")}</span>
         </div>
       )}
       {!checkin.decision && (
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" disabled={busy} onClick={onReopen}
-            className="min-h-11 rounded-md border border-ink-3 px-4 py-2 text-sm font-medium text-ink-2 disabled:opacity-50">
-            Sửa số liệu báo cáo
-          </button>
+            className="min-h-11 rounded-md border border-ink-3 px-4 py-2 text-sm font-medium text-ink-2 disabled:opacity-50">{tr("Sửa số liệu báo cáo")}{' '}</button>
           <button type="button" disabled={busy} onClick={() => onDecide('CONTINUE')}
-            className="min-h-11 rounded-md bg-paper-3 px-4 py-2 text-sm font-medium text-ink-2 shadow-hairline disabled:opacity-50">
-            Tiếp tục lộ trình hiện tại
-          </button>
+            className="min-h-11 rounded-md bg-paper-3 px-4 py-2 text-sm font-medium text-ink-2 shadow-hairline disabled:opacity-50">{tr("Tiếp tục lộ trình hiện tại")}{' '}</button>
           {checkin.recommendation === 'ADJUST_PLAN' && (
             <button type="button" disabled={busy} onClick={() => onDecide('APPLY_ADJUSTMENT')}
-              className="min-h-11 rounded-md bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">
-              Áp dụng mức {checkin.proposed_kcal_target} kcal
+              className="min-h-11 rounded-md bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">{tr("Áp dụng mức")}{' '}{checkin.proposed_kcal_target} kcal
             </button>
           )}
         </div>
@@ -679,21 +663,21 @@ function ResultMetric({ label, value }) {
 }
 
 function CheckinHistory({ items }) {
+  const { tr } = usePageTranslation();
   return (
     <section className="rounded-md bg-paper-2 p-5 shadow-hairline">
-      <h2 className="mb-3 flex items-center gap-2 font-display font-semibold"><History size={17} className="text-ink-2" />Lịch sử theo dõi đợt</h2>
+      <h2 className="mb-3 flex items-center gap-2 font-display font-semibold"><History size={17} className="text-ink-2" />{tr("Lịch sử theo dõi đợt")}</h2>
       <div className="space-y-2">
         {items.map((item) => (
           <div key={item.id} className="space-y-2 rounded-md bg-paper-3 p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span><strong>Đợt {item.period_number}</strong> · {item.start_date} → {item.period_end}</span>
-              <span className="text-ink-2">{item.status === 'COMPLETED' ? RECOMMENDATION_LABELS[item.recommendation] : 'Đã bỏ lỡ'}</span>
+              <span><strong>{tr("Đợt")}{' '}{item.period_number}</strong> · {item.start_date} → {item.period_end}</span>
+              <span className="text-ink-2">{item.status === 'COMPLETED' ? tr(RECOMMENDATION_LABELS[item.recommendation]) : tr("Đã bỏ lỡ")}</span>
             </div>
             {item.status === 'COMPLETED' && (
               <>
                 <p className="text-sm font-medium text-ink-2">
-                  {item.baseline_weight_kg} kg → {item.actual_weight_kg} kg · {adherenceLabel(item.adherence_pct)} · {item.meal_log_days} ngày nhật ký
-                </p>
+                  {item.baseline_weight_kg} kg → {item.actual_weight_kg} kg · {tr(adherenceLabel(item.adherence_pct))} · {item.meal_log_days}{' '}{tr("ngày nhật ký")}{' '}</p>
                 {item.ai_feedback && <p className="text-sm leading-relaxed text-ink-2">{item.ai_feedback}</p>}
               </>
             )}
@@ -779,6 +763,7 @@ function TimelineItem({ icon: Icon, checked, onToggle, title, tag, trailing, exe
 }
 
 function GenerateButton({ primary, loading, onClick, children }) {
+  const { tr } = usePageTranslation();
   return (
     <button
       onClick={onClick}
@@ -795,9 +780,7 @@ function GenerateButton({ primary, loading, onClick, children }) {
     >
       {loading ? (
         <>
-          <RefreshCw size={16} className="animate-spin" />
-          AI đang tạo lộ trình, bạn có thể chờ hoặc quay lại sau…
-        </>
+          <RefreshCw size={16} className="animate-spin" />{tr("AI đang tạo lộ trình, bạn có thể chờ hoặc quay lại sau…")}{' '}</>
       ) : (
         <>
           <RefreshCw size={16} />

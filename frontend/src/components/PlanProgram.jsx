@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { usePreferences } from '../lib/preferences.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -144,6 +145,7 @@ function exerciseData(value) {
 }
 
 export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
+  const { tr } = usePageTranslation();
   const { t } = usePreferences();
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -256,19 +258,19 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         job = await api.generatePlanStatus(jobId);
       }
       if (generationRun.current !== runId) return;
-      if (job.status !== 'DONE') throw new Error(job.error_message || job.error || 'Không thể tạo lộ trình');
+      if (job.status !== 'DONE') throw new Error(job.error_message || job.error || tr("Không thể tạo lộ trình"));
       removeStorage(PLAN_JOB_KEY);
       const newPlan = await api.activePlan();
       hydratePlan(newPlan);
       await fetchMedicalStatus();
       await fetchHistory();
       setError(null);
-      showToast('Đã tạo chương trình và lộ trình cá nhân hóa mới.');
+      showToast(tr("Đã tạo chương trình và lộ trình cá nhân hóa mới."));
     } catch (requestError) {
       if (generationRun.current !== runId) return;
       removeStorage(PLAN_JOB_KEY);
       const msg = requestError.status === 404
-        ? 'Tác vụ tạo lộ trình không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử tạo lại.'
+        ? tr("Tác vụ tạo lộ trình không còn tồn tại (có thể do máy chủ khởi động lại). Vui lòng thử tạo lại.")
         : requestError.message;
       setError(`Có lỗi khi tạo lộ trình: ${msg}`);
       showToast(msg, 'danger');
@@ -452,7 +454,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         result = await api.completePlanDay(plan.id, activeDate, checkedItems);
         showToast(`Đã ghi nhận ngày ${dateLabel(activeDate)}${deltaText(result)}.`);
       } else {
-        if (!window.confirm('Đặt lại tiến độ ngày này? Các nhật ký do lộ trình tạo sẽ được xóa.')) return;
+        if (!window.confirm(tr("Đặt lại tiến độ ngày này? Các nhật ký do lộ trình tạo sẽ được xóa."))) return;
         result = await api.resetPlanDay(plan.id, activeDate);
         showToast(`Đã đặt lại tiến độ${deltaText(result)}.`);
       }
@@ -589,28 +591,26 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             type="button"
             onClick={() => setHelpOpen(true)}
             className="flex h-8 items-center gap-1.5 rounded-full bg-paper-3 px-2.5 text-xs font-semibold text-ink-2 shadow-xs transition-colors hover:bg-accent-soft hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-            aria-label="Xem hướng dẫn vận hành lộ trình"
-            title="Cách hoạt động của lộ trình"
+            aria-label={tr("Xem hướng dẫn vận hành lộ trình")}
+            title={tr("Cách hoạt động của lộ trình")}
           >
             <HelpCircle size={15} />
-            <span className="hidden sm:inline">Hướng dẫn</span>
+            <span className="hidden sm:inline">{tr("Hướng dẫn")}</span>
           </button>
           </div>
-          <p className="mt-1 text-sm font-medium text-ink-2">Kế hoạch dinh dưỡng & tập luyện theo từng đợt</p>
+          <p className="mt-1 text-sm font-medium text-ink-2">{tr("Kế hoạch dinh dưỡng & tập luyện theo từng đợt")}</p>
         </div>
 
         <GenerateButton loading={isGenerating || generatorBusy} onClick={openGenerator}>
-          {plan ? 'Bắt đầu chương trình mới' : 'Tạo lộ trình cá nhân hóa'}
+          {plan ? tr("Bắt đầu chương trình mới") : tr("Tạo lộ trình cá nhân hóa")}
         </GenerateButton>
       </header>
 
       {error && (
         <div className="space-y-2">
-          <p className="rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
+          <p className="rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger">{tr(error)}</p>
           {needsProfile && (
-            <Link to="/profile" className="inline-flex min-h-11 items-center rounded-sm bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink">
-              Cập nhật hồ sơ sức khỏe
-            </Link>
+            <Link to="/profile" className="inline-flex min-h-11 items-center rounded-sm bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink">{tr("Cập nhật hồ sơ sức khỏe")}{' '}</Link>
           )}
         </div>
       )}
@@ -631,10 +631,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       {!plan ? (
         <section className="space-y-6 rounded-md bg-paper-2 p-6 sm:p-8 shadow-hairline">
           <div className="border-b border-rule pb-4">
-            <h2 className="font-body text-xl font-bold text-ink">3 bước để nhận lộ trình dinh dưỡng cá nhân</h2>
-            <p className="mt-1 font-body text-sm text-ink-2">
-              Hệ thống sẽ thiết kế thực đơn khoa học phù hợp với thể trạng và mục tiêu sức khỏe của bạn.
-            </p>
+            <h2 className="font-body text-xl font-bold text-ink">{tr("3 bước để nhận lộ trình dinh dưỡng cá nhân")}</h2>
+            <p className="mt-1 font-body text-sm text-ink-2">{tr("Hệ thống sẽ thiết kế thực đơn khoa học phù hợp với thể trạng và mục tiêu sức khỏe của bạn.")}{' '}</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -649,14 +647,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                     <UserCheck size={18} />
                   </span>
                 </div>
-                <h3 className="font-body font-bold text-base mb-2 text-ink">Cập nhật hồ sơ sức khỏe</h3>
-                <p className="font-body text-sm leading-relaxed text-ink-2">
-                  Khai báo mục tiêu, dị ứng và bệnh lý nền để hệ thống tính calo và loại trừ món không an toàn.
-                </p>
+                <h3 className="font-body font-bold text-base mb-2 text-ink">{tr("Cập nhật hồ sơ sức khỏe")}</h3>
+                <p className="font-body text-sm leading-relaxed text-ink-2">{tr("Khai báo mục tiêu, dị ứng và bệnh lý nền để hệ thống tính calo và loại trừ món không an toàn.")}{' '}</p>
               </div>
               <div className="mt-4 pt-3 border-t border-rule/50">
-                <Link to="/profile" className="inline-flex items-center gap-1 font-body text-sm font-semibold text-accent-strong hover:underline">
-                  Kiểm tra hồ sơ <ArrowRight size={14} />
+                <Link to="/profile" className="inline-flex items-center gap-1 font-body text-sm font-semibold text-accent-strong hover:underline">{tr("Kiểm tra hồ sơ")}{' '}<ArrowRight size={14} />
                 </Link>
               </div>
             </div>
@@ -672,13 +667,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                     <UtensilsCrossed size={18} />
                   </span>
                 </div>
-                <h3 className="font-body font-bold text-base mb-2 text-ink">Tạo lộ trình thực đơn</h3>
-                <p className="font-body text-sm leading-relaxed text-ink-2">
-                  Bấm nút tạo lộ trình để nhận thực đơn cá nhân hóa kèm gợi ý vận động phù hợp.
-                </p>
+                <h3 className="font-body font-bold text-base mb-2 text-ink">{tr("Tạo lộ trình thực đơn")}</h3>
+                <p className="font-body text-sm leading-relaxed text-ink-2">{tr("Bấm nút tạo lộ trình để nhận thực đơn cá nhân hóa kèm gợi ý vận động phù hợp.")}{' '}</p>
               </div>
               <div className="mt-4 pt-3 border-t border-rule/50">
-                <span className="font-body text-sm text-ink-2 font-medium">Thiết kế theo thể trạng</span>
+                <span className="font-body text-sm text-ink-2 font-medium">{tr("Thiết kế theo thể trạng")}</span>
               </div>
             </div>
 
@@ -693,30 +686,25 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                     <Camera size={18} />
                   </span>
                 </div>
-                <h3 className="font-body font-bold text-base mb-2 text-ink">Ghi nhận nhật ký bữa ăn</h3>
-                <p className="font-body text-sm leading-relaxed text-ink-2">
-                  Chụp hoặc tải ảnh món ăn ở tab Nhật ký. Hệ thống sẽ tự động tính calo và đánh dấu hoàn thành bữa ăn tương ứng.
-                </p>
+                <h3 className="font-body font-bold text-base mb-2 text-ink">{tr("Ghi nhận nhật ký bữa ăn")}</h3>
+                <p className="font-body text-sm leading-relaxed text-ink-2">{tr("Chụp hoặc tải ảnh món ăn ở tab Nhật ký. Hệ thống sẽ tự động tính calo và đánh dấu hoàn thành bữa ăn tương ứng.")}{' '}</p>
               </div>
               <div className="mt-4 pt-3 border-t border-rule/50">
-                <Link to="/diary" className="inline-flex items-center gap-1 font-body text-sm font-semibold text-accent-strong hover:underline">
-                  Đến trang Nhật ký <ArrowRight size={14} />
+                <Link to="/diary" className="inline-flex items-center gap-1 font-body text-sm font-semibold text-accent-strong hover:underline">{tr("Đến trang Nhật ký")}{' '}<ArrowRight size={14} />
                 </Link>
               </div>
             </div>
           </div>
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
-              Tạo lộ trình AI ngay
-            </GenerateButton>
+            <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>{tr("Tạo lộ trình AI ngay")}{' '}</GenerateButton>
           </div>
         </section>
       ) : plan.blocked ? (
         <section role="alert" className="space-y-4 rounded-md border border-danger/30 bg-danger-soft p-6 shadow-hairline">
           <div className="space-y-2">
-            <h2 className="font-display text-lg font-bold text-danger">Lộ trình hiện tại đang tạm khóa vì lý do an toàn</h2>
-            <p className="text-sm font-medium text-ink">{plan.block_message || 'Hồ sơ sức khỏe của bạn đã thay đổi khiến lộ trình cũ không còn phù hợp.'}</p>
+            <h2 className="font-display text-lg font-bold text-danger">{tr("Lộ trình hiện tại đang tạm khóa vì lý do an toàn")}</h2>
+            <p className="text-sm font-medium text-ink">{plan.block_message || tr("Hồ sơ sức khỏe của bạn đã thay đổi khiến lộ trình cũ không còn phù hợp.")}</p>
             {plan.warnings?.length > 0 && (
               <WarningList warnings={plan.warnings} showDisclaimer />
             )}
@@ -724,7 +712,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           {(!medicalStatus || medicalStatus.access?.can_generate !== false) && (
             <div className="flex flex-wrap gap-3">
               <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
-                Tạo lại lộ trình
+                {tr("Tạo lại lộ trình")}
               </GenerateButton>
             </div>
           )}
@@ -734,14 +722,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           <ProgramSummary plan={plan} profileWeight={profileWeight} />
 
           {plan.warnings?.length > 0 && (
-            <section aria-label="Cảnh báo an toàn của thực đơn" className="space-y-3 rounded-md bg-paper-2 p-5 shadow-hairline">
-              <h2 className="font-display font-semibold">Cảnh báo an toàn</h2>
+            <section aria-label={tr("Cảnh báo an toàn của thực đơn")} className="space-y-3 rounded-md bg-paper-2 p-5 shadow-hairline">
+              <h2 className="font-display font-semibold">{tr("Cảnh báo an toàn")}</h2>
               <WarningList warnings={plan.warnings} showDisclaimer />
             </section>
           )}
-          <p className="rounded-sm bg-paper-3 px-3 py-2 text-xs font-medium text-ink-2">
-            Lưu ý: Không có cảnh báo không chứng minh món ăn không chứa dị nguyên; mức calo trên thực đơn là giá trị ước tính tham khảo.
-          </p>
+          <p className="rounded-sm bg-paper-3 px-3 py-2 text-xs font-medium text-ink-2">{tr("Lưu ý: Không có cảnh báo không chứng minh món ăn không chứa dị nguyên; mức calo trên thực đơn là giá trị ước tính tham khảo.")}{' '}</p>
 
           <CheckinPanel
             checkin={plan.current_checkin}
@@ -763,13 +749,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
                       <div>
-                        <h3 className="font-display font-semibold">{activeDate === todayKey() ? 'Hôm nay' : 'Ngày'} · {fullDateLabel(activeDate)}</h3>
-                        <p className="text-sm font-medium text-ink-2">Thực đơn theo từng ngày và thời lượng đợt đã chọn.</p>
+                        <h3 className="font-display font-semibold">{activeDate === todayKey() ? tr("Hôm nay") : tr("Ngày")} · {fullDateLabel(activeDate)}</h3>
+                        <p className="text-sm font-medium text-ink-2">{tr("Thực đơn theo từng ngày và thời lượng đợt đã chọn.")}</p>
                       </div>
                       {completedStreak > 0 && !outsidePeriod && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-bold text-warning-strong shadow-xs">
-                          🔥 Chuỗi {completedStreak} ngày kiên trì
-                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-bold text-warning-strong shadow-xs">{tr("🔥 Chuỗi")}{' '}{completedStreak}{' '}{tr("ngày kiên trì")}{' '}</span>
                       )}
                     </div>
                     {progressStatus === 'COMPLETED' && (
@@ -780,23 +764,19 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                   </div>
                   {outsidePeriod && !futureDate && (
                     <p className="mb-3 flex items-center gap-2 rounded-sm bg-paper-3 px-3 py-2 text-sm font-medium text-ink-2">
-                      <LockKeyhole size={15} /> Ngày này thuộc Đợt đã kết thúc nên chỉ xem lại được.
-                    </p>
+                      <LockKeyhole size={15} />{' '}{tr("Ngày này thuộc Đợt đã kết thúc nên chỉ xem lại được.")}{' '}</p>
                   )}
                   {futureDate && (
-                    <p className="mb-3 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning-strong">
-                      Ngày này ở tương lai nên hiện tại bạn chỉ có thể xem trước thực đơn dự kiến.
-                    </p>
+                    <p className="mb-3 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning-strong">{tr("Ngày này ở tương lai nên hiện tại bạn chỉ có thể xem trước thực đơn dự kiến.")}{' '}</p>
                   )}
                   {pastDate && !periodLocked && !outsidePeriod && (
                     <p className="mb-3 flex items-center gap-2 rounded-sm bg-info-soft px-3 py-2 text-sm text-info">
-                      <CalendarClock size={15} /> Bạn đang cập nhật tiến độ ngày {fullDateLabel(activeDate)}.
+                      <CalendarClock size={15} />{' '}{tr("Bạn đang cập nhật tiến độ ngày")}{' '}{fullDateLabel(activeDate)}.
                     </p>
                   )}
                   {periodLocked && !outsidePeriod && (
                     <p className="mb-3 flex items-center gap-2 rounded-sm bg-paper-3 px-3 py-2 text-sm font-medium text-ink-2">
-                      <LockKeyhole size={15} /> Đợt này đã khóa nên không còn nhận thay đổi.
-                    </p>
+                      <LockKeyhole size={15} />{' '}{tr("Đợt này đã khóa nên không còn nhận thay đổi.")}{' '}</p>
                   )}
 
                   {checkedItems.length === totalItems && totalItems > 0 && (
@@ -806,27 +786,23 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           🏆
                         </span>
                         <div>
-                          <p className="font-display font-bold text-accent-strong">Xuất sắc! Đã hoàn thành 100% mục tiêu ngày</p>
-                          <p className="text-sm font-medium text-ink-2">Bạn đã hoàn thành đủ các bữa ăn và bài tập thể dục theo lộ trình hôm nay.</p>
+                          <p className="font-display font-bold text-accent-strong">{tr("Xuất sắc! Đã hoàn thành 100% mục tiêu ngày")}</p>
+                          <p className="text-sm font-medium text-ink-2">{tr("Bạn đã hoàn thành đủ các bữa ăn và bài tập thể dục theo lộ trình hôm nay.")}</p>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={fireConfetti}
                         className="shrink-0 rounded-full bg-accent-strong px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform duration-short hover:scale-105 active:scale-95"
-                      >
-                        🎉 Ăn mừng!
-                      </button>
+                      >{tr("🎉 Ăn mừng!")}{' '}</button>
                     </div>
                   )}
 
                   <p className="mb-3 flex items-start gap-2 rounded-md bg-accent-soft px-3 py-2 text-sm text-ink-2">
                     <Lightbulb size={16} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
                     <span>
-                      <span className="font-semibold text-ink">Mẹo:</span> Khi bạn ghi món ăn hoặc buổi tập trong{' '}
-                      <Link to="/diary" className="font-semibold text-accent-strong hover:underline">Nhật ký</Link>{' '}
-                      hàng ngày, Lộ trình sẽ tự đánh dấu bữa ăn, và tự đánh dấu vận động khi buổi tập đủ kcal của bài tập hôm đó.
-                    </span>
+                      <span className="font-semibold text-ink">{tr("Mẹo:")}</span>{' '}{tr("Khi bạn ghi món ăn hoặc buổi tập trong")}{' '}
+                      <Link to="/diary" className="font-semibold text-accent-strong hover:underline">{tr("Nhật ký")}</Link>{' '}{tr("hàng ngày, Lộ trình sẽ tự đánh dấu bữa ăn, và tự đánh dấu vận động khi buổi tập đủ kcal của bài tập hôm đó.")}{' '}</span>
                   </p>
                   <ol className="relative space-y-1 border-l-2 border-rule-2 pl-5 marker:content-none">
                     {(day.meals || []).map((meal, index) => (
@@ -860,7 +836,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           disabled={progressLocked}
                           onToggle={() => toggleItem('exercise')}
                           title={exercise.name}
-                          tag="Vận động"
+                          tag={tr("Vận động")}
                           trailing={[
                             exercise.duration ? `${exercise.duration} phút` : null,
                             exercise.calories ? `${exercise.calories} kcal` : null,
@@ -873,25 +849,20 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule-2 bg-paper-2 px-4 py-3 text-sm text-ink-2">
                     <span className="flex items-center gap-2">
-                      <MessageSquare size={16} className="shrink-0 text-accent-strong" aria-hidden="true" />
-                      Bạn muốn đổi món hoặc cần tư vấn thêm về thực đơn hôm nay?
-                    </span>
-                    <Link to="/chat" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-strong hover:underline">
-                      Hỏi Trợ lý AI ngay <ArrowRight size={14} />
+                      <MessageSquare size={16} className="shrink-0 text-accent-strong" aria-hidden="true" />{tr("Bạn muốn đổi món hoặc cần tư vấn thêm về thực đơn hôm nay?")}{' '}</span>
+                    <Link to="/chat" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-strong hover:underline">{tr("Hỏi Trợ lý AI ngay")}{' '}<ArrowRight size={14} />
                     </Link>
                   </div>
 
                   <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-rule-2 pt-4">
                     <Btn variant="ghost" disabled={progressBusy || progressLocked || checkedItems.length === 0} onClick={() => runProgress('reset')}>
-                      <RotateCcw size={15} /> Đặt lại
-                    </Btn>
+                      <RotateCcw size={15} />{' '}{tr("Đặt lại")}{' '}</Btn>
                     <Btn disabled={progressBusy || progressLocked} onClick={() => runProgress('save')}>
-                      <Save size={15} /> {progressStatus === 'COMPLETED' ? 'Lưu thay đổi' : 'Lưu tiến độ'}
+                      <Save size={15} /> {progressStatus === 'COMPLETED' ? tr("Lưu thay đổi") : tr("Lưu tiến độ")}
                     </Btn>
                     {progressStatus !== 'COMPLETED' && (
                       <Btn variant="primary" disabled={progressBusy || progressLocked} onClick={requestComplete}>
-                        <CheckCircle2 size={15} /> Ghi nhận ngày
-                      </Btn>
+                        <CheckCircle2 size={15} />{' '}{tr("Ghi nhận ngày")}{' '}</Btn>
                     )}
                   </div>
                 </section>
@@ -918,53 +889,45 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         open={generatorOpen}
         onClose={() => !generatorBusy && setGeneratorOpen(false)}
         icon={<CalendarClock size={20} />}
-        title={plan?.status === 'ACTIVE' ? 'Bắt đầu chương trình mới' : 'Tạo chương trình cá nhân hóa'}
+        title={plan?.status === 'ACTIVE' ? tr("Bắt đầu chương trình mới") : tr("Tạo chương trình cá nhân hóa")}
         footer={(
           <>
-            <Btn variant="ghost" disabled={generatorBusy} onClick={() => setGeneratorOpen(false)}>Hủy</Btn>
+            <Btn variant="ghost" disabled={generatorBusy} onClick={() => setGeneratorOpen(false)}>{tr("Hủy")}</Btn>
             <Btn variant="primary" disabled={generatorBusy || !generatorValid} onClick={submitGenerator}>
-              {generatorBusy ? <RefreshCw size={15} className="animate-spin" /> : <CalendarClock size={15} />}
-              Xác nhận tạo
-            </Btn>
+              {generatorBusy ? <RefreshCw size={15} className="animate-spin" /> : <CalendarClock size={15} />}{tr("Xác nhận tạo")}{' '}</Btn>
           </>
         )}
       >
         <div className="space-y-4">
           {plan?.status === 'ACTIVE' && (
-            <p className="rounded-sm bg-warning-soft px-3 py-2 text-warning-strong">
-              Chương trình hiện tại sẽ được lưu vào lịch sử và thay bằng chương trình mới sau khi AI tạo xong.
-            </p>
+            <p className="rounded-sm bg-warning-soft px-3 py-2 text-warning-strong">{tr("Chương trình hiện tại sẽ được lưu vào lịch sử và thay bằng chương trình mới sau khi AI tạo xong.")}{' '}</p>
           )}
           <div className="rounded-md bg-paper-3 p-3.5 text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="min-w-0 font-semibold text-ink">Chỉ số từ Hồ sơ sức khỏe</span>
+              <span className="min-w-0 font-semibold text-ink">{tr("Chỉ số từ Hồ sơ sức khỏe")}</span>
               <Link
                 to="/profile"
                 onClick={() => setGeneratorOpen(false)}
                 className="shrink-0 whitespace-nowrap text-xs font-semibold text-accent-strong hover:underline"
-              >
-                Cập nhật trong Hồ sơ
-              </Link>
+              >{tr("Cập nhật trong Hồ sơ")}{' '}</Link>
             </div>
             {generatorValid ? (
               <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-sm bg-paper-2 p-2">
-                  <span className="block text-xs text-muted">Chiều cao</span>
+                  <span className="block text-xs text-muted">{tr("Chiều cao")}</span>
                   <strong className="text-ink">{generatorForm.height_cm} cm</strong>
                 </div>
                 <div className="rounded-sm bg-paper-2 p-2">
-                  <span className="block text-xs text-muted">Cân nặng</span>
+                  <span className="block text-xs text-muted">{tr("Cân nặng")}</span>
                   <strong className="text-ink">{generatorForm.weight_kg} kg</strong>
                 </div>
                 <div className="rounded-sm bg-paper-2 p-2">
-                  <span className="block text-xs text-muted">Mục tiêu</span>
-                  <strong className="text-accent-strong">{GOAL_INFO[profileGoal]?.label || profileGoal}</strong>
+                  <span className="block text-xs text-muted">{tr("Mục tiêu")}</span>
+                  <strong className="text-accent-strong">{tr(GOAL_INFO[profileGoal]?.label || profileGoal)}</strong>
                 </div>
               </div>
             ) : (
-              <p className="mt-2 text-xs text-danger">
-                Hồ sơ của bạn chưa có đủ chiều cao hoặc cân nặng hợp lệ. Vui lòng cập nhật trong Hồ sơ trước khi tạo lộ trình.
-              </p>
+              <p className="mt-2 text-xs text-danger">{tr("Hồ sơ của bạn chưa có đủ chiều cao hoặc cân nặng hợp lệ. Vui lòng cập nhật trong Hồ sơ trước khi tạo lộ trình.")}{' '}</p>
             )}
           </div>
           <label className="block space-y-1">
@@ -973,22 +936,22 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
               onChange={(event) => setGeneratorForm((form) => ({ ...form, duration_months: Number(event.target.value), checkin_count: Number(event.target.value) * 2 }))}
               className="w-full">
               {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
-                <option key={month} value={month}>{month} tháng · {month * 30} ngày</option>
+                <option key={month} value={month}>{month}{' '}{tr("tháng ·")}{' '}{month * 30}{' '}{tr("ngày")}</option>
               ))}
             </Select>
-            <span className="text-sm font-medium text-ink-2">Mỗi tháng quy ước 30 ngày.</span>
+            <span className="text-sm font-medium text-ink-2">{tr("Mỗi tháng quy ước 30 ngày.")}</span>
           </label>
           <label className="block space-y-1">
             <span className="font-medium text-ink">{t('Số đợt Check-in')}</span>
             <Select className="w-full" value={generatorForm.checkin_count} onChange={e => setGeneratorForm(f => ({ ...f, checkin_count: Number(e.target.value) }))}>
-              {Array.from({length: Math.floor(generatorForm.duration_months * 30 / 7) - generatorForm.duration_months + 1}, (_, i) => i + generatorForm.duration_months).map(n => <option key={n} value={n}>{n} đợt</option>)}
+              {Array.from({length: Math.floor(generatorForm.duration_months * 30 / 7) - generatorForm.duration_months + 1}, (_, i) => i + generatorForm.duration_months).map(n => <option key={n} value={n}>{n}{' '}{tr("đợt")}</option>)}
             </Select>
-            <span className="text-sm text-muted">Mỗi đợt từ 7–30 ngày, hệ thống chia đều và phân bổ ngày dư.</span>
+            <span className="text-sm text-muted">{tr("Mỗi đợt từ 7–30 ngày, hệ thống chia đều và phân bổ ngày dư.")}</span>
           </label>
           <div className="rounded-lg bg-accent-soft p-3 text-sm text-ink" aria-live="polite">
-            <strong>Lịch dự kiến: {generatorForm.duration_months * 30} ngày / {generatorForm.checkin_count} đợt</strong>
+            <strong>{tr("Lịch dự kiến:")}{' '}{generatorForm.duration_months * 30}{' '}{tr("ngày /")}{' '}{generatorForm.checkin_count}{' '}{tr("đợt")}</strong>
             <div className="mt-2 flex max-h-32 flex-wrap gap-2 overflow-y-auto">
-              {Array.from({length: generatorForm.checkin_count}, (_,i) => <span key={i} className="rounded-md bg-paper-2 px-2 py-1">Đợt {i+1}: {Math.floor(generatorForm.duration_months*30/generatorForm.checkin_count) + (i < generatorForm.duration_months*30%generatorForm.checkin_count ? 1 : 0)} ngày</span>)}
+              {Array.from({length: generatorForm.checkin_count}, (_,i) => <span key={i} className="rounded-md bg-paper-2 px-2 py-1">{tr("Đợt")}{' '}{i+1}: {Math.floor(generatorForm.duration_months*30/generatorForm.checkin_count) + (i < generatorForm.duration_months*30%generatorForm.checkin_count ? 1 : 0)}{' '}{tr("ngày")}</span>)}
             </div>
           </div>
           <GoalProjection projection={modalProjection} />
@@ -999,17 +962,15 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         onClose={() => setMissingItems(null)}
         icon={<CheckCircle2 size={20} />}
         tone="warning"
-        title="Vẫn còn mục chưa hoàn thành"
+        title={tr("Vẫn còn mục chưa hoàn thành")}
         footer={(
           <>
-            <Btn variant="ghost" onClick={() => setMissingItems(null)}>Quay lại đánh dấu</Btn>
-            <Btn variant="primary" onClick={() => { setMissingItems(null); runProgress('complete'); }}>
-              Vẫn ghi nhận ngày
-            </Btn>
+            <Btn variant="ghost" onClick={() => setMissingItems(null)}>{tr("Quay lại đánh dấu")}</Btn>
+            <Btn variant="primary" onClick={() => { setMissingItems(null); runProgress('complete'); }}>{tr("Vẫn ghi nhận ngày")}{' '}</Btn>
           </>
         )}
       >
-        <p className="mb-2">Các mục sau chưa được đánh dấu:</p>
+        <p className="mb-2">{tr("Các mục sau chưa được đánh dấu:")}</p>
         <ul className="list-disc space-y-1 pl-5">
           {(missingItems || []).map((item) => <li key={item}>{item}</li>)}
         </ul>
@@ -1019,17 +980,13 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
         icon={<HelpCircle size={20} />}
-        title="Cách hoạt động của lộ trình"
+        title={tr("Cách hoạt động của lộ trình")}
         footer={(
-          <Btn variant="primary" onClick={() => setHelpOpen(false)}>
-            Đã hiểu
-          </Btn>
+          <Btn variant="primary" onClick={() => setHelpOpen(false)}>{tr("Đã hiểu")}{' '}</Btn>
         )}
       >
         <div className="space-y-4 pt-1 font-body">
-          <p className="text-sm text-ink-2 leading-relaxed">
-            Lộ trình NutriSmart kết nối trực tiếp với Nhật ký ăn uống của bạn qua 3 bước vận hành:
-          </p>
+          <p className="text-sm text-ink-2 leading-relaxed">{tr("Lộ trình NutriSmart kết nối trực tiếp với Nhật ký ăn uống của bạn qua 3 bước vận hành:")}{' '}</p>
 
           <ol className="space-y-4">
             <li className="flex gap-3">
@@ -1037,10 +994,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                 1
               </span>
               <div>
-                <h4 className="font-bold text-ink text-sm">Cập nhật hồ sơ sức khỏe</h4>
-                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">
-                  Khai báo mục tiêu, dị ứng và bệnh lý nền để hệ thống tính calo và loại trừ món không an toàn.
-                </p>
+                <h4 className="font-bold text-ink text-sm">{tr("Cập nhật hồ sơ sức khỏe")}</h4>
+                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">{tr("Khai báo mục tiêu, dị ứng và bệnh lý nền để hệ thống tính calo và loại trừ món không an toàn.")}{' '}</p>
               </div>
             </li>
 
@@ -1050,9 +1005,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
               </span>
               <div>
                 <h4 className="font-bold text-ink text-sm">Bấm &apos;Tạo lộ trình AI&apos;</h4>
-                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">
-                  Nhận thực đơn và vận động cá nhân hóa theo số đợt đã chọn.
-                </p>
+                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">{tr("Nhận thực đơn và vận động cá nhân hóa theo số đợt đã chọn.")}{' '}</p>
               </div>
             </li>
 
@@ -1061,17 +1014,13 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                 3
               </span>
               <div>
-                <h4 className="font-bold text-ink text-sm">Ghi nhận bữa ăn bên tab Nhật ký</h4>
-                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">
-                  Chụp hoặc tải ảnh món ăn ở tab Nhật ký. Hệ thống sẽ tự động tính calo và đánh dấu hoàn thành bữa ăn tương ứng ngay trên lộ trình.
-                </p>
+                <h4 className="font-bold text-ink text-sm">{tr("Ghi nhận bữa ăn bên tab Nhật ký")}</h4>
+                <p className="text-sm text-ink-2 mt-0.5 leading-relaxed">{tr("Chụp hoặc tải ảnh món ăn ở tab Nhật ký. Hệ thống sẽ tự động tính calo và đánh dấu hoàn thành bữa ăn tương ứng ngay trên lộ trình.")}{' '}</p>
               </div>
             </li>
           </ol>
 
-          <div className="rounded-md bg-accent-soft p-3.5 text-sm font-medium text-accent-strong leading-relaxed">
-            Mỗi đợt 7–30 ngày, bạn sẽ có một lần <b>Theo dõi tiến độ</b> để AI đánh giá kết quả và đề xuất điều chỉnh.
-          </div>
+          <div className="rounded-md bg-accent-soft p-3.5 text-sm font-medium text-accent-strong leading-relaxed">{tr("Mỗi đợt 7–30 ngày, bạn sẽ có một lần")}{' '}<b>{tr("Theo dõi tiến độ")}</b>{' '}{tr("để AI đánh giá kết quả và đề xuất điều chỉnh.")}{' '}</div>
         </div>
       </Modal>
 
@@ -1135,19 +1084,21 @@ function buildGoalProjection({ goal, durationMonths, weightKg }) {
 }
 
 function GoalProjection({ projection, className = '' }) {
+  const { tr } = usePageTranslation();
   return (
     <div className={`flex items-start gap-2.5 rounded-md bg-accent-soft px-3.5 py-2.5 ${className}`}>
       <Target size={18} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
       <div className="min-w-0">
-        <p className="text-xs font-medium text-ink-2">{projection.label}</p>
+        <p className="text-xs font-medium text-ink-2">{tr(projection.label)}</p>
         <p className="font-semibold text-accent-strong">{projection.headline}</p>
-        <p className="mt-0.5 text-xs text-ink-2">{projection.detail}</p>
+        <p className="mt-0.5 text-xs text-ink-2">{tr(projection.detail)}</p>
       </div>
     </div>
   );
 }
 
 function ProgramSummary({ plan, profileWeight }) {
+  const { tr } = usePageTranslation();
   const program = plan.program;
   const goalLabel = GOAL_INFO[plan.goal]?.label || plan.goal;
   // Mốc tính dự kiến là cân nặng lúc bắt đầu chương trình, không đổi khi người dùng cập nhật cân nặng giữa chừng.
@@ -1160,72 +1111,71 @@ function ProgramSummary({ plan, profileWeight }) {
     weightKg: startWeight != null ? Number(startWeight) : null,
   });
   const stats = [
-    { label: 'Mục tiêu', value: goalLabel },
-    { label: 'Calo mỗi ngày', value: `${plan.daily_kcal_target} kcal` },
+    { label: tr("Mục tiêu"), value: goalLabel },
+    { label: tr("Calo mỗi ngày"), value: `${plan.daily_kcal_target} kcal` },
     plan.bmi ? { label: 'BMI', value: plan.bmi } : null,
   ].filter(Boolean);
   return (
     <section className="rounded-md bg-paper-2 p-5 shadow-hairline">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display font-semibold">Chương trình {program ? `${program.duration_months} tháng` : `phiên bản ${plan.version}`}</h2>
+          <h2 className="font-display font-semibold">{tr("Chương trình")}{' '}{program ? `${program.duration_months} ${tr("tháng")}` : `${tr("Phiên bản")} ${plan.version}`}</h2>
           <p className="mt-1 text-sm text-muted">
             {program?.started_at || plan.start_date} → {program?.planned_end_date || plan.end_date}
           </p>
         </div>
         {program && (
-          <span className="rounded-full bg-accent-soft px-3 py-1 text-sm font-semibold text-accent-strong">
-            Đợt {Math.min(plan.current_checkin?.period_number || program.completed_periods, program.total_periods)}/{program.total_periods}
+          <span className="rounded-full bg-accent-soft px-3 py-1 text-sm font-semibold text-accent-strong">{tr("Đợt")}{' '}{Math.min(plan.current_checkin?.period_number || program.completed_periods, program.total_periods)}/{program.total_periods}
           </span>
         )}
       </div>
       <div className={`mt-4 grid gap-2 text-center ${stats.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {stats.map((item) => (
           <div key={item.label} className="rounded-sm bg-paper-3 px-2 py-2">
-            <span className="block text-xs text-muted">{item.label}</span>
-            <strong className="text-sm text-ink">{item.value}</strong>
+            <span className="block text-xs text-muted">{tr(item.label)}</span>
+            <strong className="text-sm text-ink">{tr(item.value)}</strong>
           </div>
         ))}
       </div>
       <GoalProjection projection={projection} className="mt-3" />
-      {plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>Phân bổ thực tế</strong><p>Món theo sở thích: {Math.round(plan.content.allocation.meal_preference_actual*100)}% · Vận động theo sở thích: {Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">Nguồn món phù hợp còn hạn chế: {plan.content.allocation.repeated_meals} lượt món được sử dụng lại. An toàn được ưu tiên.</p>}</div>}
-      <p className="mt-2 text-xs text-muted">Thực đơn bên dưới bám sát mức calo này.</p>
+      {plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>{tr("Phân bổ thực tế")}</strong><p>{tr("Món theo sở thích:")}{' '}{Math.round(plan.content.allocation.meal_preference_actual*100)}{tr("% · Vận động theo sở thích:")}{' '}{Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">{tr("Nguồn món phù hợp còn hạn chế:")}{' '}{plan.content.allocation.repeated_meals}{' '}{tr("lượt món được sử dụng lại. An toàn được ưu tiên.")}</p>}</div>}
+      <p className="mt-2 text-xs text-muted">{tr("Thực đơn bên dưới bám sát mức calo này.")}</p>
     </section>
   );
 }
 
 function ProgramCompletion({ plan, extendMonths, setExtendMonths, extending, onExtend, onNew }) {
+  const { tr } = usePageTranslation();
   const summary = plan.program_summary || {};
   const remaining = plan.program.custom_schedule ? 0 : Math.max(0, 12 - Number(plan.program.duration_months));
   return (
     <section className="space-y-4 rounded-md bg-accent-soft p-5 text-accent-strong shadow-hairline">
       <div>
-        <h2 className="font-display font-semibold">Chương trình đã hoàn thành</h2>
-        <p className="mt-1 text-sm">Đây là tổng kết từ ngày bắt đầu đến hết Đợt cuối.</p>
+        <h2 className="font-display font-semibold">{tr("Chương trình đã hoàn thành")}</h2>
+        <p className="mt-1 text-sm">{tr("Đây là tổng kết từ ngày bắt đầu đến hết Đợt cuối.")}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <SummaryMetric label="Cân nặng" value={summary.start_weight_kg != null
-          ? `${summary.start_weight_kg} → ${summary.end_weight_kg ?? '-'} kg` : 'Chưa có dữ liệu'} />
-        <SummaryMetric label="Ngày có nhật ký" value={summary.logged_days ?? 0} />
-        <SummaryMetric label="Ngày đã ghi nhận" value={summary.completed_days ?? 0} />
-        <SummaryMetric label="Tỷ lệ item" value={`${summary.completion_rate_pct ?? 0}%`} />
-        <SummaryMetric label="Kcal nạp trung bình" value={`${summary.avg_kcal_intake ?? 0} kcal`} />
-        <SummaryMetric label="Kcal tiêu hao trung bình" value={`${summary.avg_kcal_burned ?? 0} kcal`} />
+        <SummaryMetric label={tr("Cân nặng")} value={summary.start_weight_kg != null
+          ? `${summary.start_weight_kg} → ${summary.end_weight_kg ?? '-'} kg` : tr("Chưa có dữ liệu")} />
+        <SummaryMetric label={tr("Ngày có nhật ký")} value={summary.logged_days ?? 0} />
+        <SummaryMetric label={tr("Ngày đã ghi nhận")} value={summary.completed_days ?? 0} />
+        <SummaryMetric label={tr("Tỷ lệ item")} value={`${summary.completion_rate_pct ?? 0}%`} />
+        <SummaryMetric label={tr("Kcal nạp trung bình")} value={`${summary.avg_kcal_intake ?? 0} kcal`} />
+        <SummaryMetric label={tr("Kcal tiêu hao trung bình")} value={`${summary.avg_kcal_burned ?? 0} kcal`} />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-accent/30 pt-4">
         {remaining > 0 && (
           <>
             <Select value={extendMonths} disabled={extending} onChange={(event) => setExtendMonths(Number(event.target.value))}>
               {Array.from({ length: remaining }, (_, index) => index + 1).map((month) => (
-                <option key={month} value={month}>Gia hạn {month} tháng</option>
+                <option key={month} value={month}>{tr("Gia hạn")}{' '}{month}{' '}{tr("tháng")}</option>
               ))}
             </Select>
             <Btn disabled={extending} onClick={onExtend}>
-              {extending && <RefreshCw size={15} className="animate-spin" />} Gia hạn chương trình
-            </Btn>
+              {extending && <RefreshCw size={15} className="animate-spin" />}{' '}{tr("Gia hạn chương trình")}{' '}</Btn>
           </>
         )}
-        <Btn variant="primary" disabled={extending} onClick={onNew}>Bắt đầu mục tiêu mới</Btn>
+        <Btn variant="primary" disabled={extending} onClick={onNew}>{tr("Bắt đầu mục tiêu mới")}</Btn>
       </div>
     </section>
   );
@@ -1241,6 +1191,7 @@ function SummaryMetric({ label, value }) {
 }
 
 function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle }) {
+  const { tr } = usePageTranslation();
   return (
     <li className="relative py-1">
       <span className="absolute -left-[1.72rem] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-paper-2 bg-rule" />
@@ -1270,8 +1221,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
           )}
           {fromDiary && (
             <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-strong">
-              <CheckCircle2 size={12} aria-hidden="true" /> Đã đồng bộ từ Nhật ký
-            </span>
+              <CheckCircle2 size={12} aria-hidden="true" />{' '}{tr("Đã đồng bộ từ Nhật ký")}{' '}</span>
           )}
         </span>
         {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
@@ -1281,6 +1231,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
 }
 
 function GenerateButton({ primary, loading, onClick, children }) {
+  const { tr } = usePageTranslation();
   return (
     <button type="button" onClick={onClick} disabled={loading}
       className={[
@@ -1288,7 +1239,7 @@ function GenerateButton({ primary, loading, onClick, children }) {
         primary ? 'bg-accent-strong text-accent-ink' : 'bg-paper-2 text-accent-strong hover:bg-accent-soft',
       ].join(' ')}>
       {loading ? <RefreshCw size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-      {loading ? 'AI đang tạo lộ trình…' : children}
+      {loading ? tr("AI đang tạo lộ trình…") : children}
     </button>
   );
 }

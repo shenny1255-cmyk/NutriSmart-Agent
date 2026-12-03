@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useState } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '../lib/api.js';
@@ -22,6 +23,7 @@ const sliderMax = (item) => Math.max(300, Math.ceil((item.ai_grams || item.grams
 
 // Chỉnh gram từng thành phần; kcal tính lại ngay, số cuối cùng do server tính khi lưu.
 export default function PortionAdjuster({ items, onChange }) {
+  const { tr } = usePageTranslation();
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState([]);
 
@@ -73,14 +75,14 @@ export default function PortionAdjuster({ items, onChange }) {
     <section className="space-y-4 rounded-xl border border-black/5 bg-black/5 p-4" aria-labelledby="portion-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 id="portion-heading" className="text-sm font-bold text-ink">Thành phần và khẩu phần</h3>
-          <p className="mt-0.5 text-xs text-ink-2">Gram do AI ước lượng từ ảnh, bạn có thể chỉnh lại.</p>
+          <h3 id="portion-heading" className="text-sm font-bold text-ink">{tr("Thành phần và khẩu phần")}</h3>
+          <p className="mt-0.5 text-xs text-ink-2">{tr("Gram do AI ước lượng từ ảnh, bạn có thể chỉnh lại.")}</p>
         </div>
-        <div className="flex gap-1.5" role="group" aria-label="Chỉnh nhanh cả đĩa">
+        <div className="flex gap-1.5" role="group" aria-label={tr("Chỉnh nhanh cả đĩa")}>
           {SCALES.map((scale) => (
             <button key={scale.value} type="button" onClick={() => applyScale(scale.value)}
-              className="min-h-10 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-ink-2 shadow-hairline hover:bg-paper-3">
-              {scale.label} <span className="font-normal text-muted">{scale.hint}</span>
+              className="min-h-10 rounded-lg bg-paper-2 px-3 py-1 text-xs font-semibold text-ink-2 shadow-hairline hover:bg-paper-3">
+              {tr(scale.label)} <span className="font-normal text-muted">{scale.hint}</span>
             </button>
           ))}
         </div>
@@ -90,12 +92,12 @@ export default function PortionAdjuster({ items, onChange }) {
         {items.map((item, index) => {
           const kcal = Math.round((item.per_100g.energy_kcal * item.grams) / 100);
           return (
-            <li key={`${item.name}-${item.fct_code ?? 'ai'}`} className="rounded-lg bg-white p-3 shadow-hairline">
+            <li key={`${item.name}-${item.fct_code ?? 'ai'}`} className="rounded-lg bg-paper-2 p-3 shadow-hairline">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 basis-full text-sm font-semibold text-ink sm:flex-1 sm:basis-0">{item.name}</span>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${item.source === 'FCT' ? 'bg-accent-soft text-accent-strong' : 'bg-warning-soft text-warning-strong'}`}
-                  title={item.source === 'FCT' ? `Theo Bảng thành phần thực phẩm: ${item.fct_name}` : 'Chưa có trong bảng, dinh dưỡng do AI ước tính'}>
-                  {item.source === 'FCT' ? 'Bảng Viện Dinh dưỡng' : 'AI ước tính'}
+                  title={item.source === 'FCT' ? `Theo Bảng thành phần thực phẩm: ${item.fct_name}` : tr("Chưa có trong bảng, dinh dưỡng do AI ước tính")}>
+                  {item.source === 'FCT' ? tr("Bảng Viện Dinh dưỡng") : tr("AI ước tính")}
                 </span>
                 <span className="ml-auto w-16 text-right text-sm font-bold text-ink [font-variant-numeric:tabular-nums] sm:ml-0">{kcal} kcal</span>
                 <button type="button" onClick={() => onChange(items.filter((_, i) => i !== index))}
@@ -111,7 +113,7 @@ export default function PortionAdjuster({ items, onChange }) {
                 <label className="flex items-center gap-1 text-xs text-ink-2">
                   <input type="number" min="1" max="3000" value={item.grams} onChange={(e) => setGrams(index, e.target.value)}
                     aria-label={`Số gram ${item.name}`}
-                    className="min-h-10 w-20 rounded-md border border-black/10 bg-white px-2 text-right text-sm text-ink" />
+                    className="min-h-10 w-20 rounded-md border border-black/10 bg-paper-2 px-2 text-right text-sm text-ink" />
                   g
                 </label>
               </div>
@@ -121,13 +123,13 @@ export default function PortionAdjuster({ items, onChange }) {
       </ul>
 
       <div className="relative">
-        <label className="flex min-h-10 items-center gap-2 rounded-lg border border-black/10 bg-white px-3">
+        <label className="flex min-h-10 items-center gap-2 rounded-lg border border-black/10 bg-paper-2 px-3">
           <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Thêm thành phần còn thiếu"
-            aria-label="Tìm thành phần trong Bảng thành phần thực phẩm" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Thêm thành phần còn thiếu")}
+            aria-label={tr("Tìm thành phần trong Bảng thành phần thực phẩm")} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none" />
         </label>
         {matches.length > 0 && (
-          <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg bg-white py-1 shadow-card">
+          <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg bg-paper-2 py-1 shadow-card">
             {matches.map((food) => (
               <li key={food.code}>
                 <button type="button" onClick={() => addFood(food)}

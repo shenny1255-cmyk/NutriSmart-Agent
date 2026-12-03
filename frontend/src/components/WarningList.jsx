@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useState } from 'react';
 import { AlertOctagon, AlertTriangle, ChevronDown, Info } from 'lucide-react';
 
@@ -28,6 +29,7 @@ export const DISCLAIMER =
   'NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.';
 
 export default function WarningList({ warnings, limit = 4, compact = false, showDisclaimer = false }) {
+  const { tr } = usePageTranslation();
   const [expanded, setExpanded] = useState(false);
   if (!warnings?.length) return null;
 
@@ -52,14 +54,14 @@ export default function WarningList({ warnings, limit = 4, compact = false, show
             <Icon size={compact ? 16 : 20} className={`mt-0.5 shrink-0 ${lv.text}`} aria-hidden="true" />
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className={`${compact ? 'text-xs' : 'text-sm'} font-medium text-ink`}>
-                <span className={`font-semibold ${lv.text}`}>{lv.label}: </span>
+                <span className={`font-semibold ${lv.text}`}>{tr(lv.label)}: </span>
                 {w.message}
               </p>
               {w.context && (
-                <p className="mt-1 text-xs text-ink-2">Xuất hiện ở: {w.context}</p>
+                <p className="mt-1 text-xs text-ink-2">{tr("Xuất hiện ở:")}{' '}{w.context}</p>
               )}
               {w.source && !compact && (
-                <p className="mt-1 text-xs text-ink-2">Nguồn tham khảo: {w.source}</p>
+                <p className="mt-1 text-xs text-ink-2">{tr("Nguồn tham khảo:")}{' '}{w.source}</p>
               )}
             </div>
           </aside>
@@ -74,11 +76,11 @@ export default function WarningList({ warnings, limit = 4, compact = false, show
           aria-expanded={expanded}
         >
           <ChevronDown size={14} className={expanded ? 'rotate-180 transition-transform' : 'transition-transform'} />
-          {expanded ? 'Thu gọn' : `Xem thêm ${hidden} cảnh báo`}
+          {expanded ? tr("Thu gọn") : `${tr("Xem tất cả")} (${hidden})`}
         </button>
       )}
 
-      {showDisclaimer && <p className="text-xs text-ink-2">{DISCLAIMER}</p>}
+      {showDisclaimer && <p className="text-xs text-ink-2">{tr(DISCLAIMER)}</p>}
     </div>
   );
 }

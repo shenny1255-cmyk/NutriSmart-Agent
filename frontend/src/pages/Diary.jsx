@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
@@ -49,6 +50,7 @@ const homNay = () => {
 };
 
 export default function Diary() {
+  const { tr } = usePageTranslation();
   const [ngay, setNgay] = useState(homNay());
   const [meals, setMeals] = useState([]);
   const [acts, setActs] = useState([]);
@@ -108,21 +110,19 @@ export default function Diary() {
     <div className="max-w-4xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight">Nhật ký hằng ngày</h1>
-          <p className="mt-1 text-sm font-medium text-ink-2">Nhật ký dinh dưỡng hàng ngày (Ghi nhận thực tế nạp & tiêu hao trong ngày)</p>
+          <h1 className="font-display text-2xl font-bold tracking-tight">{tr("Nhật ký hằng ngày")}</h1>
+          <p className="mt-1 text-sm font-medium text-ink-2">{tr("Nhật ký dinh dưỡng hàng ngày (Ghi nhận thực tế nạp & tiêu hao trong ngày)")}</p>
         </div>
-        <label className="flex items-center gap-2 text-sm text-muted">
-          Ngày
-          <Field type="date" value={ngay} max={homNay()} onChange={(e) => setNgay(e.target.value || homNay())} />
+        <label className="flex items-center gap-2 text-sm text-muted">{tr("Ngày")}{' '}<Field type="date" value={ngay} max={homNay()} onChange={(e) => setNgay(e.target.value || homNay())} />
         </label>
       </header>
       {ngay === homNay() && <StepEntry onSaved={() => {taiNhatKy(ngay); api.activePlan().then(setActivePlan).catch(()=>{});}} />}
 
-      {err && <Alert tone="warning">{err}</Alert>}
+      {err && <Alert tone="warning">{tr(err)}</Alert>}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <TongKet icon={UtensilsCrossed} label="Đã nạp" value={tongNap} tone="accent" />
-        <TongKet icon={Dumbbell} label="Đã tiêu hao" value={tongDot} tone="info" />
+        <TongKet icon={UtensilsCrossed} label={tr("Đã nạp")} value={tongNap} tone="accent" />
+        <TongKet icon={Dumbbell} label={tr("Đã tiêu hao")} value={tongDot} tone="info" />
       </div>
 
       <BuaAn
@@ -190,6 +190,7 @@ function KhungThe({ icon: Icon, title, subtitle, children }) {
 }
 
 function DongNhatKy({ chinh, phu, tri, nguon, onOpenDetail, onDelete, dangXoa }) {
+  const { tr } = usePageTranslation();
   const imgSrc = getFoodImage(chinh);
   return (
     <li className="flex items-center gap-3 rounded-sm px-3 py-2.5 transition-colors duration-short ease-out hover:bg-paper-3">
@@ -198,7 +199,7 @@ function DongNhatKy({ chinh, phu, tri, nguon, onOpenDetail, onDelete, dangXoa })
           type="button"
           onClick={onOpenDetail}
           className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-paper-3 shadow-xs transition-transform duration-short hover:scale-105 active:scale-95"
-          title="Bấm để phóng to ảnh & xem dinh dưỡng chi tiết"
+          title={tr("Bấm để phóng to ảnh & xem dinh dưỡng chi tiết")}
         >
           <img src={imgSrc} alt={chinh} className="h-full w-full object-cover" />
           <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
@@ -212,18 +213,18 @@ function DongNhatKy({ chinh, phu, tri, nguon, onOpenDetail, onDelete, dangXoa })
           {phu}
           {nguon && (
             <span className="rounded-full bg-paper-3 px-2 py-0.5 font-medium text-ink-2">
-              {SOURCE_LABEL[nguon] || nguon}
+              {tr(SOURCE_LABEL[nguon] || nguon)}
             </span>
           )}
         </span>
       </span>
       <span className="shrink-0 text-sm font-medium text-ink-2 [font-variant-numeric:tabular-nums]">{tri}</span>
       {onOpenDetail && (
-        <Btn variant="subtle" size="sm" onClick={onOpenDetail} aria-label="Xem chi tiết">
+        <Btn variant="subtle" size="sm" onClick={onOpenDetail} aria-label={tr("Xem chi tiết")}>
           <Maximize2 size={13} />
         </Btn>
       )}
-      <Btn variant="danger-subtle" size="sm" onClick={onDelete} disabled={dangXoa} aria-label="Xóa khỏi nhật ký">
+      <Btn variant="danger-subtle" size="sm" onClick={onDelete} disabled={dangXoa} aria-label={tr("Xóa khỏi nhật ký")}>
         <Trash2 size={13} />
       </Btn>
     </li>
@@ -231,6 +232,7 @@ function DongNhatKy({ chinh, phu, tri, nguon, onOpenDetail, onDelete, dangXoa })
 }
 
 function FoodLightboxModal({ meal, open, onClose }) {
+  const { tr } = usePageTranslation();
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === 'Escape') onClose();
@@ -257,7 +259,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
           type="button"
           onClick={onClose}
           className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-transform hover:scale-110 active:scale-95"
-          aria-label="Đóng"
+          aria-label={tr("Đóng")}
         >
           <X size={18} />
         </button>
@@ -271,7 +273,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
           <div className="absolute bottom-4 left-4 right-4 text-white">
             <span className="inline-block rounded-full bg-accent-strong px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-white shadow-sm">
-              {MEAL_LABEL[meal.meal_type] ?? meal.meal_type}
+              {tr(MEAL_LABEL[meal.meal_type] ?? meal.meal_type)}
             </span>
             <h3 className="mt-1 font-display text-xl font-bold text-white">{meal.food_name}</h3>
           </div>
@@ -280,12 +282,12 @@ function FoodLightboxModal({ meal, open, onClose }) {
         <div className="space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-2 pb-3 text-xs text-muted">
             <div className="flex items-center gap-1.5">
-              <span>Nguồn:</span>
-              <span className="font-semibold text-ink-2">{SOURCE_LABEL[meal.source_type] || meal.source_type || 'Thủ công'}</span>
+              <span>{tr("Nguồn:")}</span>
+              <span className="font-semibold text-ink-2">{tr(SOURCE_LABEL[meal.source_type] || meal.source_type || "Thủ công")}</span>
             </div>
             <div>
-              <span>Khẩu phần: </span>
-              <b className="text-ink-2">{meal.quantity} phần</b>
+              <span>{tr("Khẩu phần:")}{' '}</span>
+              <b className="text-ink-2">{meal.quantity}{' '}{tr("phần")}</b>
             </div>
           </div>
 
@@ -298,7 +300,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
               <span className="block text-[10px] text-muted">kcal</span>
             </div>
             <div className="rounded-xl bg-paper-2 p-2.5 border border-rule-2">
-              <span className="block text-xs font-medium text-muted uppercase">Đạm</span>
+              <span className="block text-xs font-medium text-muted uppercase">{tr("Đạm")}</span>
               <span className="font-display text-base font-bold text-ink [font-variant-numeric:tabular-nums]">
                 {meal.protein_g != null ? `${meal.protein_g}g` : '-'}
               </span>
@@ -310,7 +312,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
               </span>
             </div>
             <div className="rounded-xl bg-paper-2 p-2.5 border border-rule-2">
-              <span className="block text-xs font-medium text-muted uppercase">Béo</span>
+              <span className="block text-xs font-medium text-muted uppercase">{tr("Béo")}</span>
               <span className="font-display text-base font-bold text-ink [font-variant-numeric:tabular-nums]">
                 {meal.fat_g != null ? `${meal.fat_g}g` : '-'}
               </span>
@@ -318,9 +320,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
           </div>
 
           <div className="flex justify-end pt-1">
-            <Btn variant="primary" size="sm" onClick={onClose} className="w-full">
-              Đóng xem ảnh
-            </Btn>
+            <Btn variant="primary" size="sm" onClick={onClose} className="w-full">{tr("Đóng xem ảnh")}{' '}</Btn>
           </div>
         </div>
       </div>
@@ -329,6 +329,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
 }
 
 function BuaAn({ ngay, meals, foods, onSaved, onError }) {
+  const { tr } = usePageTranslation();
   const [foodId, setFoodId] = useState('');
   const [tenMoi, setTenMoi] = useState('');
   const [kcal, setKcal] = useState('');
@@ -361,11 +362,11 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
       setTenMoi(''); setKcal(''); setPhan('1');
       // Chỉ báo đã cập nhật Lộ trình khi backend xác nhận thật sự đồng bộ (bữa phụ hoặc chưa có lộ trình thì không).
       onSaved(res.plan_synced
-        ? 'Đã lưu vào Nhật ký & tự động cập nhật tiến độ bên Lộ trình!'
+        ? tr("Đã lưu vào Nhật ký & tự động cập nhật tiến độ bên Lộ trình!")
         : `Đã ghi ${res.food_name} (+${Math.round(res.calories_kcal)} kcal) vào Nhật ký.`);
     } catch (e) {
-      if (e.status === 422) onError('Thông tin món ăn chưa hợp lệ. Vui lòng kiểm tra tên món, kcal và số phần.');
-      else onError(typeof e.detail === 'string' ? e.detail : 'Không ghi được bữa ăn. Vui lòng thử lại.');
+      if (e.status === 422) onError(tr("Thông tin món ăn chưa hợp lệ. Vui lòng kiểm tra tên món, kcal và số phần."));
+      else onError(typeof e.detail === 'string' ? e.detail : tr("Không ghi được bữa ăn. Vui lòng thử lại."));
     } finally {
       setDangLuu(false);
     }
@@ -374,98 +375,86 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
   const hopLe = phanHopLe && (monMoi ? tenMonHopLe && kcalHopLe : !!foodId);
 
   return (
-    <KhungThe icon={UtensilsCrossed} title="Bữa ăn" subtitle="Chọn món có sẵn hoặc tự nhập món mới (bấm vào món để phóng to ảnh chi tiết)">
+    <KhungThe icon={UtensilsCrossed} title={tr("Bữa ăn")} subtitle={tr("Chọn món có sẵn hoặc tự nhập món mới (bấm vào món để phóng to ảnh chi tiết)")}>
       <div className="flex flex-wrap items-start gap-2">
-        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">
-          Món ăn
-          <Select value={foodId} onChange={(e) => setFoodId(e.target.value)} className="w-52">
-            <option value="">- Chọn món -</option>
+        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Món ăn")}{' '}<Select value={foodId} onChange={(e) => setFoodId(e.target.value)} className="w-52">
+            <option value="">{tr("- Chọn món -")}</option>
             {(foods || []).map((f) => (
               <option key={f.id} value={f.id}>{f.name} ({Math.round(f.calories_kcal)} kcal)</option>
             ))}
-            <option value="__new__">+ Món khác…</option>
+            <option value="__new__">{tr("+ Món khác…")}</option>
           </Select>
         </label>
 
         {monMoi && (
           <>
-            <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">
-              Tên món
-              <Field
+            <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Tên món")}{' '}<Field
                 value={tenMoi}
                 maxLength={100}
                 onChange={(e) => setTenMoi(e.target.value)}
                 aria-invalid={tenMoi !== '' && !tenMonHopLe}
-                placeholder="VD: Bánh xèo"
+                placeholder={tr("VD: Bánh xèo")}
                 className={`w-40 ${tenMoi !== '' && !tenMonHopLe ? 'outline outline-2 outline-danger' : ''}`}
               />
               {tenMoi !== '' && !tenMonHopLe && (
-                <span className="max-w-44 text-danger">Tên món từ 2-100 ký tự, không chứa emoji hoặc ký tự đặc biệt</span>
+                <span className="max-w-44 text-danger">{tr("Tên món từ 2-100 ký tự, không chứa emoji hoặc ký tự đặc biệt")}</span>
               )}
             </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">
-              Kcal / phần
-              <Field
+            <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Kcal / phần")}{' '}<Field
                 type="number" min="1" max="5000" step="1" value={kcal}
                 onChange={(e) => setKcal(e.target.value)}
                 aria-invalid={kcal !== '' && !kcalHopLe}
                 className={`w-24 ${kcal !== '' && !kcalHopLe ? 'outline outline-2 outline-danger' : ''}`}
               />
               {kcal !== '' && !kcalHopLe && (
-                <span className="max-w-32 text-danger">Nhập từ 1-5.000 kcal</span>
+                <span className="max-w-32 text-danger">{tr("Nhập từ 1-5.000 kcal")}</span>
               )}
             </label>
           </>
         )}
 
-        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">
-          Bữa
-          <Select value={loai} onChange={(e) => setLoai(e.target.value)} className="w-32">
-            {MEAL_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Bữa")}{' '}<Select value={loai} onChange={(e) => setLoai(e.target.value)} className="w-32">
+            {MEAL_TYPES.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}
           </Select>
         </label>
 
-        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">
-          Số phần
-          <Field
+        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Số phần")}{' '}<Field
             type="number" min="0.5" max="20" step="0.5" value={phan}
             onChange={(e) => setPhan(e.target.value)}
             aria-invalid={!phanHopLe}
             className={`w-20 ${!phanHopLe ? 'outline outline-2 outline-danger' : ''}`}
           />
-          {!phanHopLe && <span className="max-w-28 text-danger">Từ 0,5-20 phần</span>}
+          {!phanHopLe && <span className="max-w-28 text-danger">{tr("Từ 0,5-20 phần")}</span>}
         </label>
 
         <Btn variant="primary" onClick={them} disabled={!hopLe || dangLuu} className="mt-5">
-          <Plus size={15} />
-          Thêm
-        </Btn>
+          <Plus size={15} />{tr("Thêm")}{' '}</Btn>
       </div>
 
       {monDaChon && !monMoi && (
         <p className="text-sm font-medium text-ink-2">
           {monDaChon.serving_desc ? `${monDaChon.serving_desc} · ` : ''}
-          {Math.round(monDaChon.calories_kcal)} kcal/phần → tổng{' '}
+          {Math.round(monDaChon.calories_kcal)}{' '}{tr("kcal/phần → tổng")}{' '}
           <b className="text-ink">{Math.round(monDaChon.calories_kcal * (Number(phan) || 1))} kcal</b>
         </p>
       )}
 
       {(!meals || meals.length === 0) ? (
-        <p className="text-sm font-medium text-ink-2">Chưa ghi bữa nào trong ngày này.</p>
+        <p className="text-sm font-medium text-ink-2">{tr("Chưa ghi bữa nào trong ngày này.")}</p>
       ) : (
         <ul className="divide-y divide-rule-2">
           {meals.map((m) => (
             <DongNhatKy
               key={m.id}
               chinh={m.food_name}
-              phu={`${MEAL_LABEL[m.meal_type] ?? m.meal_type} · ${m.quantity} phần`}
+              phu={`${tr(MEAL_LABEL[m.meal_type] ?? m.meal_type)} · ${m.quantity} ${tr("phần")}`}
               nguon={m.source_type}
               tri={`${Math.round(m.calories_kcal || 0)} kcal`}
               onOpenDetail={() => setSelectedMeal(m)}
               onDelete={async () => {
                 try {
                   await api.deleteMeal(m.id);
-                  onSaved('Đã xóa khỏi nhật ký.');
+                  onSaved(tr("Đã xóa khỏi nhật ký."));
                 } catch (e) { onError(`Không xóa được: ${e.message}`); }
               }}
             />
@@ -483,6 +472,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
 }
 
 function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKcal = 0, onSaved, onError }) {
+  const { tr } = usePageTranslation();
   const [exId, setExId] = useState('');
   const [phut, setPhut] = useState('30');
   const [kcal, setKcal] = useState('');
@@ -496,7 +486,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
 
   async function them() {
     if (!phutHopLe || !kcalHopLe) {
-      onError('Vui lòng kiểm tra lại số phút và kcal vận động.');
+      onError(tr("Vui lòng kiểm tra lại số phút và kcal vận động."));
       return;
     }
     setDangLuu(true);
@@ -517,8 +507,8 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
           ? `${daGhi}. Còn ${Math.round(res.plan_remaining_kcal)} kcal nữa để hoàn thành bài tập trong Lộ trình.`
           : `${daGhi}.`);
     } catch (e) {
-      if (e.status === 422) onError('Thông tin bài tập chưa hợp lệ. Vui lòng kiểm tra thời lượng và calo.');
-      else onError(typeof e.detail === 'string' ? e.detail : 'Không ghi được vận động. Vui lòng thử lại.');
+      if (e.status === 422) onError(tr("Thông tin bài tập chưa hợp lệ. Vui lòng kiểm tra thời lượng và calo."));
+      else onError(typeof e.detail === 'string' ? e.detail : tr("Không ghi được vận động. Vui lòng thử lại."));
     } finally {
       setDangLuu(false);
     }
@@ -527,34 +517,28 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
   const exChon = (exercises || []).find((e) => e.id === Number(exId));
 
   return (
-    <KhungThe icon={Dumbbell} title="Vận động & Thể thao" subtitle="Chọn bài tập để tự tính calo tiêu hao">
+    <KhungThe icon={Dumbbell} title={tr("Vận động & Thể thao")} subtitle={tr("Chọn bài tập để tự tính calo tiêu hao")}>
       <p className="flex items-start gap-2 rounded-md bg-accent-soft px-3 py-2 text-sm text-ink-2">
         <Lightbulb size={16} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
         <span>
-          <span className="font-semibold text-ink">Mẹo:</span> Bạn chỉ cần chọn bài tập và số phút, hệ thống sẽ tự động
-          tính lượng calo tiêu hao dựa trên hệ số MET và cân nặng hiện tại của bạn.
-        </span>
+          <span className="font-semibold text-ink">{tr("Mẹo:")}</span>{' '}{tr("Bạn chỉ cần chọn bài tập và số phút, hệ thống sẽ tự động tính lượng calo tiêu hao dựa trên hệ số MET và cân nặng hiện tại của bạn.")}{' '}</span>
       </p>
       <div className="flex flex-wrap items-start gap-2">
-        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">
-          Bài tập
-          <Select value={exId} onChange={(e) => setExId(e.target.value)} className="w-56">
-            <option value="">- Chọn bài tập -</option>
+        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Bài tập")}{' '}<Select value={exId} onChange={(e) => setExId(e.target.value)} className="w-56">
+            <option value="">{tr("- Chọn bài tập -")}</option>
             {(exercises || []).map((e) => (
               <option key={e.id} value={e.id}>{e.name}</option>
             ))}
           </Select>
         </label>
 
-        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">
-          Thời lượng (phút)
-          <Field
+        <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Thời lượng (phút)")}{' '}<Field
             type="number" min="1" max="600" step="5" value={phut}
             onChange={(e) => setPhut(e.target.value)}
             aria-invalid={!phutHopLe}
             className={`w-28 ${!phutHopLe ? 'outline outline-2 outline-danger' : ''}`}
           />
-          {!phutHopLe && <span className="max-w-36 text-danger">Từ 1-600 phút</span>}
+          {!phutHopLe && <span className="max-w-36 text-danger">{tr("Từ 1-600 phút")}</span>}
         </label>
 
         <div className="flex flex-col gap-1 text-sm text-ink-2">
@@ -564,11 +548,9 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
               checked={dungKcalThietBi}
               onChange={(e) => setDungKcalThietBi(e.target.checked)}
               className="accent-accent-strong"
-            />
-            Tùy chọn: dùng kcal từ đồng hồ
-          </label>
+            />{tr("Tùy chọn: dùng kcal từ đồng hồ")}{' '}</label>
           {!dungKcalThietBi && (
-            <span className="max-w-44 text-xs text-muted">Không bắt buộc, chỉ dùng khi có số đo từ thiết bị đeo.</span>
+            <span className="max-w-44 text-xs text-muted">{tr("Không bắt buộc, chỉ dùng khi có số đo từ thiết bị đeo.")}</span>
           )}
           {dungKcalThietBi && (
             <Field
@@ -580,35 +562,26 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
             />
           )}
           {dungKcalThietBi && !kcalHopLe && (
-            <span className="max-w-32 text-danger">Từ 1-5.000 kcal</span>
+            <span className="max-w-32 text-danger">{tr("Từ 1-5.000 kcal")}</span>
           )}
         </div>
 
         <Btn variant="primary" onClick={them} disabled={!exId || !phutHopLe || !kcalHopLe || dangLuu} className="mt-5">
-          <Plus size={15} />
-          Thêm
-        </Btn>
+          <Plus size={15} />{tr("Thêm")}{' '}</Btn>
       </div>
 
       {exChon && !dungKcalThietBi && (
-        <p className="text-sm font-medium text-ink-2">
-          Hệ số MET: <b className="text-ink">{exChon.met_value}</b> · Ước tính tiêu hao theo cân nặng hiện tại
-        </p>
+        <p className="text-sm font-medium text-ink-2">{tr("Hệ số MET:")}{' '}<b className="text-ink">{exChon.met_value}</b>{' '}{tr("· Ước tính tiêu hao theo cân nặng hiện tại")}{' '}</p>
       )}
 
       {targetExerciseKcal > 0 && (
         <div className="rounded-md bg-paper-2 p-3 shadow-hairline">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-            <span className="text-ink-2">
-              Đã đốt <b className="text-ink">{Math.round(actualBurnedKcal)} / {Math.round(targetExerciseKcal)} kcal</b> mục tiêu hôm nay
-            </span>
+            <span className="text-ink-2">{tr("Đã đốt")}{' '}<b className="text-ink">{Math.round(actualBurnedKcal)} / {Math.round(targetExerciseKcal)} kcal</b>{' '}{tr("mục tiêu hôm nay")}{' '}</span>
             {actualBurnedKcal >= targetExerciseKcal ? (
-              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-accent-strong">
-                Đã đạt ngưỡng · Tự động hoàn thành Lộ trình
-              </span>
+              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-accent-strong">{tr("Đã đạt ngưỡng · Tự động hoàn thành Lộ trình")}{' '}</span>
             ) : (
-              <span className="text-muted">
-                Còn thiếu {Math.max(1, Math.round(targetExerciseKcal - actualBurnedKcal))} kcal
+              <span className="text-muted">{tr("Còn thiếu")}{' '}{Math.max(1, Math.round(targetExerciseKcal - actualBurnedKcal))} kcal
               </span>
             )}
           </div>
@@ -622,20 +595,20 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
       )}
 
       {(!acts || acts.length === 0) ? (
-        <p className="text-sm font-medium text-ink-2">Chưa ghi vận động nào trong ngày này.</p>
+        <p className="text-sm font-medium text-ink-2">{tr("Chưa ghi vận động nào trong ngày này.")}</p>
       ) : (
         <ul className="divide-y divide-rule-2">
           {acts.map((a) => (
             <DongNhatKy
               key={a.id}
-              chinh={a.item_name_snapshot || a.exercise_name || (a.steps ? `${a.steps} bước chân` : 'Hoạt động')}
-              phu={`${a.duration_min} phút${a.steps ? ` · ${a.steps} bước` : ''}`}
+              chinh={a.item_name_snapshot || a.exercise_name || (a.steps ? `${a.steps} ${tr("bước")}` : tr("Hoạt động"))}
+              phu={`${a.duration_min} ${tr("phút")}${a.steps ? ` · ${a.steps} ${tr("bước")}` : ''}`}
               nguon={a.source_type}
               tri={`-${Math.round(a.calories_burned || 0)} kcal`}
               onDelete={async () => {
                 try {
                   await api.deleteActivity(a.id);
-                  onSaved('Đã xóa khỏi nhật ký.');
+                  onSaved(tr("Đã xóa khỏi nhật ký."));
                 } catch (e) { onError(`Không xóa được: ${e.message}`); }
               }}
             />
@@ -647,6 +620,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
 }
 
 function CanNang({ weights, onSaved, onError }) {
+  const { tr } = usePageTranslation();
   const [kg, setKg] = useState('');
   const [dangLuu, setDangLuu] = useState(false);
   const kgNumber = Number(kg);
@@ -660,8 +634,8 @@ function CanNang({ weights, onSaved, onError }) {
       setKg('');
       onSaved(`Đã ghi cân nặng ${kgNumber} kg.`);
     } catch (e) {
-      if (e.status === 422) onError('Cân nặng không hợp lệ. Vui lòng nhập từ 20-300 kg.');
-      else onError(typeof e.detail === 'string' ? e.detail : 'Không ghi được cân nặng. Vui lòng thử lại.');
+      if (e.status === 422) onError(tr("Cân nặng không hợp lệ. Vui lòng nhập từ 20-300 kg."));
+      else onError(typeof e.detail === 'string' ? e.detail : tr("Không ghi được cân nặng. Vui lòng thử lại."));
     } finally {
       setDangLuu(false);
     }
@@ -679,11 +653,9 @@ function CanNang({ weights, onSaved, onError }) {
   const chenh = ganNhat && truocDo ? (ganNhat - truocDo).toFixed(1) : null;
 
   return (
-    <KhungThe icon={Scale} title="Cân nặng" subtitle="Theo dõi xu hướng cân nặng qua thời gian">
+    <KhungThe icon={Scale} title={tr("Cân nặng")} subtitle={tr("Theo dõi xu hướng cân nặng qua thời gian")}>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm font-semibold text-ink-2">
-          Cân nặng hôm nay
-          <Field
+        <label className="flex items-center gap-2 text-sm font-semibold text-ink-2">{tr("Cân nặng hôm nay")}{' '}<Field
             type="number" min="20" max="300" step="0.1" value={kg}
             placeholder="VD: 65.5"
             onChange={(e) => setKg(e.target.value)}
@@ -693,16 +665,14 @@ function CanNang({ weights, onSaved, onError }) {
           kg
         </label>
         <Btn variant="primary" onClick={them} disabled={!kgHopLe || dangLuu}>
-          <Plus size={15} />
-          Ghi nhận
-        </Btn>
+          <Plus size={15} />{tr("Ghi nhận")}{' '}</Btn>
         {kg !== '' && !kgHopLe && (
-          <span className="text-xs text-danger">Nhập cân nặng từ 20-300 kg</span>
+          <span className="text-xs text-danger">{tr("Nhập cân nặng từ 20-300 kg")}</span>
         )}
 
         {ganNhat && (
           <div className="ml-auto flex items-center gap-2 text-sm">
-            <span className="font-medium text-ink-2">Gần nhất:</span>
+            <span className="font-medium text-ink-2">{tr("Gần nhất:")}</span>
             <span className="font-display font-bold text-ink">{ganNhat} kg</span>
             {chenh && (
               <span className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -724,7 +694,7 @@ function CanNang({ weights, onSaved, onError }) {
               <XAxis dataKey="date" tick={{ fill: '#374151', fontSize: 11 }} />
               <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fill: '#374151', fontSize: 11 }} />
               <Tooltip
-                formatter={(val) => [`${val} kg`, 'Cân nặng']}
+                formatter={(val) => [`${val} kg`, tr("Cân nặng")]}
                 contentStyle={{
                   backgroundColor: '#ffffff',
                   borderColor: '#e5e7eb',
@@ -744,7 +714,7 @@ function CanNang({ weights, onSaved, onError }) {
           </ResponsiveContainer>
         </div>
       ) : (
-        <p className="text-sm font-medium text-ink-2">Cần ít nhất 2 lần ghi nhận để hiển thị biểu đồ xu hướng.</p>
+        <p className="text-sm font-medium text-ink-2">{tr("Cần ít nhất 2 lần ghi nhận để hiển thị biểu đồ xu hướng.")}</p>
       )}
     </KhungThe>
   );
