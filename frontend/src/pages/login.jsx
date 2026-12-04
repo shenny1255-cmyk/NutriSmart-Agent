@@ -7,6 +7,7 @@ import PasswordInput from '../components/PasswordInput.jsx';
 import { Btn, Field as TextInput, Alert } from '../components/ui.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
 import { LogoMark } from '../components/Logo.jsx';
+import { usePreferences } from '../lib/preferences.jsx';
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
 
@@ -15,6 +16,7 @@ export const inputCls =
   'min-h-11 w-full rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline placeholder:text-muted transition-[background-color,box-shadow] duration-short ease-out hover:bg-paper-3 focus:bg-paper-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60';
 
 export default function Login() {
+  const { lang } = usePreferences();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState(null);
@@ -90,6 +92,10 @@ export default function Login() {
         </div>
 
         <GoogleAuthButton mode="login" disabled={loading} onSuccess={async (res) => {
+          if (res.registration_token) {
+            navigate('/register', { state: { googleRegistration: res } });
+            return;
+          }
           localStorage.setItem('access_token', res.access_token);
           try { const me = await api.me(); localStorage.setItem('role', me.role); navigate('/'); }
           catch (e) { localStorage.removeItem('access_token'); localStorage.removeItem('role'); throw e; }
@@ -125,6 +131,9 @@ export default function Login() {
         />
 
         {err && <div className="mb-4"><Alert tone="danger">{err}</Alert></div>}
+        <Link to="/forgot-password" className="mb-4 block text-right text-sm font-semibold text-accent-strong underline">
+          {lang === 'en' ? 'Forgot password?' : lang === 'zh' ? '忘记密码？' : 'Quên mật khẩu?'}
+        </Link>
         {err && failCount > 0 && (
           <p className="-mt-2 mb-4 text-xs text-muted">
             Mẹo: bấm biểu tượng con mắt để xem lại mật khẩu vừa gõ. Nếu đang bật bộ gõ tiếng Việt

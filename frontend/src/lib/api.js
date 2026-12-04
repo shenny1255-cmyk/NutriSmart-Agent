@@ -62,6 +62,9 @@ async function request(path, { method = 'GET', body, isForm } = {}) {
 
 export const api = {
   googleChallenge: () => request('/auth/google/challenge'),
+  googleLink: (body) => request('/auth/google/link', { method: 'POST', body }),
+  requestPasswordReset: (email) => request('/auth/password-reset/request', { method: 'POST', body: { email } }),
+  confirmPasswordReset: (body) => request('/auth/password-reset/confirm', { method: 'POST', body }),
   googleStart: (credential, challenge, mode) => request('/auth/google/start', {method: 'POST', body: {credential, challenge, mode}}),
   googleComplete: (payload) => request('/auth/google/complete', {method: 'POST', body: payload}),
   favoriteFoodRules: () => request('/catalog/food-preference-rules'),

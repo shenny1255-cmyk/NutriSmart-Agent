@@ -58,21 +58,24 @@ def send_verification_email(to_email: str, verify_link: str) -> None:
         log.warning("[email:smtp] gửi thất bại (%s) - link cho %s: %s", e, to_email, verify_link)
 
 
-def send_pin_email(to_email: str, pin: str) -> None:
+def send_pin_email(to_email: str, pin: str, *, purpose: str = "register") -> None:
     """Gửi mã PIN 6 chữ số để xác thực email khi đăng ký tài khoản mới."""
     if not settings.SMTP_HOST:
+        if purpose == "reset" and settings.APP_ENV.lower() != "development":
+            raise RuntimeError("SMTP chưa được cấu hình")
         log.info("[email:console] gửi mã PIN tới %s - MÃ PIN: %s", to_email, pin)
         return
 
     msg = EmailMessage()
-    msg["Subject"] = f"Mã xác nhận đăng ký HealthyRoute: {pin}"
+    action = "đặt lại mật khẩu" if purpose == "reset" else "đăng ký tài khoản"
+    msg["Subject"] = f"Mã xác nhận {action} HealthyRoute"
     msg["From"] = settings.SMTP_FROM
     msg["To"] = to_email
     msg.set_content(
         "Chào bạn,\n\n"
-        f"Mã PIN xác nhận đăng ký tài khoản HealthyRoute của bạn là: {pin}\n\n"
+        f"Mã PIN xác nhận {action} HealthyRoute của bạn là: {pin}\n\n"
         "Mã có hiệu lực trong 10 phút. Tuyệt đối không chia sẻ mã này với bất kỳ ai.\n"
-        "Nếu bạn không yêu cầu đăng ký, vui lòng bỏ qua email này.\n\n"
+        "Nếu bạn không yêu cầu thao tác này, vui lòng bỏ qua email này.\n\n"
         "- HealthyRoute"
     )
 
@@ -86,3 +89,5 @@ def send_pin_email(to_email: str, pin: str) -> None:
     except Exception as e:  # noqa: BLE001 - không làm treo API nếu SMTP lỗi
         # Không ghi mã PIN vào log: log máy chủ có thể bị người khác đọc được
         log.warning("[email:smtp] gửi mã PIN tới %s thất bại (%s)", to_email, e)
+        if purpose == "reset":
+            raise RuntimeError("Không gửi được email PIN") from e

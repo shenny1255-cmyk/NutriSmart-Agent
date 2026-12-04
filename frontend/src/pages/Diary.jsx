@@ -9,6 +9,7 @@ import {
   Plus, Trash2, UtensilsCrossed, Dumbbell, Scale, Target, TrendingDown, TrendingUp, Maximize2, Eye, X, Lightbulb,
 } from 'lucide-react';
 import StepEntry from '../components/StepEntry.jsx';
+import DiaryNutrition from '../components/DiaryNutrition.jsx';
 import { api } from '../lib/api.js';
 import { isValidFoodName } from '../lib/validation.js';
 import { Btn, Field, Select, Alert, Toast, useToast } from '../components/ui.jsx';
@@ -149,6 +150,7 @@ export default function Diary() {
         <TongKet icon={Scale} label={tr(remaining != null && remaining < 0 ? "Dư thừa" : "Còn lại")} value={remaining == null ? null : Math.abs(remaining)} tone={remaining != null && remaining < 0 ? 'warning' : 'accent'} />
       </div>
       {ngay !== homNay() && <p className="text-xs text-muted">{tr("Mục tiêu kcal sử dụng mức hiện tại trong hồ sơ.")}</p>}
+      <DiaryNutrition meals={energyReady ? safeMeals : null} calories={energyReady ? tongNap : null} today={ngay === homNay()} />
 
       <BuaAn
         ngay={ngay}
