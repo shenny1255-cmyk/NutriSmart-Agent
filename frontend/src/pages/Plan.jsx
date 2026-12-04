@@ -351,6 +351,25 @@ function CheckinPanel({ checkin, onChanged, onError }) {
     sessionStorage.setItem(draftKey, JSON.stringify(form));
   }, [draftKey, form, checkin?.status]);
 
+  useEffect(() => {
+    if (!checkin?.id) return undefined;
+    const raw = window.localStorage.getItem(adjustJobKey);
+    if (!raw) return undefined;
+    try {
+      const saved = JSON.parse(raw);
+      if (checkin?.decision || (saved?.checkinId && checkin?.id && saved.checkinId !== checkin.id)) {
+        window.localStorage.removeItem(adjustJobKey);
+        return undefined;
+      }
+      if (saved?.jobId && checkin?.id && saved.checkinId === checkin.id) {
+        waitForAdjustment(saved.jobId);
+      }
+    } catch {
+      window.localStorage.removeItem(adjustJobKey);
+    }
+    return () => { adjustPollRef.current += 1; };
+  }, [checkin?.id, checkin?.decision]);
+
   if (!checkin) return null;
 
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -419,24 +438,6 @@ function CheckinPanel({ checkin, onChanged, onError }) {
       if (adjustPollRef.current === runId) setAdjusting(false);
     }
   }
-
-  useEffect(() => {
-    const raw = window.localStorage.getItem(adjustJobKey);
-    if (!raw) return undefined;
-    try {
-      const saved = JSON.parse(raw);
-      if (checkin?.decision || (saved?.checkinId && checkin?.id && saved.checkinId !== checkin.id)) {
-        window.localStorage.removeItem(adjustJobKey);
-        return undefined;
-      }
-      if (saved?.jobId && checkin?.id && saved.checkinId === checkin.id) {
-        waitForAdjustment(saved.jobId);
-      }
-    } catch {
-      window.localStorage.removeItem(adjustJobKey);
-    }
-    return () => { adjustPollRef.current += 1; };
-  }, [checkin?.id, checkin?.decision]);
 
   async function decide(action) {
     setBusy(true);

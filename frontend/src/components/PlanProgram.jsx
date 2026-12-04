@@ -9,6 +9,8 @@ import {
   Sunrise, UserCheck, UtensilsCrossed,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
+import { planDayIndex } from '../lib/planCalendar.js';
+import PlanDailyNutrition from './PlanDailyNutrition.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
 import WarningList from './WarningList.jsx';
 import PlanMetaSummary from './PlanMetaSummary.jsx';
@@ -392,16 +394,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   // Ngày thuộc Đợt đã qua hoặc Đợt sắp tới: chỉ xem, không sửa được
   const outsidePeriod = Boolean(activeDate && periodDates.length && !periodDates.includes(activeDate));
   const progressLocked = futureDate || periodLocked || outsidePeriod;
-  const customSchedule = plan?.content?.schedule_version === 1;
-  const programStart = customSchedule ? plan?.start_date : (plan?.program?.started_at || plan?.start_date);
-  const templateCount = plan?.content?.days?.length || 7;
-  const templateIndex = activeDate && programStart
-    ? Math.round((parseDate(activeDate) - parseDate(programStart)) / 86400000) % templateCount
-    : 0;
-  const day = plan?.content?.days?.[(templateIndex + templateCount) % templateCount];
+  const templateIndex = planDayIndex(plan, activeDate);
+  const day = plan?.content?.days?.[templateIndex];
   const parsedExercise = exerciseData(day?.exercise);
   // Ưu tiên ngưỡng kcal backend (MET bài tập × cân nặng thật) - cùng con số logic tự tick dùng
-  const backendTarget = Number(plan?.exercise_targets?.[(templateIndex + templateCount) % templateCount]) || 0;
+  const backendTarget = Number(plan?.exercise_targets?.[templateIndex]) || 0;
   const exercise = backendTarget > 0
     ? { ...parsedExercise, calories: Math.round(backendTarget) }
     : parsedExercise;
@@ -590,7 +587,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   }
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -609,9 +606,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           <p className="mt-1 text-sm font-medium text-ink-2">{tr("Kế hoạch dinh dưỡng & tập luyện theo từng đợt")}</p>
         </div>
 
-        <GenerateButton loading={isGenerating || generatorBusy} onClick={openGenerator}>
-          {plan ? tr("Bắt đầu chương trình mới") : tr("Tạo lộ trình cá nhân hóa")}
-        </GenerateButton>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/diary" className="inline-flex min-h-11 items-center rounded-md border border-rule-2 bg-paper-2 px-4 text-sm font-bold hover:bg-paper-3">{tr("Mở nhật ký")}</Link>
+          <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
+            {tr("Tạo lộ trình mới")}
+          </GenerateButton>
+        </div>
       </header>
 
       {error && (
@@ -727,7 +727,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         </section>
       ) : (
         <>
-          <ProgramSummary plan={plan} profileWeight={profileWeight} />
+          <PlanDailyNutrition date={todayKey()} refreshKey={refreshTick} />
 
           {plan.warnings?.length > 0 && (
             <section aria-label={tr("Cảnh báo an toàn của thực đơn")} className="space-y-3 rounded-md bg-paper-2 p-5 shadow-hairline">
@@ -736,12 +736,6 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             </section>
           )}
           <p className="rounded-sm bg-paper-3 px-3 py-2 text-xs font-medium text-ink-2">{tr("Lưu ý: Không có cảnh báo không chứng minh món ăn không chứa dị nguyên; mức calo trên thực đơn là giá trị ước tính tham khảo.")}{' '}</p>
-
-          <CheckinPanel
-            checkin={plan.current_checkin}
-            onChanged={() => { fetchPlan(); fetchHistory(); }}
-            onError={setError}
-          />
 
           {periodDates.length > 0 && (
             <ProgramOverview
@@ -752,7 +746,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
               checkedByDate={checkedByDate}
               statusByDate={statusByDate}
               totalItems={totalItems}
-              renderDetail={() => day && (
+              renderDetail={() => day ? (
                 <section className="rounded-md bg-paper p-4 shadow-hairline sm:p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
@@ -775,7 +769,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       <LockKeyhole size={15} />{' '}{tr("Ngày này thuộc Đợt đã kết thúc nên chỉ xem lại được.")}{' '}</p>
                   )}
                   {futureDate && (
-                    <p className="mb-3 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning-strong">{tr("Ngày này ở tương lai nên hiện tại bạn chỉ có thể xem trước thực đơn dự kiến.")}{' '}</p>
+                    <p className="mb-3 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning-strong">{tr("Xem trước thực đơn và hoạt động đề xuất. Tiến độ hôm nay không thay đổi.")}</p>
                   )}
                   {pastDate && !periodLocked && !outsidePeriod && (
                     <p className="mb-3 flex items-center gap-2 rounded-sm bg-info-soft px-3 py-2 text-sm text-info">
@@ -874,9 +868,20 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                     )}
                   </div>
                 </section>
+              ) : (
+                <p role="status" className="rounded-md bg-paper-2 p-4 text-sm text-ink-2">
+                  {tr("Chưa có thực đơn hoặc hoạt động cho ngày này.")}
+                </p>
               )}
             />
           )}
+
+          <ProgramSummary plan={plan} profileWeight={profileWeight} />
+          <CheckinPanel
+            checkin={plan.current_checkin}
+            onChanged={() => { fetchPlan(); fetchHistory(); }}
+            onError={setError}
+          />
 
           {plan.program?.status === 'COMPLETED' && (
             <ProgramCompletion
