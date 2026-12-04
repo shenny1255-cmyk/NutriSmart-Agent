@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.deps import get_db, get_current_user
 from app.models import (
     User, ActivityLog, MealLog, Food, Exercise, BodyMetricHistory,
-    PlanCheckin, PlanDailyProgress,
+    PlanCheckin, PlanDailyProgress, NutritionPlan,
 )
 from app.schemas import (
     DailySummaryOut, ActivityIn, TodayActivityOut, PlanExerciseSyncOut,
@@ -17,7 +17,7 @@ from app.schemas import (
 )
 from app.services.calorie import calories_burned, manual_calories_limit
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
-from app.services import plan_progress
+from app.services import plan_progress, plan_meals
 
 logger = logging.getLogger(__name__)
 
@@ -334,6 +334,21 @@ def danh_sach_bua_an(db: Session, user: User, ngay: date) -> list[MealLogOut]:
         .order_by(MealLog.logged_at)
         .all()
     )
+    progress_ids = [m.source_progress_id for m, *_ in rows if m.source_type == "PLAN" and m.source_progress_id]
+    planned = {}
+    if progress_ids:
+        linked = (
+            db.query(PlanDailyProgress, NutritionPlan)
+            .join(NutritionPlan, NutritionPlan.id == PlanDailyProgress.plan_id)
+            .filter(PlanDailyProgress.id.in_(progress_ids), PlanDailyProgress.user_id == user.id,
+                    NutritionPlan.user_id == user.id)
+            .all()
+        )
+        for progress, plan in linked:
+            days = (plan.content or {}).get("days") or []
+            index = progress.template_day_index
+            if index is not None and 0 <= index < len(days):
+                planned[progress.id] = days[index].get("meals") or []
     return [
         MealLogOut(
             id=int(m.id),
@@ -341,14 +356,32 @@ def danh_sach_bua_an(db: Session, user: User, ngay: date) -> list[MealLogOut]:
             meal_type=str(m.meal_type),  # type: ignore
             quantity=float(m.quantity),
             calories_kcal=float(m.calories_kcal),
-            protein_g=round(float(prot or 0) * float(m.quantity), 1) if prot is not None else None,
-            carb_g=round(float(carb or 0) * float(m.quantity), 1) if carb is not None else None,
-            fat_g=round(float(fat or 0) * float(m.quantity), 1) if fat is not None else None,
+            **meal_log_nutrition(m, (prot, carb, fat), planned.get(m.source_progress_id, [])),
             log_date=m.log_date,  # type: ignore
             source_type=cast(str | None, m.source_type),
         )
         for m, ten, prot, carb, fat in rows
     ]
+
+
+def meal_log_nutrition(log, catalog_values, planned_meals):
+    """Bữa PLAN không có food_id: lấy số từ đúng món đã ghi, giữ cờ dữ liệu chưa đầy đủ."""
+    snapshot = str(log.item_name_snapshot or "")
+    planned = next((meal for meal in planned_meals if meal.get("name") == snapshot), None)
+    description = plan_meals.describe(planned or {"name": snapshot})
+    nutrition = description.get("nutrition") or {}
+    partial = set(description.get("nutrition_partial") or [])
+    output = {}
+    for field, catalog in zip(("protein_g", "carb_g", "fat_g", "fiber_g"), (*catalog_values, None)):
+        if catalog is not None:
+            output[field] = round(float(catalog) * float(log.quantity), 1)
+        else:
+            value = nutrition.get(field)
+            # Nutrition trong món PLAN là tổng khẩu phần, không nhân lại quantity của log PLAN.
+            factor = 1 if log.source_type == "PLAN" else float(log.quantity)
+            output[field] = round(float(value) * factor, 1) if value is not None else None
+    output["nutrition_partial"] = sorted(field for field in partial if output.get(field) is not None)
+    return output
 
 
 def xoa_bua_an(db: Session, user: User, log_id: int) -> None:

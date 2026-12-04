@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { planDayIndex } from '../lib/planCalendar.js';
+import { localizePlanText } from '../lib/planText.js';
 import PlanDailyNutrition from './PlanDailyNutrition.jsx';
+import PlanMealSwap, { PlanMealImage, PlanMealNutrition } from './PlanMealSwap.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
 import WarningList from './WarningList.jsx';
 import PlanMetaSummary from './PlanMetaSummary.jsx';
@@ -148,7 +150,7 @@ function exerciseData(value) {
 }
 
 export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
-  const { tr } = usePageTranslation();
+  const { tr, trf, lang } = usePageTranslation();
   const { t } = usePreferences();
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -162,6 +164,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [burnedByDate, setBurnedByDate] = useState({});
   const [progressBusy, setProgressBusy] = useState(false);
   const [missingItems, setMissingItems] = useState(null);
+  const [mealSwap, setMealSwap] = useState(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [generatorBusy, setGeneratorBusy] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -176,6 +179,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     height_cm: '', weight_kg: '', duration_months: 3, checkin_count: 6,
   });
   const generationRun = useRef(0);
+  const checkinRef = useRef(null);
   // Bản checked_items mới nhất từ server - để biết ngày nào người dùng đang sửa dở chưa lưu
   const serverCheckedRef = useRef({});
   const [refreshTick, setRefreshTick] = useState(0);
@@ -340,7 +344,17 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     return () => window.clearInterval(timer);
   }, [plan?.current_checkin?.feedback_status]);
 
+  function showPendingCheckin() {
+    setGeneratorOpen(false);
+    setError(tr('Vui lòng chốt quyết định check-in trước khi tạo chương trình mới'));
+    checkinRef.current?.focus();
+  }
+
   async function openGenerator() {
+    if (plan?.requires_checkin_decision_before_recreate) {
+      showPendingCheckin();
+      return;
+    }
     setGeneratorBusy(true);
     setError(null);
     try {
@@ -377,8 +391,13 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       setGeneratorOpen(false);
       await waitForPlan(job.job_id, runId);
     } catch (requestError) {
-      setError(requestError.message);
-      showToast(requestError.message, 'danger');
+      if (requestError.status === 409 && requestError.detail === 'Vui lòng chốt quyết định check-in trước khi tạo chương trình mới') {
+        showPendingCheckin();
+        fetchPlan({ preserveLocal: true });
+      } else {
+        setError(requestError.message);
+        showToast(requestError.message, 'danger');
+      }
     } finally {
       setGeneratorBusy(false);
     }
@@ -403,6 +422,23 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     ? { ...parsedExercise, calories: Math.round(backendTarget) }
     : parsedExercise;
   const totalItems = (day?.meals?.length || 0) + (day?.exercise ? 1 : 0);
+  const canSwapMeal = !progressLocked && plan?.status === 'ACTIVE' && plan.content?.schedule_version === 1
+    && !plan.expert_reviewed && progressStatus !== 'COMPLETED' && activeDate === todayKey();
+
+  function applyMealSwap(result) {
+    const { planId, slot } = mealSwap;
+    setMealSwap(null);
+    setPlan((current) => {
+      if (current?.id !== planId) return current;
+      const days = current.content.days.map((entry, index) => index !== result.day_index ? entry : {
+        ...entry,
+        meals: entry.meals.map((meal, item) => item === slot ? result.meal : meal),
+      });
+      return { ...current, content: { ...current.content, days } };
+    });
+    showToast(tr('Đã cập nhật món trong thực đơn hôm nay.'));
+    api.activePlan().then((updated) => hydratePlan(updated, { preserveLocal: true })).catch(() => {});
+  }
 
   const completedStreak = useMemo(() => {
     let streak = 0;
@@ -588,6 +624,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
+      {mealSwap && (
+        <PlanMealSwap key={`${mealSwap.planId}:${mealSwap.date}:${mealSwap.slot}`}
+          {...mealSwap} onClose={() => setMealSwap(null)} onApplied={applyMealSwap} />
+      )}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -609,7 +649,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/diary" className="inline-flex min-h-11 items-center rounded-md border border-rule-2 bg-paper-2 px-4 text-sm font-bold hover:bg-paper-3">{tr("Mở nhật ký")}</Link>
           <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
-            {tr("Tạo lộ trình mới")}
+            {tr(plan?.requires_checkin_decision_before_recreate ? 'Chốt check-in trước' : 'Tạo lộ trình mới')}
           </GenerateButton>
         </div>
       </header>
@@ -815,9 +855,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         fromDiary={checkedItems.includes(`meal:${index}`) && diaryItems.includes(`meal:${index}`)}
                         disabled={progressLocked}
                         onToggle={() => toggleItem(`meal:${index}`)}
-                        title={meal.name}
-                        tag={meal.type}
+                        title={localizePlanText(meal.name, lang)}
+                        tag={localizePlanText(meal.type, lang)}
                         trailing={`${meal.kcal} kcal`}
+                        meal={meal}
+                        onSwap={canSwapMeal && !progressBusy && !checkedItems.includes(`meal:${index}`)
+                          ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
                       />
                     ))}
                     {day.exercise && (() => {
@@ -825,9 +868,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       const syncedFromDiary = checkedItems.includes('exercise')
                         && (diaryItems.includes('exercise') || (exercise.calories > 0 && burnedToday >= exercise.calories));
                       const progressHint = exercise.calories > 0
-                        ? `Đã đốt ${Math.round(burnedToday)} / ${Math.round(exercise.calories)} kcal mục tiêu hôm nay`
+                        ? trf('Đã đốt {0} / {1} kcal mục tiêu hôm nay', Math.round(burnedToday), Math.round(exercise.calories))
                         : burnedToday > 0
-                        ? `Đã đốt ${Math.round(burnedToday)} kcal hôm nay`
+                        ? trf('Đã đốt {0} kcal hôm nay', Math.round(burnedToday))
                         : null;
                       return (
                         <ProgressItem
@@ -837,10 +880,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           subtitle={progressHint}
                           disabled={progressLocked}
                           onToggle={() => toggleItem('exercise')}
-                          title={exercise.name}
+                          title={localizePlanText(exercise.name, lang)}
                           tag={tr("Vận động")}
                           trailing={[
-                            exercise.duration ? `${exercise.duration} phút` : null,
+                            exercise.duration ? trf('{0} phút', exercise.duration) : null,
                             exercise.calories ? `${exercise.calories} kcal` : null,
                           ].filter(Boolean).join(' · ')}
                           exercise
@@ -877,11 +920,18 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           )}
 
           <ProgramSummary plan={plan} profileWeight={profileWeight} />
-          <CheckinPanel
-            checkin={plan.current_checkin}
-            onChanged={() => { fetchPlan(); fetchHistory(); }}
-            onError={setError}
-          />
+          <div ref={checkinRef} tabIndex={-1} className="scroll-mt-4">
+            {plan.requires_checkin_decision_before_recreate && (
+              <p className="mb-3 rounded-md bg-warning-soft p-3 text-sm font-medium text-warning-strong">
+                {tr('Xem kết quả check-in và chọn quyết định trước khi tạo lộ trình mới.')}
+              </p>
+            )}
+            <CheckinPanel
+              checkin={plan.current_checkin}
+              onChanged={() => { fetchPlan(); fetchHistory(); }}
+              onError={setError}
+            />
+          </div>
 
           {plan.program?.status === 'COMPLETED' && (
             <ProgramCompletion
@@ -1218,7 +1268,7 @@ function SummaryMetric({ label, value }) {
   );
 }
 
-function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle }) {
+function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap }) {
   const { tr } = usePageTranslation();
   return (
     <li className="relative py-1">
@@ -1236,12 +1286,14 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
             {checked && <Check size={13} strokeWidth={3.2} />}
           </span>
         </span>
+        {meal ? <PlanMealImage name={meal.name} /> : null}
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${exercise ? 'bg-info-soft text-info' : 'bg-accent-soft text-accent-strong'}`}>
           <Icon size={17} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold uppercase tracking-wide text-ink-2">{tag}</span>
           <span className={`block text-sm ${checked ? 'font-medium text-muted line-through' : 'font-semibold text-ink'}`}>{title}</span>
+          {meal && <PlanMealNutrition meal={meal} />}
           {subtitle && (
             <span className="mt-0.5 block text-xs font-medium text-ink-2 [font-variant-numeric:tabular-nums]">
               {subtitle}
@@ -1254,6 +1306,11 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
         </span>
         {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
       </label>
+      {onSwap && (
+        <div className="flex justify-end px-3 pb-2">
+          <Btn variant="subtle" onClick={onSwap} aria-label={`${tr('Đổi món')} · ${tag}`}>{tr('Đổi món')}</Btn>
+        </div>
+      )}
     </li>
   );
 }

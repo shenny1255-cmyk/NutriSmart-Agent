@@ -731,6 +731,8 @@ class MealLogOut(BaseModel):
     protein_g: float | None = None
     carb_g: float | None = None
     fat_g: float | None = None
+    fiber_g: float | None = None
+    nutrition_partial: list[str] = Field(default_factory=list)
     log_date: date
     source_type: str | None = None
     # True khi bữa ăn vừa ghi đã tự đánh dấu hoàn thành ô tương ứng trên Lộ trình.

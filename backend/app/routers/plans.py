@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user, require_role
@@ -31,6 +32,9 @@ from app.services import (
     plan_evaluator,
     plan_generator,
     plan_jobs,
+    plan_meals,
+    custom_plan_meal,
+    llm,
     plan_progress,
 )
 from app.services.activity_levels import get_activity_level
@@ -39,6 +43,22 @@ from app.services.nutrition_context import gather_context
 from app.schemas import validate_body_metrics
 
 router = APIRouter(prefix="/plans", tags=["plans"])
+CHECKIN_RECREATE_MESSAGE = "Vui lòng chốt quyết định check-in trước khi tạo chương trình mới"
+
+
+class MealSwapIn(BaseModel):
+    source_index: int = Field(ge=0, le=359)
+    current_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    candidate_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class CustomMealAnalyzeIn(BaseModel):
+    name: str = Field(min_length=3, max_length=500)
+
+
+class CustomMealSaveIn(BaseModel):
+    analysis_token: str = Field(max_length=25000)
+    grams: list[float] = Field(min_length=1, max_length=15)
 
 PLAN_PROFILE_FIELDS = (
     ("profile", "gender", "giới tính"),
@@ -183,6 +203,13 @@ def active_plan(
     current_data["total_periods"] = program_data["total_periods"]
     current_data["is_final_period"] = program_data["is_final_period"]
     res["current_checkin"] = current_data
+    latest_review = plan_access.latest_medical_review(db, user.id) if (
+        plan.status == "ACTIVE" and current.status == "COMPLETED" and not current.decision
+    ) else None
+    res["requires_checkin_decision_before_recreate"] = (
+        plan.status == "ACTIVE" and current.status == "COMPLETED" and not current.decision
+        and (latest_review is None or str(latest_review.status) != "ADJUSTED")
+    )
     res["program"] = program_data
     res["daily_progress"] = plan_progress.list_progress(db, user, current)
     # Màn hình toàn bộ lộ trình: tiến độ mọi ngày + kết quả từng Đợt của chương trình này
@@ -198,6 +225,7 @@ def active_plan(
         plan_checkin.program_summary(db, user, series)
         if series.status == "COMPLETED" else None
     )
+    res["content"] = plan_meals.with_nutrition(res["content"])
     return res
 
 
@@ -283,6 +311,49 @@ def _progress_call(db: Session, action):
     except Exception:
         db.rollback()
         raise
+
+
+@router.get("/{plan_id}/days/{progress_date}/meals/{slot}/alternatives")
+def meal_alternatives(
+    plan_id: UUID, progress_date: date, slot: int,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    return _progress_call(db, lambda: plan_meals.options(db, user, plan_id, progress_date, slot))
+
+
+@router.post("/{plan_id}/days/{progress_date}/meals/{slot}/analyze")
+def analyze_custom_meal(plan_id: UUID, progress_date: date, slot: int, payload: CustomMealAnalyzeIn,
+                        db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    try:
+        return _progress_call(db, lambda: custom_plan_meal.analyze(db, user, plan_id, progress_date, slot, payload.name.strip()))
+    except llm.LLMError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.put("/{plan_id}/days/{progress_date}/meals/{slot}/custom")
+def save_custom_meal(plan_id: UUID, progress_date: date, slot: int, payload: CustomMealSaveIn,
+                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    def action():
+        result = custom_plan_meal.save(db, user, plan_id, progress_date, slot, payload.analysis_token, payload.grams)
+        db.commit()
+        return result
+    return _progress_call(db, action)
+
+
+@router.put("/{plan_id}/days/{progress_date}/meals/{slot}")
+def replace_plan_meal(
+    plan_id: UUID, progress_date: date, slot: int, payload: MealSwapIn,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    def action():
+        result = plan_meals.apply(
+            db, user, plan_id, progress_date, slot,
+            payload.source_index, payload.current_token, payload.candidate_token,
+        )
+        db.commit()
+        return result
+
+    return _progress_call(db, action)
 
 
 @router.get("/{plan_id}/days/{progress_date}/progress")
@@ -385,7 +456,7 @@ def generate_plan(
         if not allow_bypass_undecided:
             current = plan_checkin.get_current_checkin(db, user)
             if current and current.status == "COMPLETED" and not current.decision:
-                raise HTTPException(409, "Vui lòng chốt quyết định check-in trước khi tạo chương trình mới")
+                raise HTTPException(409, CHECKIN_RECREATE_MESSAGE)
 
     if baseline and baseline.weight_kg is not None:
         previous_weight = float(baseline.weight_kg)
