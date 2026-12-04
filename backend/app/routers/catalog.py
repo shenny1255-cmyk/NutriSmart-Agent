@@ -59,3 +59,9 @@ def food_composition_detail(
     if grams is not None:
         out.per_portion = food_composition.scale(row, grams)
     return out
+
+
+@router.get("/food-preference-rules")
+def favorite_food_rules():
+    from app.services.food_preferences import public_preference_risk_rules
+    return public_preference_risk_rules()

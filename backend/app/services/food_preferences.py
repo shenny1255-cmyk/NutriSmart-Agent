@@ -240,6 +240,7 @@ def filter_conflicting_preferences(
     prefs: list[str] | tuple[str, ...],
     allergens: tuple[str, ...] | list[str],
     dislikes: list[str] | tuple[str, ...] = (),
+    *, conditions: list[str] | tuple[str, ...] = (),
 ) -> tuple[list[str], list[str]]:
     """Loại bỏ mã 'thích' xung đột với dị ứng hoặc 'không ăn'; trả (mã_còn_lại, danh_sách_lý_do)."""
     from app.services import guardrails
@@ -248,6 +249,7 @@ def filter_conflicting_preferences(
     clean_dislikes = set(normalize_valid_codes(dislikes))
     profile = guardrails.GuardProfile(allergens=tuple(str(a) for a in (allergens or ()) if str(a).strip()))
 
+    condition_profile = guardrails.GuardProfile(conditions=tuple(conditions or ()))
     kept: list[str] = []
     reasons: list[str] = []
     for code in clean_prefs:
@@ -262,6 +264,12 @@ def filter_conflicting_preferences(
                     f"Đã bỏ sở thích '{item.label}' ({code}) vì trùng với dị ứng hiện tại của bạn."
                 )
                 continue
+        if any(w["code"] == "ALLERGEN" for w in preference_direct_warnings(code, profile)):
+            reasons.append(f"Đã bỏ sở thích {item.label} ({code}) vì trùng với dị ứng hiện tại của bạn.")
+            continue
+        if any(w["code"] == "CONDITION" for w in preference_direct_warnings(code, condition_profile)):
+            reasons.append(f"Không ưu tiên sở thích '{item.label}' ({code}) vì có cảnh báo liên quan bệnh nền; hệ thống sẽ đề xuất món phù hợp hơn.")
+            continue
         kept.append(code)
     return kept, reasons
 
@@ -548,3 +556,58 @@ def compute_plan_meta(
         "fallback_used": bool(fallback_used),
         "reasons": reason_list,
     }
+
+
+# Shared preference preview. Examples represent possible risks, not a ban on a whole group.
+_PREFERENCE_RISK_EXAMPLES = {
+    "FISH": ("cá cơm", "cá mòi", "cá khô"),
+    "PORK": ("ba chỉ", "xúc xích"),
+    "CHICKEN": ("gà rán", "da gà"),
+    "RICE": ("xôi",),
+    "NOODLE": ("mì gói", "phở bò", "bún riêu"),
+    "SOUP": ("canh tôm", "nước dùng gà"),
+    "SALAD": ("gỏi cuốn", "nộm"),
+    "VEGETARIAN_DAY": ("đậu hũ", "đậu đỏ", "đậu đen"),
+}
+
+
+def preference_direct_warnings(code, profile):
+    from app.services import guardrails
+    item = FOOD_PREFERENCE_BY_CODE[code]
+    # Do not interpret a cooking style or a broad category as a specific ingredient.
+    probe = item.allergen_probe or ({"SWEET_POTATO": "khoai lang", "RICE": "cơm", "OATS": "yến mạch"}.get(code))
+    return guardrails.check_food_text(probe, profile) if probe else []
+
+
+def favorite_condition_conflict(name, prefs, profile):
+    """A warning on an actual matching favorite dish must not be rewarded as a preference."""
+    from app.services import guardrails
+    return bool(match_food_codes(name, prefs) and any(
+        w["code"] == "CONDITION" for w in guardrails.check_food_text(name, profile)
+    ))
+
+
+def day_has_favorite_condition_conflict(day, prefs, profile):
+    return any(favorite_condition_conflict(str(m.get("name") or ""), prefs, profile)
+               for m in (day.get("meals") or []) if isinstance(m, dict))
+
+
+def public_preference_risk_rules():
+    """Public rule data only. The browser checks its own unsaved profile locally."""
+    from app.services import guardrails
+    rules = []
+    for kind, groups in (("ALLERGEN", guardrails.ALLERGEN_GROUPS), ("CONDITION", guardrails.CONDITION_RULES)):
+        for group in groups.values():
+            profile = guardrails.GuardProfile(**{
+                "allergens" if kind == "ALLERGEN" else "conditions": (group.aliases[0],)
+            })
+            hits = []
+            for item in FOOD_PREFERENCE_CATALOG:
+                direct = any(w["code"] == kind for w in preference_direct_warnings(item.code, profile))
+                examples = [name for name in _PREFERENCE_RISK_EXAMPLES.get(item.code, ())
+                            if any(w["code"] == kind for w in guardrails.check_food_text(name, profile))]
+                if direct or examples:
+                    hits.append({"code": item.code, "direct": direct, "examples": examples})
+            rules.append({"kind": kind, "aliases": list(group.aliases),
+                          "keywords": list(group.keywords), "negatives": list(group.negatives), "hits": hits})
+    return {"rules": rules, "non_food_allergens": sorted(guardrails.NON_FOOD_ALLERGENS)}

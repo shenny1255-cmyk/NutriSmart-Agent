@@ -507,9 +507,11 @@ export default function Profile() {
 
             <FieldGroup
               label={countLabel('Sở thích ăn uống & nhóm không ăn', form.food_preferences.length + form.food_dislikes.length)}
-              hint={tr("Không bắt buộc. Món thích được ưu tiên (~6/21 bữa) nếu an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình.")}
+              hint={tr("Không bắt buộc. Hệ thống ưu tiên món ăn yêu thích phù hợp và an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình.")}
             >
               <FoodPreferencePicker
+                healthConditions={[...conditions.filter(c => form.condition_ids.map(String).includes(String(c.id))).map(c => c.name), ...(form.custom_conditions || [])]}
+                healthAllergens={[...allergens.filter(a => form.allergen_ids.map(String).includes(String(a.id))).map(a => a.name), ...(form.custom_allergens || []).map(a => typeof a === 'string' ? a : a.name).filter(Boolean)]}
                 foodPreferences={form.food_preferences}
                 foodDislikes={form.food_dislikes}
                 onChangePreferences={(v) => set('food_preferences', v)}

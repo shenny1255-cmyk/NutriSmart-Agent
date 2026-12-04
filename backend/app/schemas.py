@@ -306,6 +306,20 @@ class RegisterIn(BaseModel):
     pin_token: str | None = None
 
 
+class GoogleStartIn(BaseModel):
+    credential: str = Field(min_length=1, max_length=16000)
+    challenge: str = Field(min_length=1, max_length=4096)
+    mode: Literal["login", "register"]
+
+
+class GoogleCompleteIn(BaseModel):
+    registration_token: str = Field(min_length=1, max_length=4096)
+    full_name: FullName
+    profile: ProfileIn
+    consents: ConsentsIn
+    honeypot: str | None = None
+
+
 class SendPinIn(BaseModel):
     email: RegistrationEmail
 
