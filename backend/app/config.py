@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     # Ví dụ: "https://my-app.vercel.app,http://localhost:5173"
     CORS_ORIGINS: str = ""
     ALLOWED_EMAIL_DOMAINS: str = ""
+    GOOGLE_WEB_CLIENT_ID: str = ""
 
     # Thư mục lưu ảnh bài viết (ảnh bìa, ảnh tách từ file Word), phục vụ qua /api/v1/media
     MEDIA_DIR: str = "media"

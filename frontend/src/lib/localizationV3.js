@@ -1,5 +1,10 @@
 // Supplemental UI translations; never translate API values.
 export const extraDictionary = {
+  "Bắt đầu hành trình sức khỏe": ["Start your health journey", "开启健康之旅"],
+  "Email Google đã xác minh": ["Google email verified", "Google 邮箱已验证"],
+  "Hoàn tất đăng ký": ["Complete registration", "完成注册"],
+  "Ưu tiên món ăn yêu thích phù hợp và an toàn": ["Prioritize suitable and safe favorite foods", "优先选择适合且安全的喜爱食物"],
+  "Không bắt buộc. Hệ thống ưu tiên món ăn yêu thích phù hợp và an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình.": ["Optional. Suitable and safe favorite foods are prioritized; disliked food groups are avoided when planning.", "可选。优先考虑适合且安全的喜爱食物，制定计划时避开不吃的食物类别。"],
   "Thông tin cá nhân": [
     "Personal information",
     "个人信息"

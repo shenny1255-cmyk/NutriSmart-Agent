@@ -135,7 +135,7 @@ def build_prompt(profile_data: dict, target: int, note: str | None = None,
     raw_dislikes = food_preferences.normalize_valid_codes(profile_data.get("food_dislikes"))
     raw_prefs = food_preferences.normalize_valid_codes(profile_data.get("food_preferences"))
     active_food_prefs, _ = food_preferences.filter_conflicting_preferences(
-        raw_prefs, tuple(allergens_list), raw_dislikes
+        raw_prefs, tuple(allergens_list), raw_dislikes, conditions=conditions_list
     )
     dislikes_text = ", ".join(food_preferences.labels_for_codes(raw_dislikes)) or "không có"
     food_prefs_text = ", ".join(food_preferences.labels_for_codes(active_food_prefs)) or "chưa chọn"
@@ -180,7 +180,7 @@ YÊU CẦU BẮT BUỘC:
 1. AN TOÀN SỨC KHỎE: TUYỆT ĐỐI không dùng nguyên liệu người dùng dị ứng ({allergens}).
    Món ăn phải phù hợp với bệnh nền ({conditions}); KHÔNG tự áp đặt chế độ ăn bệnh lý chuyên sâu (ví dụ DASH cho người bệnh thận) ngoài chỉ định có sẵn.
 2. KHÔNG ĂN & SỞ THÍCH: Bắt buộc KHÔNG chọn món thuộc nhóm Không ăn ({dislikes_text}).
-   Với Món ăn yêu thích ({food_prefs_text}), ưu tiên khoảng 6/21 bữa (~30%) nếu an toàn với dị ứng và bệnh nền; giảm tỷ lệ nếu thiếu lựa chọn an toàn.
+   Với Món ăn yêu thích ({food_prefs_text}), ưu tiên khoảng 6/21 bữa (~30%) nếu an toàn với dị ứng và bệnh nền; giảm tỷ lệ nếu thiếu lựa chọn an toàn. Không chọn món khớp sở thích nếu món cụ thể có cảnh báo bệnh nền; chọn món phù hợp hơn.
 3. ĐA DẠNG MÓN CHÍNH TRONG {PLAN_DAYS} NGÀY: Các món chính giữa các ngày KHÔNG lặp lại (cơm trắng, cơm gạo lứt, rau luộc, canh rau nền được phép lặp).
    Ưu tiên ẩm thực gia đình Việt Nam dân dã, quen thuộc, dễ chế biến, nguyên liệu dễ mua ở chợ/siêu thị Việt Nam, phù hợp với
    sinh viên và người bận rộn. Tránh món cầu kỳ, đắt đỏ hoặc nguyên liệu nhập khẩu khó tìm.
@@ -386,6 +386,7 @@ def _pick_safe_meals(
     dislikes: list[str] | tuple[str, ...] = (),
     *,
     slot_label: str = "",
+    risk_preferences: tuple[str, ...] | list[str] = (),
 ) -> tuple[list[str], str | None]:
     """Lọc món tránh dị ứng trước, sau đó lọc nhóm Không ăn; trả (danh sách món, lý do nới Không ăn nếu hết)."""
     safe: list[str] = []
@@ -394,10 +395,10 @@ def _pick_safe_meals(
             safe.append(name)
             continue
         dangers = [w for w in guardrails.check_food_text(name, profile) if w["level"] == "DANGER"]
-        if not dangers:
+        if not dangers and not food_preferences.favorite_condition_conflict(name, risk_preferences, profile):
             safe.append(name)
     if not safe:
-        raise ValueError("Không chọn được món dự phòng tránh được toàn bộ dị nguyên của hồ sơ.")
+        raise ValueError("Không đủ món dự phòng phù hợp với dị ứng và cảnh báo bệnh nền liên quan sở thích. Cần điều chỉnh lộ trình hoặc tham khảo chuyên viên.")
     clean_dislikes = food_preferences.normalize_valid_codes(dislikes)
     if not clean_dislikes:
         return safe, None
@@ -552,12 +553,12 @@ def fallback_content(
 
     dislikes = normalize_valid_codes(food_dislikes or prof.food_dislikes)
     raw_prefs = normalize_valid_codes(food_preferences)
-    active_prefs, conflict_reasons = filter_conflicting_preferences(raw_prefs, prof.allergens, dislikes)
-    reasons_list: list[str] = list(extra_reasons or []) + conflict_reasons
+    active_prefs, conflict_reasons = filter_conflicting_preferences(raw_prefs, prof.allergens, dislikes, conditions=prof.conditions)
+    reasons_list: list[str] = list(dict.fromkeys(list(extra_reasons or []) + conflict_reasons))
 
-    morning_choices, r1 = _pick_safe_meals(_FALLBACK_BREAKFASTS, profile, dislikes, slot_label="Sáng")
-    lunch_choices, r2 = _pick_safe_meals(_FALLBACK_LUNCHES, profile, dislikes, slot_label="Trưa")
-    dinner_choices, r3 = _pick_safe_meals(_FALLBACK_DINNERS, profile, dislikes, slot_label="Tối")
+    morning_choices, r1 = _pick_safe_meals(_FALLBACK_BREAKFASTS, prof, dislikes, slot_label="Sáng", risk_preferences=raw_prefs)
+    lunch_choices, r2 = _pick_safe_meals(_FALLBACK_LUNCHES, prof, dislikes, slot_label="Trưa", risk_preferences=raw_prefs)
+    dinner_choices, r3 = _pick_safe_meals(_FALLBACK_DINNERS, prof, dislikes, slot_label="Tối", risk_preferences=raw_prefs)
     for r in (r1, r2, r3):
         if r:
             reasons_list.append(r)
@@ -634,7 +635,7 @@ def generate_content_with_repair(
     raw_dislikes = food_preferences.normalize_valid_codes(profile_data.get("food_dislikes"))
     raw_prefs = food_preferences.normalize_valid_codes(profile_data.get("food_preferences"))
     active_prefs, pref_reasons = food_preferences.filter_conflicting_preferences(
-        raw_prefs, prof.allergens, raw_dislikes
+        raw_prefs, prof.allergens, raw_dislikes, conditions=prof.conditions
     )
     ex_prefs = (profile_data.get("exercise_preferences") or []) + (
         profile_data.get("custom_exercise_preferences") or []
@@ -650,7 +651,7 @@ def generate_content_with_repair(
             profile=prof,
             exercises_catalog=exercises_catalog,
             weight_kg=weight_kg,
-            food_preferences=active_prefs,
+            food_preferences=raw_prefs,
             food_dislikes=raw_dislikes,
             exercise_preferences=ex_prefs,
             dislike_violations_fixed=fixed_dislikes,
@@ -686,7 +687,7 @@ def generate_content_with_repair(
             weight_kg=weight_kg,
             check_deviation=True,
         )
-        if ok_day and san is not None:
+        if ok_day and san is not None and not food_preferences.day_has_favorite_condition_conflict(day, raw_prefs, prof):
             sanitized_days[idx - 1] = san["days"][0]
         else:
             safety_failed.add(idx)
@@ -754,7 +755,7 @@ def generate_content_with_repair(
     rem_dislike_days, rem_dislike_hits = food_preferences.check_plan_dislike_violations(
         san_all["days"], raw_dislikes
     )
-    if rem_dislike_days:
+    if rem_dislike_days or any(food_preferences.day_has_favorite_condition_conflict(day, raw_prefs, prof) for day in san_all["days"]):
         return _run_fallback(fixed_dislikes=initial_dislike_hits)
 
     # Đạt an toàn + Không ăn -> kích hoạt (dù vẫn còn lặp món chính thì ghi variety_ok=False + lý do)
@@ -964,7 +965,7 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
     raw_prefs = food_preferences.normalize_valid_codes(profile_data.get("food_preferences"))
     prof = _guard_profile_from_data(profile_data, target)
     active_prefs, pref_reasons = food_preferences.filter_conflicting_preferences(
-        raw_prefs, prof.allergens, raw_dislikes
+        raw_prefs, prof.allergens, raw_dislikes, conditions=prof.conditions
     )
     ex_prefs = (profile_data.get("exercise_preferences") or []) + (
         profile_data.get("custom_exercise_preferences") or []

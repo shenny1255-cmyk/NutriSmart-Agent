@@ -2,7 +2,10 @@ from datetime import date, datetime, timedelta, timezone
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import func
+from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError
+from pydantic import ValidationError
+from app.services import google_auth
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user
@@ -10,7 +13,7 @@ from app.models import User, UserProfile, UserMedicalCondition, UserAllergen, Bo
 from app.schemas import (
     RegisterIn, LoginIn, TokenOut, UserOut, MeOut, ProfileOut, UserProfileUpdateIn,
     EmailAvailabilityIn, EmailAvailabilityOut, ConsentOut, ConsentUpdateIn,
-    SendPinIn, VerifyPinIn, VerifyPinOut,
+    SendPinIn, VerifyPinIn, VerifyPinOut, GoogleStartIn, GoogleCompleteIn,
     validate_body_metrics,
 )
 from app.security import (
@@ -187,9 +190,15 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
     verified_email = decode_pin_verified_token(payload.pin_token) if payload.pin_token else None
     if not verified_email or verified_email != email:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Email chưa được xác thực bằng mã PIN")
-    if _find_existing_user(db, email):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Email đã được sử dụng")
+    return _register_account(payload, db)
 
+
+def _register_account(payload: RegisterIn, db: Session, google_sub: str | None = None):
+    email = str(payload.email).strip().lower()
+    # Serialize normal and Google registrations by canonical email; DB unique sub covers a concurrent Google signup.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:email))"), {"email": email_policy.canonical(email)})
+    if _find_existing_user(db, email) or (google_sub and db.query(User).filter(User.google_sub == google_sub).first()):
+        raise HTTPException(409, "ACCOUNT_ALREADY_EXISTS" if google_sub else "Email đã được sử dụng")
     p = payload.profile
 
     try:
@@ -197,6 +206,7 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
         user = User(
             email=payload.email,
             password_hash=hash_password(payload.password),
+            google_sub=google_sub,
             role="USER",
         )
         db.add(user)
@@ -265,6 +275,11 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
 
         db.commit()
 
+    except IntegrityError:
+        db.rollback()
+        if google_sub and (_find_existing_user(db, email) or db.query(User).filter(User.google_sub == google_sub).first()):
+            raise HTTPException(409, "ACCOUNT_ALREADY_EXISTS")
+        raise
     except Exception:
         db.rollback()   # thất bại giữa chừng → không để lại user mồ côi
         raise
@@ -486,3 +501,62 @@ def update_my_consent(
         consent.history(db, user.id)[0]
     )
     return latest_row
+
+
+# Web Google authentication. No automatic linking to existing email/password accounts.
+@router.get("/google/challenge")
+def google_challenge():
+    return google_auth.challenge()
+
+
+@router.post("/google/start")
+def google_start(payload: GoogleStartIn, db: Session = Depends(get_db)):
+    claims = google_auth.verify(payload.credential, payload.challenge)
+    # One use per signed browser challenge, even across workers. Expired rows are pruned.
+    db.execute(text("DELETE FROM google_auth_nonces WHERE expires_at < now()"))
+    claimed = db.execute(text("""INSERT INTO google_auth_nonces(nonce, expires_at)
+        VALUES (:nonce, now() + interval '30 minutes') ON CONFLICT DO NOTHING RETURNING nonce"""),
+        {"nonce": claims["nonce"]}).scalar_one_or_none()
+    db.commit()
+    if claimed is None:
+        raise HTTPException(400, "GOOGLE_SESSION_EXPIRED")
+    linked = db.query(User).filter(User.google_sub == claims["sub"]).first()
+    existing = _find_existing_user(db, claims["email"])
+    if payload.mode == "register":
+        if linked or existing:
+            raise HTTPException(409, "ACCOUNT_ALREADY_EXISTS")
+        if email_policy.rejection_reason(claims["email"]):
+            raise HTTPException(400, "GOOGLE_EMAIL_NOT_SUPPORTED")
+        return {"registration_token": google_auth.sign("google_register", {
+            "sub": claims["sub"], "email": claims["email"]}, 30),
+            "email": claims["email"], "full_name": claims["name"]}
+    if linked is None:
+        raise HTTPException(409 if existing else 404,
+                            "ACCOUNT_ALREADY_EXISTS" if existing else "GOOGLE_REGISTER_FIRST")
+    if linked.role != "USER":
+        raise HTTPException(403, "GOOGLE_LOGIN_USER_ONLY")
+    linked.token_version = User.token_version + 1
+    db.commit()
+    db.refresh(linked)
+    return TokenOut(access_token=create_access_token(str(linked.id), linked.token_version))
+
+
+@router.post("/google/complete", response_model=TokenOut, status_code=201)
+def google_complete(payload: GoogleCompleteIn, db: Session = Depends(get_db)):
+    if not settings.GOOGLE_WEB_CLIENT_ID:
+        raise HTTPException(503, "GOOGLE_NOT_CONFIGURED")
+    claims = google_auth.read(payload.registration_token, "google_register")
+    email, sub = claims.get("email"), claims.get("sub")
+    if not email or not sub:
+        raise HTTPException(400, "GOOGLE_SESSION_EXPIRED")
+    # Reuse exactly the ordinary profile/consent validators and atomic account creation.
+    # Random server-only password satisfies the existing NOT NULL password_hash column.
+    try:
+        ordinary = RegisterIn(email=email, password="Aa1!" + secrets.token_hex(24),
+            full_name=payload.full_name, profile=payload.profile, consents=payload.consents,
+            honeypot=payload.honeypot)
+    except ValidationError:
+        raise HTTPException(400, "GOOGLE_PROFILE_INVALID")
+    if ordinary.honeypot:
+        raise HTTPException(400, "GOOGLE_PROFILE_INVALID")
+    return _register_account(ordinary, db, google_sub=sub)

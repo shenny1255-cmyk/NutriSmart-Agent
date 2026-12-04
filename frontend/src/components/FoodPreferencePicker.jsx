@@ -1,3 +1,4 @@
+import FavoriteFoodSafety from './FavoriteFoodSafety.jsx';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 // Bộ chọn 2 nhóm mã cố định: Món ăn yêu thích (food_preferences) và Không ăn (food_dislikes).
 // Dùng chung cho trang Đăng ký và Hồ sơ; không cho nhập tự do ở Pha 2 và chặn chọn trùng hai nhóm.
@@ -78,6 +79,8 @@ export default function FoodPreferencePicker({
   foodDislikes = [],
   onChangePreferences,
   onChangeDislikes,
+  healthConditions = [],
+  healthAllergens = [],
 }) {
   const { tr } = usePageTranslation();
   const toggleCode = (list, code, onChange) => {
@@ -92,13 +95,14 @@ export default function FoodPreferencePicker({
     <div className="mt-3 space-y-3">
       <CodeGroupList
         title={tr("Món ăn yêu thích")}
-        hint={tr("Ưu tiên khoảng 6/21 bữa (~30%) khi phù hợp an toàn với dị ứng và bệnh nền.")}
+        hint={tr("Ưu tiên món ăn yêu thích phù hợp và an toàn")}
         selected={foodPreferences}
         blocked={foodDislikes}
         blockedLabel={tr("Đang chọn trong danh sách Không ăn")}
         accentClass="border-accent-strong bg-accent-soft text-accent-strong"
         onToggle={(code) => toggleCode(foodPreferences, code, onChangePreferences)}
       />
+      <FavoriteFoodSafety foodPreferences={foodPreferences} healthConditions={healthConditions} healthAllergens={healthAllergens} />
       <CodeGroupList
         title={tr("Nhóm thực phẩm không ăn")}
         hint={tr("Bắt buộc tránh khi tạo lộ trình (xếp sau dị ứng, chỉ định y tế và bệnh nền).")}

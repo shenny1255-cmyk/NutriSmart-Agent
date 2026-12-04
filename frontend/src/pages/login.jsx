@@ -1,3 +1,4 @@
+import GoogleAuthButton from '../components/GoogleAuthButton.jsx';
 import { useEffect, useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 
@@ -78,15 +79,21 @@ export default function Login() {
   return (
     <AuthLayout>
       <form onSubmit={submit} className="mx-auto w-full max-w-lg rounded-md bg-paper-2 p-6 shadow-card sm:p-8">
-        <div className="mb-6 flex items-center gap-3">
+        <div className="mb-6 flex flex-col items-center gap-2 text-center">
           <LogoMark size={44} />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-ink">
               Healthy<span className="text-accent-strong">Route</span>
             </h1>
-            <p className="text-sm text-muted">Đăng nhập để tiếp tục</p>
+            <p className="text-sm text-muted">Chào mừng trở lại</p>
           </div>
         </div>
+
+        <GoogleAuthButton mode="login" disabled={loading} onSuccess={async (res) => {
+          localStorage.setItem('access_token', res.access_token);
+          try { const me = await api.me(); localStorage.setItem('role', me.role); navigate('/'); }
+          catch (e) { localStorage.removeItem('access_token'); localStorage.removeItem('role'); throw e; }
+        }} />
 
         {expired && !err && (
           <div className="mb-4">

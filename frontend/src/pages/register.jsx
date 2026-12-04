@@ -1,3 +1,5 @@
+import GoogleAuthButton, { googleError } from '../components/GoogleAuthButton.jsx';
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Check, Mail, ShieldCheck } from 'lucide-react';
@@ -50,6 +52,8 @@ const STEP_TITLES = ['Thông tin tài khoản', 'Xác thực Email', 'Hồ sơ s
 const DISPOSABLE_MSG = 'Vui lòng sử dụng địa chỉ email chính thức (không sử dụng email tạm thời/dùng một lần).';
 
 export default function Register() {
+  const { tr, lang } = usePageTranslation();
+  const [googleToken, setGoogleToken] = useState('');
   const [step, setStep] = useState(1);
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -108,7 +112,7 @@ export default function Register() {
       })
     : null;
   const step2PinValid = /^\d{6}$/.test(pin);
-  const step3Valid = birthDateValid && metricsValid;
+  const step3Valid = birthDateValid && metricsValid && (!googleToken || fullNameValid);
   const step4Valid = form.consent_terms && form.consent_health;
   const stepValid = [step1Valid, step2PinValid, step3Valid, step4Valid][step - 1];
 
@@ -218,6 +222,7 @@ export default function Register() {
   }
 
   function profileError() {
+    if (googleToken && !fullNameValid) return tr("Họ và tên chưa hợp lệ.");
     if (!birthDateValid) {
       return birthDateError || `Ngày sinh không hợp lệ. Độ tuổi hợp lệ từ 15 đến 100 tuổi (từ ${MIN_BIRTH_DATE} đến ${MAX_BIRTH_DATE}).`;
     }
@@ -235,7 +240,7 @@ export default function Register() {
   async function submit(e) {
     e.preventDefault();
     setErr(null);
-    if (!pinToken) { setErr('Vui lòng xác thực email bằng mã PIN.'); setStep(2); return; }
+    if (!pinToken && !googleToken) { setErr('Vui lòng xác thực email bằng mã PIN.'); setStep(2); return; }
     const msg = profileError();
     if (msg) { setErr(msg); setStep(3); return; }
     if (!step4Valid) {
@@ -275,7 +280,10 @@ export default function Register() {
     };
 
     try {
-      const res = await api.register(payload);
+      const res = googleToken ? await api.googleComplete({
+        registration_token: googleToken, full_name: payload.full_name,
+        profile: payload.profile, consents: payload.consents, honeypot: payload.honeypot,
+      }) : await api.register(payload);
       if (res?.access_token) {
         localStorage.setItem('access_token', res.access_token);
         try {
@@ -285,7 +293,10 @@ export default function Register() {
       }
       navigate('/');
     } catch (e) {
-      if (e.status === 409) setErr('Email này đã được đăng ký. Hãy đăng nhập.');
+      if (googleToken && e.status === 409) { setGoogleToken(''); setStep(1); setErr(googleError(e, lang)); }
+      else if (googleToken && e.detail === 'GOOGLE_SESSION_EXPIRED') { setGoogleToken(''); setStep(1); setErr(googleError(e, lang)); }
+      else if (googleToken && e.status !== 422) setErr(googleError(e, lang));
+      else if (e.status === 409) setErr('Email này đã được đăng ký. Hãy đăng nhập.');
       else if (e.status === 400 && typeof e.detail === 'string' && e.detail.includes('mã PIN')) {
         // Xác thực PIN hết hạn (30 phút): bỏ token cũ, quay về bước 1 để gửi mã mới; hồ sơ đã nhập được giữ nguyên
         setPinToken('');
@@ -322,14 +333,14 @@ export default function Register() {
         autoComplete="off"
         className="mx-auto w-full max-w-lg rounded-md bg-paper-2 p-6 shadow-card sm:p-8"
       >
-        <div className="mb-5 flex items-center gap-3">
+        <div className="mb-5 flex flex-col items-center gap-2 text-center">
           <LogoMark size={44} />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-ink">
               Healthy<span className="text-accent-strong">Route</span>
             </h1>
             <p className="text-sm text-muted">
-              Bước {step}/4 - {STEP_TITLES[step - 1]}
+              {googleToken ? `${tr("Bước")} ${step - 2}/2 - ${tr(STEP_TITLES[step - 1])}` : step === 1 ? tr("Bắt đầu hành trình sức khỏe") : `Bước ${step}/4 - ${STEP_TITLES[step - 1]}`}
             </p>
           </div>
         </div>
@@ -338,7 +349,7 @@ export default function Register() {
         <div className="mb-6 h-1 w-full overflow-hidden rounded-full bg-paper-3">
           <div
             className="h-full origin-left rounded-full bg-accent transition-transform duration-long ease-out"
-            style={{ transform: `scaleX(${step / 4})` }}
+            style={{ transform: `scaleX(${googleToken ? (step - 2) / 2 : step / 4})` }}
           />
         </div>
 
@@ -350,6 +361,16 @@ export default function Register() {
             value={website} onChange={(e) => setWebsite(e.target.value)}
           />
         </div>
+
+        {step === 1 && <GoogleAuthButton mode="register" disabled={loading || pinLoading || emailStatus === 'checking'} onSuccess={res => {
+          emailCheckId.current += 1; setEmailStatus('idle'); setPinToken(''); setPin('');
+          setForm(f => ({...f, email: res.email, full_name: res.full_name || '', password: '', confirm: '', consent_terms: false, consent_health: false, consent_cloud: false}));
+          setErr(null); setGoogleToken(res.registration_token); setStep(3);
+        }} />}
+        {step === 3 && googleToken && <div className="mb-4 space-y-3">
+          <p className="rounded-sm bg-accent-soft p-3 text-sm text-ink">{tr("Email Google đã xác minh")}: {form.email}</p>
+          <FieldGroup label={tr("Họ và tên")} required><TextInput required maxLength={100} value={form.full_name} onChange={e => set('full_name', e.target.value)} className="w-full"/></FieldGroup>
+        </div>}
 
         {step === 1 && (
           <div className="space-y-4">
@@ -588,9 +609,11 @@ export default function Register() {
 
             <FieldGroup
               label={`Sở thích ăn uống & nhóm không ăn${(form.food_preferences.length + form.food_dislikes.length) ? ` (${form.food_preferences.length + form.food_dislikes.length})` : ''}`}
-              hint="Không bắt buộc. Món thích được ưu tiên (~6/21 bữa) nếu phù hợp an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình."
+              hint="Không bắt buộc. Hệ thống ưu tiên món ăn yêu thích phù hợp và an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình."
             >
               <FoodPreferencePicker
+                healthConditions={[...conditions.filter(c => form.condition_ids.map(String).includes(String(c.id))).map(c => c.name), ...(form.custom_conditions || [])]}
+                healthAllergens={[...allergens.filter(a => form.allergen_ids.map(String).includes(String(a.id))).map(a => a.name), ...(form.custom_allergens || []).map(a => typeof a === 'string' ? a : a.name).filter(Boolean)]}
                 foodPreferences={form.food_preferences}
                 foodDislikes={form.food_dislikes}
                 onChangePreferences={(v) => set('food_preferences', v)}
@@ -646,7 +669,8 @@ export default function Register() {
           {step > 1 && (
             <Btn type="button" variant="ghost" onClick={() => {
               setErr(null);
-              setStep(step === 3 && pinToken ? 1 : step - 1);
+              if (step === 3 && googleToken) { setGoogleToken(''); setStep(1); }
+              else setStep(step === 3 && pinToken ? 1 : step - 1);
             }}>
               Quay lại
             </Btn>
@@ -657,7 +681,7 @@ export default function Register() {
               : (step === 1 || step === 2) && pinLoading ? 'Đang xử lý…'
               : step === 2 ? 'Xác nhận mã PIN'
               : step < 4 ? 'Tiếp tục'
-              : loading ? 'Đang tạo tài khoản…' : 'Đồng ý và tạo tài khoản'}
+              : loading ? 'Đang tạo tài khoản…' : googleToken ? tr('Hoàn tất đăng ký') : 'Đồng ý và tạo tài khoản'}
           </Btn>
         </div>
 

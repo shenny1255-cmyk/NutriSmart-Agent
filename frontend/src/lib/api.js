@@ -61,6 +61,10 @@ async function request(path, { method = 'GET', body, isForm } = {}) {
 }
 
 export const api = {
+  googleChallenge: () => request('/auth/google/challenge'),
+  googleStart: (credential, challenge, mode) => request('/auth/google/start', {method: 'POST', body: {credential, challenge, mode}}),
+  googleComplete: (payload) => request('/auth/google/complete', {method: 'POST', body: payload}),
+  favoriteFoodRules: () => request('/catalog/food-preference-rules'),
   dailySummary: (days = 7) => request(`/tracking/summary?days=${days}`),
   activePlan: () => request('/plans/active'),
   generatePlan: (payload) => request('/plans/generate', { method: 'POST', body: payload }),
