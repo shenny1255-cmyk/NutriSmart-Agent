@@ -205,7 +205,7 @@ async def lifespan(_: FastAPI):
             warmup_task.cancel()
 
 
-app = FastAPI(title="NutriSmart Agent API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="HealthyRoute API", version="0.1.0", lifespan=lifespan)
 
 # Cấu hình CORS: Cho phép localhost, Vercel (*.vercel.app), Render (*.onrender.com)
 # và các domain chỉ định thêm qua biến môi trường CORS_ORIGINS

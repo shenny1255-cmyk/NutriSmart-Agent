@@ -1,6 +1,6 @@
-# NutriSmart Agent Backend API
+# HealthyRoute Backend API
 
-Mã nguồn dịch vụ Backend cho dự án NutriSmart Agent, được phát triển bằng **FastAPI**, **SQLAlchemy** và kết nối tới database PostgreSQL.
+Mã nguồn dịch vụ Backend cho dự án HealthyRoute, được phát triển bằng **FastAPI**, **SQLAlchemy** và kết nối tới database PostgreSQL.
 
 ---
 

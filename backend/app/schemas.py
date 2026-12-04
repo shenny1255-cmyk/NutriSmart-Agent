@@ -32,7 +32,7 @@ COMMON_PASSWORDS = frozenset({
     "12345678", "123456789", "1234567890", "87654321", "11111111", "00000000", "12341234",
     "password", "password1", "password123", "password@123", "passw0rd", "p@ssw0rd", "p@ssword1",
     "admin123", "admin1234", "admin@123", "administrator", "qwerty123", "qwertyuiop", "abc12345",
-    "abcd1234", "iloveyou", "letmein1", "welcome1", "welcome123", "matkhau123", "nutrismart",
+    "abcd1234", "iloveyou", "letmein1", "welcome1", "welcome123", "matkhau123", "nutrismart", "healthyroute", "healthyroute123", "healthyroute@123",
     "nutrismart123", "nutrismart@123", "demo1234", "changeme", "test1234",
 })
 
@@ -285,7 +285,7 @@ class ConsentsIn(BaseModel):
         if not self.terms:
             raise ValueError("Cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư")
         if not self.health_data:
-            raise ValueError("Cần đồng ý cho phép xử lý dữ liệu sức khỏe để dùng NutriSmart")
+            raise ValueError("Cần đồng ý cho phép xử lý dữ liệu sức khỏe để dùng HealthyRoute")
         return self
 
 

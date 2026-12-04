@@ -179,7 +179,7 @@ export default function ArticleDetail() {
               </section>
 
               <p className="border-t border-rule-2 pt-4 font-body text-sm text-muted">
-                {tr("NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.")}
+                {tr("HealthyRoute chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.")}
               </p>
             </article>
           </div>

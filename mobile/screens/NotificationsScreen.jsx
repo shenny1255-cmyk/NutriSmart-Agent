@@ -68,7 +68,7 @@ export default function NotificationsScreen({ navigation }) {
           <BellRing size={22} color={Theme.colors.accentStrong} />
           <View style={styles.summaryText}>
             <Text style={styles.summaryTitle}>{unreadCount ? `${unreadCount} thông báo chưa đọc` : 'Bạn đã đọc hết thông báo'}</Text>
-            <Text style={styles.summarySubtitle}>Nhắc check-in và cập nhật quan trọng từ NutriSmart.</Text>
+            <Text style={styles.summarySubtitle}>Nhắc check-in và cập nhật quan trọng từ HealthyRoute.</Text>
           </View>
         </View>
         {error && status !== 'error' ? <Text style={styles.inlineError}>{error}</Text> : null}

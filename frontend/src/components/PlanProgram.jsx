@@ -994,7 +994,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         )}
       >
         <div className="space-y-4 pt-1 font-body">
-          <p className="text-sm text-ink-2 leading-relaxed">{tr("Lộ trình NutriSmart kết nối trực tiếp với Nhật ký ăn uống của bạn qua 3 bước vận hành:")}{' '}</p>
+          <p className="text-sm text-ink-2 leading-relaxed">{tr("Lộ trình HealthyRoute kết nối trực tiếp với Nhật ký ăn uống của bạn qua 3 bước vận hành:")}{' '}</p>
 
           <ol className="space-y-4">
             <li className="flex gap-3">

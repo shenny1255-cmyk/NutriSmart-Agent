@@ -119,7 +119,7 @@ function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nutri_sidebar_collapsed') === 'true');
   const { pathname } = useLocation();
-  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Kho bài viết' : pathname === '/profile' ? 'Hồ sơ cá nhân' : 'NutriSmart');
+  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Kho bài viết' : pathname === '/profile' ? 'Hồ sơ cá nhân' : 'HealthyRoute');
   useEffect(() => { localStorage.setItem('nutri_sidebar_collapsed', String(collapsed)); }, [collapsed]);
   useEffect(() => {
     if (!mobileOpen) return;
@@ -145,7 +145,7 @@ function Shell() {
 
   const brand = (
     <div className="mb-8 px-2">
-      <Logo size={36} subtitle="Agent · Nhóm E15" dark />
+      <Logo size={36} subtitle="Nhóm E15" dark />
     </div>
   );
 
@@ -168,7 +168,7 @@ function Shell() {
         <div className="flex min-w-0 items-center gap-2.5">
           <LogoMark size={28} />
           <h1 className="font-display text-base font-bold text-ink">
-            Nutri<span className="text-accent-strong">Smart</span>
+            Healthy<span className="text-accent-strong">Route</span>
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -221,7 +221,7 @@ function Shell() {
         {/* Desktop sidebar: giữ nguyên phân quyền, hỗ trợ thu gọn */}
         <aside id="desktop-sidebar" className={`nutri-sidebar dark-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r md:flex ${collapsed ? 'is-collapsed' : ''}`}>
           <div className="nutri-brand flex shrink-0 items-center">
-            {collapsed ? <LogoMark size={36} /> : <Logo size={36} subtitle="Agent · Nhóm E15" dark />}
+            {collapsed ? <LogoMark size={36} /> : <Logo size={36} subtitle="Nhóm E15" dark />}
           </div>
           {!collapsed && <p className="nutri-nav-caption">KHÔNG GIAN LÀM VIỆC</p>}
           <NavList nav={nav} collapsed={collapsed} id="desktop-navigation" />

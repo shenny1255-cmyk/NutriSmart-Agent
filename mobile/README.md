@@ -1,13 +1,13 @@
-# NutriSmart Mobile
+# HealthyRoute Mobile
 
-Ứng dụng Expo SDK 54 dành cho người dùng NutriSmart: theo dõi bước chân, nhật ký bữa ăn,
+Ứng dụng Expo SDK 54 dành cho người dùng HealthyRoute: theo dõi bước chân, nhật ký bữa ăn,
 vận động và cân nặng, phân tích ảnh món ăn, lộ trình cá nhân hóa, check-in 14 ngày,
 thông báo và trợ lý dinh dưỡng AI.
 
 ## Chuẩn bị môi trường
 
 - Node.js từ `20.19.x`.
-- Backend NutriSmart và PostgreSQL đang chạy.
+- Backend HealthyRoute và PostgreSQL đang chạy.
 - Expo Go hoặc thiết bị Android/iOS thật.
 - Máy tính và điện thoại dùng cùng mạng khi kết nối backend nội bộ.
 

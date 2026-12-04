@@ -216,7 +216,7 @@ def test_expert_resolve_tao_document_approved_va_hien_trong_chat(ctx, monkeypatc
     assert doc is not None
     assert doc.status == "PENDING"
     assert doc.approved_by is None
-    assert doc.source_name == "Đính chính chuyên môn NutriSmart"
+    assert doc.source_name == "Đính chính chuyên môn HealthyRoute"
     assert rag_q in (doc.raw_text or "")
     assert chuan_y_khoa in (doc.raw_text or "")
     assert "Nguyễn Văn Bí Mật" not in (doc.raw_text or "")

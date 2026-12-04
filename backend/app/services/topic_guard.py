@@ -16,7 +16,7 @@ import unicodedata
 from app.services.accent_restore import has_diacritics, strip_accents
 
 REFUSAL = (
-    "Câu hỏi này nằm ngoài phạm vi hỗ trợ của NutriSmart. Mình chỉ tư vấn về dinh dưỡng, ăn uống, "
+    "Câu hỏi này nằm ngoài phạm vi hỗ trợ của HealthyRoute. Mình chỉ tư vấn về dinh dưỡng, ăn uống, "
     "vận động và sức khỏe. Bạn có thể hỏi, ví dụ: \"Bữa tối nay mình nên ăn gì để đủ đạm mà không vượt calo?\""
 )
 
@@ -40,7 +40,7 @@ _DOMAIN = (
     "cholesterol", "lipid", "thận", "gan", "dạ dày", "trào ngược", "tim mạch", "dị ứng", "thuốc",
     "bác sĩ", "triệu chứng", "mang thai", "bà bầu", "cho con bú", "acid uric", "insulin",
     # ứng dụng, chào hỏi
-    "nutrismart", "lộ trình", "nhật ký", "check-in", "hồ sơ", "mục tiêu", "xin chào", "chào",
+    "healthyroute", "nutrismart", "lộ trình", "nhật ký", "check-in", "hồ sơ", "mục tiêu", "xin chào", "chào",
     "cảm ơn", "cám ơn", "bạn là ai", "giúp gì",
 )
 

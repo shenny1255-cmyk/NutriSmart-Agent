@@ -9,9 +9,9 @@ export const POLICY_DATE = '02/12/2026';
 
 const SECTIONS = [
   {
-    title: '1. NutriSmart là gì và ai xử lý dữ liệu của bạn',
+    title: '1. HealthyRoute là gì và ai xử lý dữ liệu của bạn',
     body: [
-      'NutriSmart là sản phẩm đồ án tốt nghiệp của Nhóm E15, hỗ trợ theo dõi dinh dưỡng và gợi ý thực đơn. NutriSmart không phải dịch vụ y tế và không thay thế chẩn đoán hay tư vấn của bác sĩ.',
+      'HealthyRoute là sản phẩm đồ án tốt nghiệp của Nhóm E15, hỗ trợ theo dõi dinh dưỡng và gợi ý thực đơn. HealthyRoute không phải dịch vụ y tế và không thay thế chẩn đoán hay tư vấn của bác sĩ.',
       'Nhóm E15 là bên quyết định mục đích và cách thức xử lý dữ liệu cá nhân của bạn trong ứng dụng.',
     ],
   },
@@ -40,7 +40,7 @@ const SECTIONS = [
   {
     title: '4. AI nội bộ và AI đám mây',
     list: [
-      'AI nội bộ: mô hình chạy trên máy chủ của NutriSmart, dữ liệu không rời khỏi máy chủ. Câu trả lời chậm hơn.',
+      'AI nội bộ: mô hình chạy trên máy chủ của HealthyRoute, dữ liệu không rời khỏi máy chủ. Câu trả lời chậm hơn.',
       'AI đám mây (Google Gemini) - CHỈ khi bạn đồng ý: trước khi gửi, hệ thống tự xóa họ tên, email, số điện thoại và đổi tuổi chính xác thành khoảng tuổi (ví dụ 25-34). Bệnh nền, dị ứng, chiều cao, cân nặng vẫn được gửi vì AI cần chúng để tư vấn đúng.',
       'Chỉ định năng lượng y tế (CLOUD_AI_MEDICAL — đồng ý riêng): với người dùng đã có chỉ định từ chuyên gia, mức calo mục tiêu chỉ được gửi tới AI đám mây khi bạn bật đồng ý CLOUD_AI_MEDICAL. Ghi chú chuyên môn của chuyên gia, hướng dẫn vi chất và nội dung y tế bạn tự gửi KHÔNG bao giờ được gửi tới Gemini, kể cả khi đã đồng ý.',
       'Phân tích ảnh món ăn luôn cần AI đám mây: ảnh được gửi tới Google Gemini, không kèm hồ sơ sức khỏe. Nếu bạn chọn chỉ dùng AI nội bộ, tính năng này tạm khóa; bạn vẫn ghi bữa ăn thủ công được.',
@@ -60,7 +60,7 @@ const SECTIONS = [
     list: [
       'Xem và sửa hồ sơ, bệnh nền, dị ứng bất cứ lúc nào trong trang Hồ sơ.',
       'Rút lại đồng ý gửi dữ liệu tới AI đám mây (CLOUD_AI), đồng ý duyệt y tế (MEDICAL_REVIEW) hoặc đồng ý gửi calo chỉ định tới AI đám mây (CLOUD_AI_MEDICAL) bất cứ lúc nào trong trang Hồ sơ. Việc rút lại có hiệu lực ngay.',
-      'Yêu cầu xóa tài khoản và toàn bộ dữ liệu: liên hệ quản trị viên NutriSmart.',
+      'Yêu cầu xóa tài khoản và toàn bộ dữ liệu: liên hệ quản trị viên HealthyRoute.',
       'Mỗi lần bạn đồng ý hoặc rút lại đều được lưu kèm thời điểm và phiên bản chính sách.',
     ],
   },

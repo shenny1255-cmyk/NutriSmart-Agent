@@ -1,11 +1,11 @@
 # TÀI LIỆU YÊU CẦU NGHIỆP VỤ (BUSINESS REQUIREMENTS DOCUMENT - BRD)
-## DỰ ÁN: NUTRISMART AGENT — TRỢ LÝ DINH DƯỠNG CÁ NHÂN HÓA THÔNG MINH
+## DỰ ÁN: HealthyRoute — TRỢ LÝ DINH DƯỠNG CÁ NHÂN HÓA THÔNG MINH
 **Đơn vị thực hiện:** Nhóm E15
 
 ---
 
 ## 1. GIỚI THIỆU DỰ ÁN (PROJECT OVERVIEW)
-Dự án **NutriSmart Agent** là một nền tảng hỗ trợ sức khỏe và dinh dưỡng cá nhân hóa. Bằng cách kết hợp giữa các thuật toán tính toán dinh dưỡng lâm sàng, trí tuệ nhân tạo nhận diện hình ảnh (AI Vision) và các mô hình ngôn ngữ lớn (LLM - Chatbot tư vấn), hệ thống giúp người dùng dễ dàng theo dõi lượng calo, lên thực đơn ăn uống và luyện tập phù hợp với thể trạng cá nhân cũng như các chỉ định y tế đặc thù (bệnh nền, dị ứng).
+Dự án **HealthyRoute** là một nền tảng hỗ trợ sức khỏe và dinh dưỡng cá nhân hóa. Bằng cách kết hợp giữa các thuật toán tính toán dinh dưỡng lâm sàng, trí tuệ nhân tạo nhận diện hình ảnh (AI Vision) và các mô hình ngôn ngữ lớn (LLM - Chatbot tư vấn), hệ thống giúp người dùng dễ dàng theo dõi lượng calo, lên thực đơn ăn uống và luyện tập phù hợp với thể trạng cá nhân cũng như các chỉ định y tế đặc thù (bệnh nền, dị ứng).
 
 ---
 
