@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    SMTP_FROM: str = "NutriSmart <no-reply@nutrismart.local>"
+    SMTP_FROM: str = "HealthyRoute <no-reply@nutrismart.local>"
 
     # Chống lạm dụng mã PIN đăng ký (spam email, dò mã)
     PIN_SENDS_PER_EMAIL_PER_HOUR: int = 5

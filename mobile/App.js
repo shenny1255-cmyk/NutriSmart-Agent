@@ -28,7 +28,7 @@ function RootNavigator() {
         <StatusBar barStyle={dark?"light-content":"dark-content"} backgroundColor={Theme.colors.background} />
         <LogoMark size={80} />
         <ActivityIndicator size="large" color={Theme.colors.accentStrong} style={{ marginTop: 24 }} />
-        <Text style={styles.splashText}>NutriSmart</Text>
+        <Text style={styles.splashText}>HealthyRoute</Text>
       </View>
     );
   }

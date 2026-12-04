@@ -248,8 +248,8 @@ export const extraDictionary = {
     "Use local AI only",
     "仅使用本地AI"
   ],
-  "Khi bật, hồ sơ sức khỏe và tin nhắn của bạn chỉ được xử lý trên máy chủ của NutriSmart, không gửi tới nhà cung cấp AI bên ngoài. Câu trả lời có thể chậm hơn.": [
-    "When enabled, health records and messages are processed only on NutriSmart servers, not sent to external AI providers. Responses may be slower.",
+  "Khi bật, hồ sơ sức khỏe và tin nhắn của bạn chỉ được xử lý trên máy chủ của HealthyRoute, không gửi tới nhà cung cấp AI bên ngoài. Câu trả lời có thể chậm hơn.": [
+    "When enabled, health records and messages are processed only on HealthyRoute servers, not sent to external AI providers. Responses may be slower.",
     "启用后，健康档案和消息仅在NutriSmart服务器处理，不发送给外部AI供应商。回复可能较慢。"
   ],
   "Khi dùng AI bên ngoài, hệ thống luôn ẩn họ tên, email, số điện thoại và chỉ gửi khoảng tuổi. Phân tích ảnh món ăn cần gửi ảnh tới AI bên ngoài nên sẽ tạm khóa khi bật mục này.": [
@@ -500,8 +500,8 @@ export const extraDictionary = {
     "This article has no text content yet.",
     "本文暂无正文。"
   ],
-  "NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.": [
-    "NutriSmart is for reference and does not replace medical diagnosis or advice.",
+  "HealthyRoute chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.": [
+    "HealthyRoute is for reference and does not replace medical diagnosis or advice.",
     "NutriSmart仅供参考，不能替代医生的诊断或建议。"
   ],
   "Đọc tiếp": [

@@ -71,7 +71,7 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.identity}>
             <LogoMark size={36} />
             <View style={styles.identityText}>
-              <Text style={styles.headerTitle}>NutriSmart</Text>
+              <Text style={styles.headerTitle}>HealthyRoute</Text>
               <Text style={styles.headerEmail}>{userData?.email || 'Tổng quan hôm nay'}</Text>
             </View>
           </View>

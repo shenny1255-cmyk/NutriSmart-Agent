@@ -43,7 +43,7 @@ KCAL_HIGH_RATIO = 1.2
 CONF_HIGH = 0.7   # ≥ ngưỡng này: tự điền, người dùng chỉ bấm lưu
 CONF_LOW = 0.3    # < ngưỡng này: yêu cầu chụp lại; ở giữa: yêu cầu xác nhận khẩu phần
 
-DISCLAIMER = "NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ."
+DISCLAIMER = "HealthyRoute chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ."
 
 
 def min_kcal_for(gender: str | None) -> int:

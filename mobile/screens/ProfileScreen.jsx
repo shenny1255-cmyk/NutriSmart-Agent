@@ -85,7 +85,7 @@ export default function ProfileScreen({ navigation }) {
               <View style={styles.avatarCircle}>
                 <User size={40} color={Theme.colors.accentStrong} />
               </View>
-              <Text style={styles.fullName}>{userData.full_name || 'Người dùng NutriSmart'}</Text>
+              <Text style={styles.fullName}>{userData.full_name || 'Người dùng HealthyRoute'}</Text>
               <Text style={styles.emailText}>{userData.email}</Text>
               <View style={styles.roleBadge}>
                 <ShieldCheck size={14} color={Theme.colors.accentStrong} />
@@ -120,7 +120,7 @@ export default function ProfileScreen({ navigation }) {
             </TouchableOpacity>
 
             <Text style={styles.metaText}>
-              NutriSmart Mobile v{appVersion} · {__DEV__ ? 'Môi trường phát triển' : 'Bản phát hành'}
+              HealthyRoute Mobile v{appVersion} · {__DEV__ ? 'Môi trường phát triển' : 'Bản phát hành'}
             </Text>
 
             <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>

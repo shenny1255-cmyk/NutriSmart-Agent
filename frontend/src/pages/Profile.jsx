@@ -537,7 +537,7 @@ export default function Profile() {
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-ink">{tr("Chỉ xử lý bằng AI nội bộ")}</span>
               <span className="mt-1 block text-sm text-ink-2">
-                {tr("Khi bật, hồ sơ sức khỏe và tin nhắn của bạn chỉ được xử lý trên máy chủ của NutriSmart, không gửi tới nhà cung cấp AI bên ngoài. Câu trả lời có thể chậm hơn.")}
+                {tr("Khi bật, hồ sơ sức khỏe và tin nhắn của bạn chỉ được xử lý trên máy chủ của HealthyRoute, không gửi tới nhà cung cấp AI bên ngoài. Câu trả lời có thể chậm hơn.")}
               </span>
               <span className="mt-1 block text-sm font-medium text-ink-2">
                 {tr("Khi dùng AI bên ngoài, hệ thống luôn ẩn họ tên, email, số điện thoại và chỉ gửi khoảng tuổi. Phân tích ảnh món ăn cần gửi ảnh tới AI bên ngoài nên sẽ tạm khóa khi bật mục này.")}

@@ -149,7 +149,7 @@
     }
 }
 
-/* NutriSmart workspace v2 — scoped to authenticated web pages. */
+/* HealthyRoute workspace v2 — scoped to authenticated web pages. */
 @layer components {
     .nutri-shell { background: #f4f7f5; min-height: 100vh; }
     .nutri-shell .glass-card {

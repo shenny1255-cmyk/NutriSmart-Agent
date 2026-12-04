@@ -80,7 +80,7 @@ export default function CheckinScreen() {
         refreshControl={<RefreshControl refreshing={status === 'refreshing'} onRefresh={() => load(true)} />}
       >
         <OfflineBanner />
-        <Text style={styles.intro}>Sau mỗi đợt, NutriSmart dùng số liệu thực tế để đánh giá và đề xuất bước tiếp theo.</Text>
+        <Text style={styles.intro}>Sau mỗi đợt, HealthyRoute dùng số liệu thực tế để đánh giá và đề xuất bước tiếp theo.</Text>
         {notice ? <TouchableOpacity onPress={() => setNotice('')} style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></TouchableOpacity> : null}
         {status === 'loading' ? <LoadingSkeleton rows={2} /> : null}
         {status === 'error' ? <ErrorState message={error} onRetry={load} /> : null}

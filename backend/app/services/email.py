@@ -29,10 +29,10 @@ def build_verify_link(token: str) -> str:
 def _body(verify_link: str) -> str:
     return (
         "Chào bạn,\n\n"
-        "Nhấp vào liên kết sau để xác minh email của bạn cho tài khoản NutriSmart:\n"
+        "Nhấp vào liên kết sau để xác minh email của bạn cho tài khoản HealthyRoute:\n"
         f"{verify_link}\n\n"
         "Liên kết có hiệu lực trong 24 giờ. Nếu bạn không đăng ký, hãy bỏ qua email này.\n\n"
-        "- NutriSmart"
+        "- HealthyRoute"
     )
 
 
@@ -42,7 +42,7 @@ def send_verification_email(to_email: str, verify_link: str) -> None:
         return
 
     msg = EmailMessage()
-    msg["Subject"] = "Xác minh email NutriSmart"
+    msg["Subject"] = "Xác minh email HealthyRoute"
     msg["From"] = settings.SMTP_FROM
     msg["To"] = to_email
     msg.set_content(_body(verify_link))
@@ -65,15 +65,15 @@ def send_pin_email(to_email: str, pin: str) -> None:
         return
 
     msg = EmailMessage()
-    msg["Subject"] = f"Mã xác nhận đăng ký NutriSmart: {pin}"
+    msg["Subject"] = f"Mã xác nhận đăng ký HealthyRoute: {pin}"
     msg["From"] = settings.SMTP_FROM
     msg["To"] = to_email
     msg.set_content(
         "Chào bạn,\n\n"
-        f"Mã PIN xác nhận đăng ký tài khoản NutriSmart của bạn là: {pin}\n\n"
+        f"Mã PIN xác nhận đăng ký tài khoản HealthyRoute của bạn là: {pin}\n\n"
         "Mã có hiệu lực trong 10 phút. Tuyệt đối không chia sẻ mã này với bất kỳ ai.\n"
         "Nếu bạn không yêu cầu đăng ký, vui lòng bỏ qua email này.\n\n"
-        "- NutriSmart"
+        "- HealthyRoute"
     )
 
     try:

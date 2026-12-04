@@ -76,7 +76,7 @@ export default function LoginScreen() {
               <LogoMark size={52} />
             </View>
             <Text style={styles.appName}>
-              Nutri<Text style={styles.appNameHighlight}>Smart</Text>
+              Healthy<Text style={styles.appNameHighlight}>Route</Text>
             </Text>
             <Text style={styles.appSubtitle}>Trợ lý dinh dưỡng thông minh</Text>
           </View>
@@ -160,7 +160,7 @@ export default function LoginScreen() {
           </View>
 
           <Text style={styles.footerNote}>
-            Tài khoản được tạo trên Web NutriSmart
+            Tài khoản được tạo trên Web HealthyRoute
           </Text>
         </View>
       </ScrollView>

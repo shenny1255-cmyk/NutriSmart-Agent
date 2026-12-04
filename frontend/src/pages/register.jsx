@@ -326,7 +326,7 @@ export default function Register() {
           <LogoMark size={44} />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-ink">
-              Nutri<span className="text-accent-strong">Smart</span>
+              Healthy<span className="text-accent-strong">Route</span>
             </h1>
             <p className="text-sm text-muted">
               Bước {step}/4 - {STEP_TITLES[step - 1]}
@@ -617,7 +617,7 @@ export default function Register() {
               <ShieldCheck size={20} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
               <div className="space-y-1.5">
                 <p>Hồ sơ sức khỏe (bệnh nền, dị ứng, số đo cơ thể) là <strong>dữ liệu cá nhân nhạy cảm</strong>.
-                  NutriSmart chỉ dùng nó để tính calo, gợi ý thực đơn và cảnh báo an toàn cho chính bạn,
+                  HealthyRoute chỉ dùng nó để tính calo, gợi ý thực đơn và cảnh báo an toàn cho chính bạn,
                   không bán và không dùng cho quảng cáo.</p>
                 <p>Bạn đổi lựa chọn về AI đám mây bất cứ lúc nào trong trang Hồ sơ.{' '}
                   <Link to="/privacy" target="_blank" rel="noopener"
@@ -628,15 +628,15 @@ export default function Register() {
 
             <ConsentBox checked={form.consent_terms} onChange={(v) => set('consent_terms', v)} required
               title="Tôi đã đọc và đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư"
-              desc={`Phiên bản ${POLICY_VERSION}. NutriSmart hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.`} />
+              desc={`Phiên bản ${POLICY_VERSION}. HealthyRoute hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.`} />
 
             <ConsentBox checked={form.consent_health} onChange={(v) => set('consent_health', v)} required
-              title="Tôi đồng ý cho NutriSmart xử lý dữ liệu sức khỏe của tôi"
+              title="Tôi đồng ý cho HealthyRoute xử lý dữ liệu sức khỏe của tôi"
               desc="Gồm bệnh nền, dị ứng, số đo cơ thể và nhật ký ăn uống - cần để tính calo mục tiêu, lập lộ trình và cảnh báo món không an toàn. Thiếu mục này ứng dụng không hoạt động được." />
 
             <ConsentBox checked={form.consent_cloud} onChange={(v) => set('consent_cloud', v)}
               title="Cho phép dùng AI đám mây (Google Gemini) - không bắt buộc"
-              desc="Trả lời nhanh hơn (khoảng 3 giây thay vì 15-20 giây) và mở khóa phân tích ảnh món ăn. Trước khi gửi, hệ thống xóa họ tên, email, số điện thoại và chỉ gửi khoảng tuổi. Không chọn: mọi xử lý chạy bằng AI nội bộ trên máy chủ NutriSmart, tính năng phân tích ảnh tạm khóa." />
+              desc="Trả lời nhanh hơn (khoảng 3 giây thay vì 15-20 giây) và mở khóa phân tích ảnh món ăn. Trước khi gửi, hệ thống xóa họ tên, email, số điện thoại và chỉ gửi khoảng tuổi. Không chọn: mọi xử lý chạy bằng AI nội bộ trên máy chủ HealthyRoute, tính năng phân tích ảnh tạm khóa." />
           </div>
         )}
 

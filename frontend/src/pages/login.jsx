@@ -82,7 +82,7 @@ export default function Login() {
           <LogoMark size={44} />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-ink">
-              Nutri<span className="text-accent-strong">Smart</span>
+              Healthy<span className="text-accent-strong">Route</span>
             </h1>
             <p className="text-sm text-muted">Đăng nhập để tiếp tục</p>
           </div>

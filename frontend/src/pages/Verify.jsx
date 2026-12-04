@@ -24,7 +24,7 @@ export default function Verify() {
         <div className="mb-6 flex items-center justify-center gap-3">
           <LogoMark size={44} />
           <h1 className="font-display text-xl font-bold tracking-tight text-ink">
-            Nutri<span className="text-accent-strong">Smart</span>
+            Healthy<span className="text-accent-strong">Route</span>
           </h1>
         </div>
 

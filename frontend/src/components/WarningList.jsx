@@ -26,7 +26,7 @@ const LEVELS = {
 };
 
 export const DISCLAIMER =
-  'NutriSmart chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.';
+  'HealthyRoute chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.';
 
 export default function WarningList({ warnings, limit = 4, compact = false, showDisclaimer = false }) {
   const { tr } = usePageTranslation();

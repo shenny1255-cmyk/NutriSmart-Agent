@@ -271,11 +271,11 @@ export default function ArticleComposer({ mode, onDone, onError }) {
                     {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </Select>
                 </label>
-                <label className="block space-y-1.5 text-sm font-semibold text-ink">{trAdmin("Tác giả / nguồn *")}<Field value={sourceName} onChange={(e) => setSourceName(e.target.value)} placeholder={trAdmin("Ví dụ: Chuyên gia NutriSmart")} className="w-full font-normal" />
+                <label className="block space-y-1.5 text-sm font-semibold text-ink">{trAdmin("Tác giả / nguồn *")}<Field value={sourceName} onChange={(e) => setSourceName(e.target.value)} placeholder={trAdmin("Ví dụ: Chuyên gia HealthyRoute")} className="w-full font-normal" />
                 </label>
                 <label className="block space-y-1.5 text-sm font-semibold text-ink">{trAdmin("URL nguồn bài viết (không bắt buộc)")}<Field type="url" maxLength={2048} value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://..." className="w-full font-normal" /></label>
                 <label className="block space-y-1.5 text-sm font-semibold text-ink">{"" + trAdmin("Nguồn ảnh") + " "}{hasImages && '*'}
-                  <Field value={credit} onChange={(e) => setCredit(e.target.value)} maxLength={200} placeholder={trAdmin("Ví dụ: Ảnh do NutriSmart chụp")} className="w-full font-normal" />
+                  <Field value={credit} onChange={(e) => setCredit(e.target.value)} maxLength={200} placeholder={trAdmin("Ví dụ: Ảnh do HealthyRoute chụp")} className="w-full font-normal" />
                 </label>
               </div>
 

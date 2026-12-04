@@ -1061,17 +1061,17 @@ const dictionary = {
     "Author / source *",
     "作者 / 来源 *"
   ],
-  "Ví dụ: Chuyên gia NutriSmart": [
-    "Example: NutriSmart expert",
-    "例如：NutriSmart 专家"
+  "Ví dụ: Chuyên gia HealthyRoute": [
+    "Example: HealthyRoute expert",
+    "例如：HealthyRoute 专家"
   ],
   "URL nguồn bài viết (không bắt buộc)": [
     "Article source URL (optional)",
     "文章来源 URL（可选）"
   ],
-  "Ví dụ: Ảnh do NutriSmart chụp": [
-    "Example: Photo by NutriSmart",
-    "例如：NutriSmart 拍摄的照片"
+  "Ví dụ: Ảnh do HealthyRoute chụp": [
+    "Example: Photo by HealthyRoute",
+    "例如：HealthyRoute 拍摄的照片"
   ],
   "Nội dung *": [
     "Content *",

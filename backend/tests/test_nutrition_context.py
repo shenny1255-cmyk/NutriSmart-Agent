@@ -24,7 +24,7 @@ FULL_CTX = {
 def test_always_includes_safety_and_identity():
     prompt = render_system_prompt({"full_name": None, "profile": None,
                                    "active_plan": None, "tracking": None})
-    assert "NutriSmart" in prompt
+    assert "HealthyRoute" in prompt
     # Phải nêu rõ không phải bác sĩ
     assert "bác sĩ" in prompt.lower()
 

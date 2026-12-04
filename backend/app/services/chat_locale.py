@@ -14,7 +14,7 @@ def language_instruction(language="vi"):
 
 def refusal_for(language):
     from app.services.topic_guard import REFUSAL
-    return {"vi": REFUSAL, "en": "This question is outside NutriSmart's scope. I can help with nutrition, food, exercise and health.",
+    return {"vi": REFUSAL, "en": "This question is outside HealthyRoute's scope. I can help with nutrition, food, exercise and health.",
             "zh": "此问题超出NutriSmart的服务范围。我可以帮助您了解营养、饮食、运动和健康。"}.get(language, REFUSAL)
 
 
@@ -23,7 +23,7 @@ def service_error(language):
             "zh": "AI助手暂时不可用，请稍后重试。"}.get(language, "Trợ lý AI tạm thời không phản hồi được. Vui lòng thử lại sau.")
 
 
-_EN = "nutrition diet dietary meal meals food eating eat drink drinking water calories calorie kcal protein proteins carbohydrate carbs fats fat weight exercise workout activity fitness health healthy diabetes diabetic hypertension blood pressure cholesterol gout allergy allergies allergen doctor medication insulin breakfast lunch dinner snack sleep sodium salt sugar fiber vitamins hello thanks nutrismart".split()
+_EN = "nutrition diet dietary meal meals food eating eat drink drinking water calories calorie kcal protein proteins carbohydrate carbs fats fat weight exercise workout activity fitness health healthy diabetes diabetic hypertension blood pressure cholesterol gout allergy allergies allergen doctor medication insulin breakfast lunch dinner snack sleep sodium salt sugar fiber vitamins hello thanks healthyroute nutrismart".split()
 _ZH = "营养 饮食 食物 餐单 食谱 热量 卡路里 蛋白质 碳水 脂肪 体重 减肥 减重 增重 增肌 运动 锻炼 健康 糖尿病 高血压 血压 血糖 胆固醇 痛风 过敏 医生 药物 胰岛素 早餐 午餐 晚餐 加餐 喝水 盐 糖 维生素 您好 你好 谢谢".split()
 
 
