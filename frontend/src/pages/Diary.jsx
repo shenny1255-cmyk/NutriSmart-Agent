@@ -1,6 +1,7 @@
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { vnClock, summaryTarget, remainingEnergy, isSyncedSteps } from '../lib/dailyOverview.js';
+import { localizePlanText } from '../lib/planText.js';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
 } from 'recharts';
@@ -257,7 +258,7 @@ function DongNhatKy({ chinh, phu, tri, nguon, onOpenDetail, onDelete, dangXoa })
 }
 
 function FoodLightboxModal({ meal, open, onClose }) {
-  const { tr } = usePageTranslation();
+  const { tr, lang } = usePageTranslation();
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === 'Escape') onClose();
@@ -292,7 +293,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
         <div className="relative aspect-video w-full overflow-hidden bg-black/10">
           <img
             src={imgSrc}
-            alt={meal.food_name}
+            alt={localizePlanText(meal.food_name, lang)}
             className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
@@ -300,7 +301,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
             <span className="inline-block rounded-full bg-accent-strong px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-white shadow-sm">
               {tr(MEAL_LABEL[meal.meal_type] ?? meal.meal_type)}
             </span>
-            <h3 className="mt-1 font-display text-xl font-bold text-white">{meal.food_name}</h3>
+            <h3 className="mt-1 font-display text-xl font-bold text-white">{localizePlanText(meal.food_name, lang)}</h3>
           </div>
         </div>
 
@@ -354,7 +355,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
 }
 
 function BuaAn({ ngay, meals, foods, onSaved, onError }) {
-  const { tr } = usePageTranslation();
+  const { tr, lang } = usePageTranslation();
   const [foodId, setFoodId] = useState('');
   const [tenMoi, setTenMoi] = useState('');
   const [kcal, setKcal] = useState('');
@@ -405,7 +406,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Món ăn")}{' '}<Select value={foodId} onChange={(e) => setFoodId(e.target.value)} className="w-52">
             <option value="">{tr("- Chọn món -")}</option>
             {(foods || []).map((f) => (
-              <option key={f.id} value={f.id}>{f.name} ({Math.round(f.calories_kcal)} kcal)</option>
+              <option key={f.id} value={f.id}>{localizePlanText(f.name, lang)} ({Math.round(f.calories_kcal)} kcal)</option>
             ))}
             <option value="__new__">{tr("+ Món khác…")}</option>
           </Select>
@@ -471,7 +472,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
           {meals.map((m) => (
             <DongNhatKy
               key={m.id}
-              chinh={m.food_name}
+              chinh={localizePlanText(m.food_name, lang)}
               phu={`${tr(MEAL_LABEL[m.meal_type] ?? m.meal_type)} · ${m.quantity} ${tr("phần")}`}
               nguon={m.source_type}
               tri={`${Math.round(m.calories_kcal || 0)} kcal`}
@@ -552,7 +553,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Bài tập")}{' '}<Select value={exId} onChange={(e) => setExId(e.target.value)} className="w-56">
             <option value="">{tr("- Chọn bài tập -")}</option>
             {(exercises || []).map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
+              <option key={e.id} value={e.id}>{localizePlanText(e.name, lang)}</option>
             ))}
           </Select>
         </label>
@@ -626,7 +627,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
           {acts.map((a) => (
             <DongNhatKy
               key={a.id}
-              chinh={isSyncedSteps(a) ? `${Number(a.steps).toLocaleString(locale)} ${tr("bước chân")}` : (a.item_name_snapshot || a.exercise_name || (a.steps ? `${a.steps} ${tr("bước")}` : tr("Hoạt động")))}
+              chinh={isSyncedSteps(a) ? `${Number(a.steps).toLocaleString(locale)} ${tr("bước chân")}` : (localizePlanText(a.item_name_snapshot || a.exercise_name, lang) || (a.steps ? `${a.steps} ${tr("bước")}` : tr("Hoạt động")))}
               phu={isSyncedSteps(a) ? (lang === 'vi' ? '0p' : lang === 'zh' ? '0分钟' : '0 min') : `${a.duration_min || 0} ${tr("phút")}${a.steps ? ` · ${a.steps} ${tr("bước")}` : ''}`}
               nguon={a.source_type}
               tri={`-${Math.round(a.calories_burned || 0)} kcal`}
