@@ -1,4 +1,5 @@
 import { usePageTranslation } from '../lib/pageTranslations.js';
+import { localizePlanContext, localizePlanSource, localizePlanWarning } from '../lib/planText.js';
 import { useState } from 'react';
 import { AlertOctagon, AlertTriangle, ChevronDown, Info } from 'lucide-react';
 
@@ -29,7 +30,7 @@ export const DISCLAIMER =
   'HealthyRoute chỉ hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.';
 
 export default function WarningList({ warnings, limit = 4, compact = false, showDisclaimer = false }) {
-  const { tr } = usePageTranslation();
+  const { tr, lang } = usePageTranslation();
   const [expanded, setExpanded] = useState(false);
   if (!warnings?.length) return null;
 
@@ -55,13 +56,13 @@ export default function WarningList({ warnings, limit = 4, compact = false, show
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className={`${compact ? 'text-xs' : 'text-sm'} font-medium text-ink`}>
                 <span className={`font-semibold ${lv.text}`}>{tr(lv.label)}: </span>
-                {w.message}
+                {localizePlanWarning(tr(w.message), lang)}
               </p>
               {w.context && (
-                <p className="mt-1 text-xs text-ink-2">{tr("Xuất hiện ở:")}{' '}{w.context}</p>
+                <p className="mt-1 text-xs text-ink-2">{tr("Xuất hiện ở:")}{' '}{localizePlanContext(w.context, lang)}</p>
               )}
               {w.source && !compact && (
-                <p className="mt-1 text-xs text-ink-2">{tr("Nguồn tham khảo:")}{' '}{w.source}</p>
+                <p className="mt-1 text-xs text-ink-2">{tr("Nguồn tham khảo:")}{' '}{localizePlanSource(w.source, lang)}</p>
               )}
             </div>
           </aside>

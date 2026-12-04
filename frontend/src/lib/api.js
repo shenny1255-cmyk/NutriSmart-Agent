@@ -67,6 +67,8 @@ export const api = {
   favoriteFoodRules: () => request('/catalog/food-preference-rules'),
   dailySummary: (days = 7) => request(`/tracking/summary?days=${days}`),
   activePlan: () => request('/plans/active'),
+  planMealAlternatives: (id, date, slot) => request(`/plans/${id}/days/${date}/meals/${slot}/alternatives`),
+  replacePlanMeal: (id, date, slot, body) => request(`/plans/${id}/days/${date}/meals/${slot}`, { method: 'PUT', body }),
   generatePlan: (payload) => request('/plans/generate', { method: 'POST', body: payload }),
   generatePlanStatus: (jobId) => request(`/plans/generate/${jobId}`),
   activeCheckin: () => request('/plans/active/checkin'),
