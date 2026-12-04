@@ -3,7 +3,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from pydantic import ValidationError
 from app.services import google_auth
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from app.schemas import (
     RegisterIn, LoginIn, TokenOut, UserOut, MeOut, ProfileOut, UserProfileUpdateIn,
     EmailAvailabilityIn, EmailAvailabilityOut, ConsentOut, ConsentUpdateIn,
     SendPinIn, VerifyPinIn, VerifyPinOut, GoogleStartIn, GoogleCompleteIn,
+    PasswordResetRequestIn, PasswordResetConfirmIn, GoogleLinkIn,
     validate_body_metrics,
 )
 from app.security import (
@@ -25,10 +26,20 @@ from app.services.calorie import resolve_calorie_target
 from app.services.email import send_pin_email
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services.activity_levels import get_activity_level
-from app.services import consent, email_policy, food_preferences as food_pref_service, plan_access
+from app.services import consent, email_policy, food_preferences as food_pref_service, plan_access, password_reset
 from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/password-reset/request")
+def request_password_reset(payload: PasswordResetRequestIn, request: Request, db: Session = Depends(get_db)):
+    return password_reset.send(db, str(payload.email), _client_ip(request), _find_existing_user)
+
+
+@router.post("/password-reset/confirm")
+def confirm_password_reset(payload: PasswordResetConfirmIn, db: Session = Depends(get_db)):
+    return password_reset.finish(db, str(payload.email), payload.pin, payload.password, _find_existing_user)
 
 
 def _find_existing_user(db: Session, email: str) -> User | None:
@@ -511,34 +522,71 @@ def google_challenge():
 
 @router.post("/google/start")
 def google_start(payload: GoogleStartIn, db: Session = Depends(get_db)):
-    claims = google_auth.verify(payload.credential, payload.challenge)
-    # One use per signed browser challenge, even across workers. Expired rows are pruned.
-    db.execute(text("DELETE FROM google_auth_nonces WHERE expires_at < now()"))
-    claimed = db.execute(text("""INSERT INTO google_auth_nonces(nonce, expires_at)
-        VALUES (:nonce, now() + interval '30 minutes') ON CONFLICT DO NOTHING RETURNING nonce"""),
-        {"nonce": claims["nonce"]}).scalar_one_or_none()
-    db.commit()
-    if claimed is None:
+    try:
+        claims = google_auth.verify(payload.credential, payload.challenge)
+        # One use per signed browser challenge, even across workers. Expired rows are pruned.
+        db.execute(text("DELETE FROM google_auth_nonces WHERE expires_at < now()"))
+        claimed = db.execute(text("""INSERT INTO google_auth_nonces(nonce, expires_at)
+            VALUES (:nonce, now() + interval '30 minutes') ON CONFLICT DO NOTHING RETURNING nonce"""),
+            {"nonce": claims["nonce"]}).scalar_one_or_none()
+        db.commit()
+        if claimed is None:
+            raise HTTPException(400, "GOOGLE_SESSION_EXPIRED")
+        linked = db.query(User).filter(User.google_sub == claims["sub"]).first()
+        existing = _find_existing_user(db, claims["email"])
+        if linked is None and existing:
+            if existing.role != "USER" or existing.google_sub:
+                raise HTTPException(409, "ACCOUNT_ALREADY_EXISTS")
+            nonce = secrets.token_urlsafe(24)
+            key = "google-link:" + nonce
+            db.add(EmailPin(email=key, pin_hash=hash_password(secrets.token_hex(16)), attempts=0,
+                            created_at=datetime.now(timezone.utc),
+                            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10)))
+            db.commit()
+            return {"link_token": google_auth.sign("google_link", {
+                "sub": claims["sub"], "email": str(existing.email), "user_id": str(existing.id), "key": key,
+            }, 10), "email": str(existing.email)}
+        if linked is None:
+            if email_policy.rejection_reason(claims["email"]):
+                raise HTTPException(400, "GOOGLE_EMAIL_NOT_SUPPORTED")
+            return {"registration_token": google_auth.sign("google_register", {
+                "sub": claims["sub"], "email": claims["email"]}, 30),
+                "email": claims["email"], "full_name": claims["name"]}
+        if linked.role != "USER":
+            raise HTTPException(403, "GOOGLE_LOGIN_USER_ONLY")
+        linked.token_version = User.token_version + 1
+        db.commit()
+        db.refresh(linked)
+        return TokenOut(access_token=create_access_token(str(linked.id), linked.token_version))
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(503, "GOOGLE_DATABASE_UNAVAILABLE") from exc
+
+
+@router.post("/google/link", response_model=TokenOut)
+def google_link(payload: GoogleLinkIn, db: Session = Depends(get_db)):
+    claims = google_auth.read(payload.link_token, "google_link")
+    record = db.query(EmailPin).filter(EmailPin.email == claims.get("key")).with_for_update().first()
+    if record is None or record.expires_at <= datetime.now(timezone.utc):
         raise HTTPException(400, "GOOGLE_SESSION_EXPIRED")
-    linked = db.query(User).filter(User.google_sub == claims["sub"]).first()
-    existing = _find_existing_user(db, claims["email"])
-    if payload.mode == "register":
-        if linked or existing:
-            raise HTTPException(409, "ACCOUNT_ALREADY_EXISTS")
-        if email_policy.rejection_reason(claims["email"]):
-            raise HTTPException(400, "GOOGLE_EMAIL_NOT_SUPPORTED")
-        return {"registration_token": google_auth.sign("google_register", {
-            "sub": claims["sub"], "email": claims["email"]}, 30),
-            "email": claims["email"], "full_name": claims["name"]}
-    if linked is None:
-        raise HTTPException(409 if existing else 404,
-                            "ACCOUNT_ALREADY_EXISTS" if existing else "GOOGLE_REGISTER_FIRST")
-    if linked.role != "USER":
-        raise HTTPException(403, "GOOGLE_LOGIN_USER_ONLY")
-    linked.token_version = User.token_version + 1
-    db.commit()
-    db.refresh(linked)
-    return TokenOut(access_token=create_access_token(str(linked.id), linked.token_version))
+    if record.attempts >= 5:
+        raise HTTPException(429, "GOOGLE_LINK_LOCKED")
+    user = db.query(User).filter(User.id == claims.get("user_id")).with_for_update().first()
+    if user is None or user.role != "USER" or str(user.email) != claims.get("email") or user.google_sub:
+        raise HTTPException(409, "ACCOUNT_ALREADY_EXISTS")
+    if not verify_password(payload.password, user.password_hash):
+        record.attempts += 1
+        db.commit()
+        raise HTTPException(400, "GOOGLE_LINK_PASSWORD_INVALID")
+    user.google_sub = claims["sub"]
+    user.token_version = int(user.token_version or 1) + 1
+    db.delete(record)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "ACCOUNT_ALREADY_EXISTS") from exc
+    return TokenOut(access_token=create_access_token(str(user.id), user.token_version))
 
 
 @router.post("/google/complete", response_model=TokenOut, status_code=201)

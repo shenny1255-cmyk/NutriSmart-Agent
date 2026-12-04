@@ -1,7 +1,7 @@
 import GoogleAuthButton, { googleError } from '../components/GoogleAuthButton.jsx';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { Check, Mail, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { isValidBirthDate, MAX_BIRTH_DATE, MIN_BIRTH_DATE, calculateAge, getBirthDateValidationError } from '../lib/date.js';
@@ -52,9 +52,11 @@ const STEP_TITLES = ['Thông tin tài khoản', 'Xác thực Email', 'Hồ sơ s
 const DISPOSABLE_MSG = 'Vui lòng sử dụng địa chỉ email chính thức (không sử dụng email tạm thời/dùng một lần).';
 
 export default function Register() {
+  const location = useLocation();
+  const googleRegistration = location.state?.googleRegistration;
   const { tr, lang } = usePageTranslation();
-  const [googleToken, setGoogleToken] = useState('');
-  const [step, setStep] = useState(1);
+  const [googleToken, setGoogleToken] = useState(googleRegistration?.registration_token || '');
+  const [step, setStep] = useState(googleRegistration?.registration_token ? 3 : 1);
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(false);
   const [emailStatus, setEmailStatus] = useState('idle');
@@ -67,7 +69,9 @@ export default function Register() {
   const [allergens, setAllergens] = useState(FALLBACK_ALLERGENS);
   // Quốc gia đã bỏ (mặc định Việt Nam)
 
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [form, setForm] = useState(() => googleRegistration?.registration_token
+    ? { ...INITIAL_FORM, email: googleRegistration.email, full_name: googleRegistration.full_name || '' }
+    : INITIAL_FORM);
   const [showPassword, setShowPassword] = useState(false);
   const [pin, setPin] = useState('');
   const [pinToken, setPinToken] = useState('');
@@ -362,7 +366,16 @@ export default function Register() {
           />
         </div>
 
-        {step === 1 && <GoogleAuthButton mode="register" disabled={loading || pinLoading || emailStatus === 'checking'} onSuccess={res => {
+        {step === 1 && <GoogleAuthButton mode="register" disabled={loading || pinLoading || emailStatus === 'checking'} onSuccess={async res => {
+          if (res.access_token) {
+            localStorage.setItem('access_token', res.access_token);
+            try {
+              const me = await api.me(); localStorage.setItem('role', me.role); navigate('/');
+            } catch (failure) {
+              localStorage.removeItem('access_token'); localStorage.removeItem('role'); throw failure;
+            }
+            return;
+          }
           emailCheckId.current += 1; setEmailStatus('idle'); setPinToken(''); setPin('');
           setForm(f => ({...f, email: res.email, full_name: res.full_name || '', password: '', confirm: '', consent_terms: false, consent_health: false, consent_cloud: false}));
           setErr(null); setGoogleToken(res.registration_token); setStep(3);

@@ -334,6 +334,27 @@ class VerifyPinOut(BaseModel):
     pin_token: str
 
 
+class PasswordResetRequestIn(BaseModel):
+    email: NormalizedEmail
+
+
+class PasswordResetConfirmIn(PasswordResetRequestIn):
+    pin: str = Field(pattern=r"^[0-9]{6}$")
+    password: StrongPassword
+
+    @field_validator("password")
+    @classmethod
+    def password_byte_limit(cls, value):
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Mật khẩu vượt quá 72 byte")
+        return value
+
+
+class GoogleLinkIn(BaseModel):
+    link_token: str = Field(max_length=5000)
+    password: str = Field(min_length=1, max_length=128)
+
+
 class ConsentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     consent_type: str

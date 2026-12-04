@@ -7,6 +7,7 @@ import Diary from './pages/Diary.jsx';
 import MealScan from './pages/mealscan.jsx';
 import Chat from './pages/Chat.jsx';
 import Login from './pages/login.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
 import Register from './pages/register.jsx';
 import { Shield, FileCheck, FolderTree, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
 import AdminUsers from './pages/AdminUsers.jsx';
@@ -299,6 +300,7 @@ export default function App() {
     <Routes>
       <Route element={<RedirectIfAuthed />}>
         <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/register" element={<Register />} />
       </Route>
 

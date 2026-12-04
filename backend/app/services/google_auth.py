@@ -29,7 +29,8 @@ def challenge():
     if not settings.GOOGLE_WEB_CLIENT_ID:
         raise HTTPException(503, "GOOGLE_NOT_CONFIGURED")
     nonce = secrets.token_urlsafe(32)
-    return {"nonce": nonce, "challenge": sign("google_challenge", {"nonce": nonce}, 15)}
+    return {"nonce": nonce, "challenge": sign("google_challenge", {"nonce": nonce}, 15),
+            "client_id": settings.GOOGLE_WEB_CLIENT_ID}
 
 
 class TimedRequest(requests.Request):
