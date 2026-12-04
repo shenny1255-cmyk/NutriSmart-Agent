@@ -1,10 +1,11 @@
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { vnClock, summaryTarget, remainingEnergy, isSyncedSteps } from '../lib/dailyOverview.js';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
 } from 'recharts';
 import {
-  Plus, Trash2, UtensilsCrossed, Dumbbell, Scale, TrendingDown, TrendingUp, Maximize2, Eye, X, Lightbulb,
+  Plus, Trash2, UtensilsCrossed, Dumbbell, Scale, Target, TrendingDown, TrendingUp, Maximize2, Eye, X, Lightbulb,
 } from 'lucide-react';
 import StepEntry from '../components/StepEntry.jsx';
 import { api } from '../lib/api.js';
@@ -44,10 +45,7 @@ const SOURCE_LABEL = {
   MANUAL: 'Thủ công',
 };
 
-const homNay = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const homNay = () => vnClock().date;
 
 export default function Diary() {
   const { tr } = usePageTranslation();
@@ -59,6 +57,9 @@ export default function Diary() {
   const [exercises, setExercises] = useState([]);
   const [activePlan, setActivePlan] = useState(null);
   const [err, setErr] = useState(null);
+  const [targetKcal, setTargetKcal] = useState(null);
+  const [energyDate, setEnergyDate] = useState(null);
+  const diaryRequest = useRef(0);
   const { toast, show } = useToast();
 
   useEffect(() => {
@@ -69,18 +70,36 @@ export default function Diary() {
   }, []);
 
   useEffect(() => {
+    setMeals([]);
+    setActs([]);
     taiNhatKy(ngay);
+    const refresh = () => { if (!document.hidden) taiNhatKy(ngay); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      diaryRequest.current += 1;
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [ngay]);
 
-  const taiNhatKy = (d) => {
-    api.meals(d).then((res) => setMeals(Array.isArray(res) ? res : [])).catch((e) => {
-      setMeals([]);
-      setErr(e.message);
-    });
-    api.activities(d).then((res) => setActs(Array.isArray(res) ? res : [])).catch((e) => {
-      setActs([]);
-      setErr(e.message);
-    });
+  const taiNhatKy = async (d) => {
+    const seq = ++diaryRequest.current;
+    setEnergyDate(null);
+    setErr(null);
+    // Same target as dashboard (current profile target). For old days, identify it as current.
+    const today = homNay();
+    const [m, a, summary] = await Promise.allSettled([
+      api.meals(d), api.activities(d), api.dailySummary(1),
+    ]);
+    if (seq !== diaryRequest.current) return;
+    const mealsOK = m.status === 'fulfilled' && Array.isArray(m.value);
+    const actsOK = a.status === 'fulfilled' && Array.isArray(a.value);
+    setMeals(mealsOK ? m.value : []);
+    setActs(actsOK ? a.value : []);
+    setTargetKcal(summary.status === 'fulfilled' ? summaryTarget(summary.value, today) : null);
+    if (mealsOK && actsOK) setEnergyDate(d);
+    else setErr(m.reason?.message || a.reason?.message || 'Không tải được nhật ký.');
   };
 
   const taiCanNang = () => {
@@ -91,6 +110,8 @@ export default function Diary() {
   const safeActs = Array.isArray(acts) ? acts : [];
   const tongNap = safeMeals.reduce((s, m) => s + (Number(m.calories_kcal) || 0), 0);
   const tongDot = safeActs.reduce((s, a) => s + (Number(a.calories_burned) || 0), 0);
+  const energyReady = energyDate === ngay;
+  const remaining = energyReady ? remainingEnergy(targetKcal, tongNap, tongDot) : null;
   const actualBurnedKcal = safeActs
     .filter((a) => a.source_type !== 'PLAN')
     .reduce((s, a) => s + (Number(a.calories_burned) || 0), 0);
@@ -120,10 +141,13 @@ export default function Diary() {
 
       {err && <Alert tone="warning">{tr(err)}</Alert>}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TongKet icon={UtensilsCrossed} label={tr("Đã nạp")} value={tongNap} tone="accent" />
-        <TongKet icon={Dumbbell} label={tr("Đã tiêu hao")} value={tongDot} tone="info" />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <TongKet icon={Target} label={tr("Mục tiêu cần nạp")} value={energyReady ? targetKcal : null} tone="accent" />
+        <TongKet icon={UtensilsCrossed} label={tr("Đã nạp")} value={energyReady ? tongNap : null} tone="accent" />
+        <TongKet icon={Dumbbell} label={tr("Đã tiêu hao")} value={energyReady ? tongDot : null} tone="info" />
+        <TongKet icon={Scale} label={tr(remaining != null && remaining < 0 ? "Dư thừa" : "Còn lại")} value={remaining == null ? null : Math.abs(remaining)} tone={remaining != null && remaining < 0 ? 'warning' : 'accent'} />
       </div>
+      {ngay !== homNay() && <p className="text-xs text-muted">{tr("Mục tiêu kcal sử dụng mức hiện tại trong hồ sơ.")}</p>}
 
       <BuaAn
         ngay={ngay}
@@ -156,15 +180,16 @@ export default function Diary() {
 
 function TongKet({ icon: Icon, label, value, tone }) {
   const accent = tone === 'accent';
+  const warning = tone === 'warning';
   return (
     <div className="flex items-center gap-3 rounded-md bg-paper-2 p-4 shadow-hairline">
-      <span className={`flex h-10 w-10 items-center justify-center rounded-full ${accent ? 'bg-accent-soft text-accent-strong' : 'bg-info-soft text-info'}`}>
+      <span className={`flex h-10 w-10 items-center justify-center rounded-full ${warning ? 'bg-warning-soft text-warning-strong' : accent ? 'bg-accent-soft text-accent-strong' : 'bg-info-soft text-info'}`}>
         <Icon size={18} strokeWidth={2.2} />
       </span>
       <div>
         <p className="text-sm font-semibold uppercase tracking-wide text-ink-2">{label}</p>
         <p className="font-display text-2xl font-bold [font-variant-numeric:tabular-nums]">
-          {Math.round(value || 0)}
+          {value == null ? '—' : Math.round(value)}
           <span className="ml-1 font-body text-sm font-medium text-ink-2">kcal</span>
         </p>
       </div>
@@ -472,7 +497,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
 }
 
 function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKcal = 0, onSaved, onError }) {
-  const { tr } = usePageTranslation();
+  const { tr, locale, lang } = usePageTranslation();
   const [exId, setExId] = useState('');
   const [phut, setPhut] = useState('30');
   const [kcal, setKcal] = useState('');
@@ -601,8 +626,8 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
           {acts.map((a) => (
             <DongNhatKy
               key={a.id}
-              chinh={a.item_name_snapshot || a.exercise_name || (a.steps ? `${a.steps} ${tr("bước")}` : tr("Hoạt động"))}
-              phu={`${a.duration_min} ${tr("phút")}${a.steps ? ` · ${a.steps} ${tr("bước")}` : ''}`}
+              chinh={isSyncedSteps(a) ? `${Number(a.steps).toLocaleString(locale)} ${tr("bước chân")}` : (a.item_name_snapshot || a.exercise_name || (a.steps ? `${a.steps} ${tr("bước")}` : tr("Hoạt động")))}
+              phu={isSyncedSteps(a) ? (lang === 'vi' ? '0p' : lang === 'zh' ? '0分钟' : '0 min') : `${a.duration_min || 0} ${tr("phút")}${a.steps ? ` · ${a.steps} ${tr("bước")}` : ''}`}
               nguon={a.source_type}
               tri={`-${Math.round(a.calories_burned || 0)} kcal`}
               onDelete={async () => {

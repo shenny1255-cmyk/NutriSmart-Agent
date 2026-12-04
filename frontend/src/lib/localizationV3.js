@@ -1,5 +1,16 @@
 // Supplemental UI translations; never translate API values.
 export const extraDictionary = {
+  "Mục tiêu cần nạp": ["Intake target", "摄入目标"],
+  "Còn lại": ["Remaining", "剩余"],
+  "Dư thừa": ["Over target", "超出目标"],
+  "Mục tiêu kcal sử dụng mức hiện tại trong hồ sơ.": ["The calorie target uses your current profile setting.", "热量目标采用当前档案中的设置。"],
+  "Không tải được nhật ký.": ["Unable to load the diary.", "无法加载日记。"],
+  "bước chân": ["steps", "步"],
+  "Gợi ý bữa ăn tiếp theo": ["Next planned meal", "下一餐建议"],
+  "Xem lộ trình": ["View plan", "查看计划"],
+  "Bữa sáng": ["Breakfast", "早餐"],
+  "Bữa trưa": ["Lunch", "午餐"],
+  "Bữa tối": ["Dinner", "晚餐"],
   "Bắt đầu hành trình sức khỏe": ["Start your health journey", "开启健康之旅"],
   "Email Google đã xác minh": ["Google email verified", "Google 邮箱已验证"],
   "Hoàn tất đăng ký": ["Complete registration", "完成注册"],

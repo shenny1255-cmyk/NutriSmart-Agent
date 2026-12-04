@@ -3,7 +3,8 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContai
 import { Target, Flame, Scale, Footprints, Bell, ChevronRight, Utensils } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
-import { usePreferences } from '../lib/preferences.jsx';
+import { usePageTranslation } from '../lib/pageTranslations.js';
+import { vnClock, nextPlannedMeal } from '../lib/dailyOverview.js';
 
 const MOCK = Array.from({ length: 7 }, (_, i) => ({
   day: ['T2','T3','T4','T5','T6','T7','CN'][i],
@@ -19,31 +20,46 @@ function useTokens(names) {
   return colors;
 }
 
-// Gợi ý bữa ăn tiếp theo dựa theo giờ hiện tại
-function getNextMealSuggestion() {
-  const hour = new Date().getHours();
-  if (hour < 10) return { meal: 'Bữa sáng', suggestion: 'Yến mạch hoa quả tươi', emoji: '🥣' };
-  if (hour < 14) return { meal: 'Bữa trưa', suggestion: 'Salad Gà & Bơ', emoji: '🥗' };
-  if (hour < 17) return { meal: 'Bữa phụ', suggestion: 'Sữa chua & hạt điều', emoji: '🥜' };
-  return { meal: 'Bữa tối', suggestion: 'Cá hồi áp chảo rau củ', emoji: '🐟' };
-}
-
-function getLocalDateString(d = new Date()) {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+// Use the same UTC+7 day boundary as the tracking and plan APIs.
+const getLocalDateString = () => vnClock().date;
 
 export default function Dashboard() {
-  const {t:translate}=usePreferences();
+  const { tr: translate } = usePageTranslation();
   const [data, setData] = useState(MOCK);
   const [offline, setOffline] = useState(false);
   const [activity, setActivity] = useState({ steps: 0, calories_burned: 0 });
   const [showBell, setShowBell] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [currentDate, setCurrentDate] = useState(getLocalDateString());
-  const nextMeal = getNextMealSuggestion();
+  const [plan, setPlan] = useState(null);
+  const [mealClock, setMealClock] = useState(() => vnClock());
+  const nextMeal = nextPlannedMeal(plan, mealClock);
+
+  // Refresh on entry, return to tab, and periodically; failures hide the recommendation.
+  useEffect(() => {
+    let alive = true, sequence = 0;
+    const refresh = () => {
+      const requestId = ++sequence;
+      setMealClock(vnClock());
+      setPlan(null); // Never keep an unverified recommendation while fetching access again.
+      api.activePlan().then(result => {
+        if (alive && requestId === sequence) setPlan(result);
+      }).catch(() => {
+        if (alive && requestId === sequence) setPlan(null);
+      });
+    };
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    refresh();
+    const timer = setInterval(onVisible, 60000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const fetchSummary = () => {
     api.dailySummary(7)
@@ -317,21 +333,26 @@ export default function Dashboard() {
 
         {/* Gợi ý bữa ăn: cột riêng, không che biểu đồ */}
         <div className="glass-card flex min-w-0 flex-col rounded-xl p-5">
-          <p className="mb-4 text-sm font-semibold text-ink-2">
-            {translate('Gợi ý bữa ăn tiếp theo')}
-          </p>
-          <div className="flex flex-col items-start gap-3">
-            <span className="flex h-20 w-full shrink-0 items-center justify-center rounded-xl bg-accent-soft text-4xl">
-              {nextMeal.emoji}
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-ink-2">{translate(nextMeal.meal)}</p>
-              <p className="text-base font-bold text-ink">	{translate(nextMeal.suggestion)}</p>
-            </div>
-          </div>
+          {nextMeal && (
+            <>
+              <p className="mb-4 text-sm font-semibold text-ink-2">
+                {translate('Gợi ý bữa ăn tiếp theo')}
+              </p>
+              <div className="flex flex-col items-start gap-3">
+                <span className="flex h-20 w-full shrink-0 items-center justify-center rounded-xl bg-accent-soft text-4xl">
+                  {nextMeal.emoji}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-ink-2">{translate(nextMeal.meal)}</p>
+                  <p className="break-words text-base font-bold text-ink">{translate(nextMeal.suggestion)}</p>
+                  {nextMeal.kcal != null && <p className="mt-1 text-xs text-muted">{Math.round(nextMeal.kcal)} kcal</p>}
+                </div>
+              </div>
+            </>
+          )}
           <Link
             to="/plan"
-            className="mt-5 flex w-full items-center justify-between rounded-lg bg-accent-soft px-3 py-3 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            className={`${nextMeal ? 'mt-5' : 'my-auto'} flex w-full items-center justify-between rounded-lg bg-accent-soft px-3 py-3 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
             aria-label={translate('Xem lộ trình')}
           >
             <span>{translate('Xem lộ trình')}</span>
