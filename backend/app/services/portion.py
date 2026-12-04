@@ -39,11 +39,15 @@ def _lookup() -> tuple[dict, dict]:
 
 
 def match_component(name: str) -> dict | None:
-    hit = _lookup()[1].get(_norm(name))
+    hit = component_reference(name)
     if hit is None:
         return None
     row, factor = hit
     return {"fct_code": row["code"], "fct_name": row["name_vi"], "per_100g": _per_100g(row, factor)}
+
+
+def component_reference(name: str) -> tuple[dict, float] | None:
+    return _lookup()[1].get(_norm(name))
 
 
 def _valid_grams(value) -> float | None:

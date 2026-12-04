@@ -19,6 +19,6 @@ export function nutrientTotal(meals, field) {
   );
   return {
     total: known.length || !meals.length ? known.reduce((sum, value) => sum + Number(value), 0) : null,
-    incomplete: known.length !== meals.length,
+    incomplete: known.length !== meals.length || meals.some((meal) => meal.nutrition_partial?.includes(field)),
   };
 }

@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
 import { Btn, Modal } from './ui.jsx';
+import CustomPlanMeal from './CustomPlanMeal.jsx';
 import phoPhoto from '../assets/sample_pho.jpg';
 import chickenPhoto from '../assets/sample_chicken_rice.jpg';
 import saladPhoto from '../assets/sample_salad.jpg';
@@ -83,21 +84,28 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
 
   return (
     <Modal open onClose={() => { if (!busy) onClose(); }} icon={<UtensilsCrossed size={18} />} title={tr('Đổi món hôm nay')}
-      footer={choice && !choice.reason ? (
+      footer={mode !== 'custom' && choice && !choice.reason ? (
         <div className="flex flex-wrap justify-end gap-2">
           <Btn disabled={busy} onClick={() => setChoice(null)}>{tr('Chọn món khác')}</Btn>
           <Btn disabled={busy} variant="primary" onClick={confirm}>{tr('Xác nhận đổi món')}</Btn>
         </div>
       ) : null}
     >
-      {error && (
+      <div className="flex gap-2" role="group">
+        <Btn aria-pressed={mode !== 'custom'} onClick={() => setMode('recommended')}>{lang === 'en' ? 'From library' : lang === 'zh' ? '从食谱库选择' : 'Đề xuất từ kho'}</Btn>
+        <Btn aria-pressed={mode === 'custom'} onClick={() => setMode('custom')}>{lang === 'en' ? 'Enter your meal' : lang === 'zh' ? '自行输入餐食' : 'Tự nhập món'}</Btn>
+      </div>
+      {mode === 'custom' && <CustomPlanMeal planId={planId} date={date} slot={slot} onApplied={onApplied} />}
+      {mode !== 'custom' && error && (
         <div role="alert" className="space-y-2 rounded-md bg-danger-soft p-3 text-sm text-danger">
-          <p>{localizePlanWarning(tr(error), lang)}</p>
+          <p>{error === 'Not Found'
+            ? (lang === 'en' ? 'Meal options unavailable. Update and restart the backend.' : lang === 'zh' ? '餐食选项不可用。请更新并重启后端。' : 'Chưa có API lấy món. Hãy cập nhật và khởi động lại backend.')
+            : localizePlanWarning(tr(error), lang)}</p>
           <Btn onClick={() => { setError(''); setAttempt((n) => n + 1); }}>{tr('Tải lại danh sách món')}</Btn>
         </div>
       )}
-      {!data && !error && <p role="status" className="text-sm">{tr('Đang kiểm tra món phù hợp…')}</p>}
-      {data && (
+      {mode !== 'custom' && !data && !error && <p role="status" className="text-sm">{tr('Đang kiểm tra món phù hợp…')}</p>}
+      {mode !== 'custom' && data && (
         <>
           <div className="space-y-1 rounded-md bg-paper-3 p-3 text-sm">
             <p className="text-xs font-semibold text-ink-2">{tr('Món hiện tại')}</p>

@@ -1,0 +1,72 @@
+import { useState } from 'react';
+import { api } from '../lib/api.js';
+import { usePageTranslation } from '../lib/pageTranslations.js';
+import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
+import { Btn } from './ui.jsx';
+
+export default function CustomPlanMeal({ planId, date, slot, onApplied }) {
+  const { lang } = usePageTranslation();
+  const i = lang === 'en' ? 1 : lang === 'zh' ? 2 : 0;
+  const t = (...values) => values[i];
+  const [name, setName] = useState('');
+  const [analysis, setAnalysis] = useState(null);
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function analyze() {
+    setBusy(true); setError(''); setAnalysis(null);
+    try {
+      const result = await api.analyzeCustomPlanMeal(planId, date, slot, name.trim());
+      setAnalysis(result); setItems(result.components);
+    } catch (failure) {
+      setError(failure.status === 404
+        ? t('Backend chưa có API phân tích món. Hãy cập nhật và khởi động lại backend.', 'Update and restart the backend to enable meal analysis.', '请更新并重启后端以启用餐食分析。')
+        : failure.message);
+    } finally { setBusy(false); }
+  }
+  async function save() {
+    setBusy(true); setError('');
+    try {
+      const result = await api.saveCustomPlanMeal(planId, date, slot, {
+        analysis_token: analysis.analysis_token, grams: items.map((item) => item.grams),
+      });
+      onApplied(result);
+    } catch (failure) { setError(localizePlanWarning(failure.message, lang)); }
+    finally { setBusy(false); }
+  }
+  const total = (key) => items.reduce((sum, c) => sum + c.per_100g[key] * c.grams / 100, 0).toFixed(1);
+  return (
+    <section className="space-y-3">
+      <label className="block text-sm font-bold">
+        {t('Món bạn muốn ăn', 'Meal you want to eat', '您想吃的餐食')}
+        <textarea value={name} disabled={busy} maxLength={500} rows={2}
+          onChange={(event) => { setName(event.target.value); setAnalysis(null); setItems([]); }}
+          className="mt-2 w-full rounded-md border border-rule-2 bg-paper p-3 font-normal" />
+      </label>
+      <Btn disabled={busy || name.trim().length < 3} onClick={analyze}>
+        {busy ? t('Đang xử lý…', 'Processing…', '处理中…') : t('AI phân tích thành phần', 'Analyze ingredients with AI', 'AI 分析食材')}
+      </Btn>
+      {error && <p role="alert" className="rounded-md bg-danger-soft p-3 text-sm text-danger">{error}</p>}
+      {analysis && (
+        <>
+          <p className="text-xs text-ink-2">{t('AI ước tính thành phần. Hãy kiểm tra rồi kéo thanh để chỉnh gram.', 'AI estimates ingredients. Review them and adjust the gram sliders.', 'AI 估算食材。请核对并拖动滑块调整克数。')}</p>
+          {items.map((item, index) => (
+            <label key={index} className="block rounded-md bg-paper-3 p-3 text-sm">
+              <span className="flex justify-between gap-2"><span>{localizePlanText(item.name, lang)}</span><strong>{item.grams} g</strong></span>
+              <input type="range" min="1" max="3000" step="1" value={item.grams} disabled={busy}
+                className="mt-2 w-full accent-green-700"
+                onChange={(event) => setItems(items.map((c, n) => n === index ? { ...c, grams: Number(event.target.value) } : c))} />
+              <span className="text-xs text-ink-2">{item.source === 'FCT'
+                ? t('Bảng thành phần thực phẩm', 'Food composition table', '食物成分表')
+                : t('AI ước tính', 'AI estimate', 'AI 估算')}</span>
+            </label>
+          ))}
+          <p className="rounded-md bg-accent-soft p-3 text-sm font-bold">
+            {total('energy_kcal')} kcal · Protein {total('protein_g')} g · Carb {total('carb_g')} g · {t('Chất béo', 'Fat', '脂肪')} {total('fat_g')} g
+          </p>
+          <Btn variant="primary" disabled={busy} onClick={save}>{t('Xác nhận thay món', 'Confirm meal replacement', '确认替换餐食')}</Btn>
+        </>
+      )}
+    </section>
+  );
+}

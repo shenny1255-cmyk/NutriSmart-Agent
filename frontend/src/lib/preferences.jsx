@@ -58,7 +58,17 @@ const Context=createContext({mode:'system',lang:'vi',setMode:()=>{},setLang:()=>
 export function PreferencesProvider({children}){
  const [mode,setMode]=useState(()=>localStorage.getItem('nutri_theme')||'system');
  const [lang,setLang]=useState(()=>localStorage.getItem('nutri_language')||'vi');
- useEffect(()=>{const mq=window.matchMedia('(prefers-color-scheme: dark)');const sync=()=>{document.documentElement.dataset.theme=mode==='system'?(mq.matches?'dark':'light'):mode;};sync();mq.addEventListener('change',sync);localStorage.setItem('nutri_theme',mode);return()=>mq.removeEventListener('change',sync);},[mode]);
+ useEffect(() => {
+   const sync = () => {
+     const hour = new Date().getHours();
+     document.documentElement.dataset.theme = mode === 'system' ? (hour >= 7 && hour < 17 ? 'light' : 'dark') : mode;
+   };
+   sync();
+   localStorage.setItem('nutri_theme', mode);
+   const timer = window.setInterval(sync, 15000);
+   window.addEventListener('focus', sync);
+   return () => { window.clearInterval(timer); window.removeEventListener('focus', sync); };
+ }, [mode]);
  useEffect(()=>{document.documentElement.lang=lang==='zh'?'zh-Hans':lang;localStorage.setItem('nutri_language',lang);},[lang]);
  const t=x=>lang==='vi'?x:(dictionary[x]?.[lang==='en'?0:1]||x);
  return <Context.Provider value={{mode,lang,setMode,setLang,t}}>{children}</Context.Provider>;
@@ -76,15 +86,10 @@ export function PreferenceControls() {
     { value: 'zh', label: '简体中文' },
   ];
 
-  const themes = [
-    { value: 'light', label: t('Sáng'), icon: Sun },
-    { value: 'dark', label: t('Tối'), icon: Moon },
-    { value: 'system', label: t('Hệ thống'), icon: Monitor },
-  ];
-
-  const ThemeIcon =
-    mode === 'dark' ? Moon :
-    mode === 'light' ? Sun : Monitor;
+  const modes = ['light', 'dark', 'system'];
+  const labels = lang === 'zh' ? ['浅色', '深色', '按时段'] : lang === 'en' ? ['Light', 'Dark', 'By time'] : ['Sáng', 'Tối', 'Theo ngày'];
+  const modeIndex = Math.max(0, modes.indexOf(mode));
+  const ThemeIcon = mode === 'dark' ? Moon : mode === 'light' ? Sun : Monitor;
 
   useEffect(() => {
     const handleOutside = (event) => {
@@ -159,50 +164,11 @@ export function PreferenceControls() {
         )}
       </div>
 
-      {/* Nút giao diện */}
-      <div className="preference-wrapper">
-        <button
-          type="button"
-          className="preference-icon"
-          title={t('Giao diện')}
-          aria-label={t('Giao diện')}
-          aria-expanded={open === 'theme'}
-          onClick={() => toggle('theme')}
-        >
-          <ThemeIcon size={20} />
-        </button>
-
-        {open === 'theme' && (
-          <div className="preference-dropdown">
-
-            <div className="preference-heading">
-              {t('Giao diện')}
-            </div>
-
-            {themes.map(({ value, label, icon: Icon }) => (
-              <button
-                type="button"
-                key={value}
-                className={`preference-option ${
-                  mode === value ? 'is-active' : ''
-                }`}
-                onClick={() => {
-                  setMode(value);
-                  setOpen(null);
-                }}
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-
-                {mode === value && (
-                  <Check size={16} />
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
+      <button type="button" className="preference-icon"
+        title={labels[modeIndex]} aria-label={labels[modeIndex]}
+        onClick={() => { setMode(modes[(modeIndex + 1) % modes.length]); setOpen(null); }}>
+        <ThemeIcon size={20} />
+      </button>
     </div>
   );
 }

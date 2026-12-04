@@ -131,14 +131,19 @@ def _context(
     plan_id,
     progress_date: date,
     today: date,
+    *,
+    lock_plan: bool = False,
 ) -> tuple[NutritionPlan, PlanCheckin, PlanCheckinSeries, dict, int]:
     if progress_date > today:
         raise ValueError("Không thể cập nhật tiến độ ngày tương lai")
 
-    plan = db.query(NutritionPlan).filter(
+    query = db.query(NutritionPlan).filter(
         NutritionPlan.id == plan_id,  # type: ignore
         NutritionPlan.user_id == user.id,  # type: ignore
-    ).first()
+    )
+    if lock_plan:
+        query = query.populate_existing().with_for_update()
+    plan = query.first()
     if plan is None:
         raise LookupError("Không tìm thấy lộ trình")
 
@@ -241,6 +246,8 @@ def _mobile_plan_context(
     db: Session,
     user: User,
     progress_date: date,
+    *,
+    lock_plan: bool = False,
 ) -> tuple[NutritionPlan, PlanCheckin, PlanCheckinSeries, dict] | None:
     # Ưu tiên kỳ OPEN thuộc chương trình ACTIVE (tránh lấy nhầm kỳ cũ đã CANCELLED khi tạo lại lộ trình cùng ngày)
     checkin = (
@@ -268,10 +275,13 @@ def _mobile_plan_context(
     series = db.query(PlanCheckinSeries).filter(
         PlanCheckinSeries.id == cast(Any, checkin.series_id)
     ).first()
-    plan = db.query(NutritionPlan).filter(
+    query = db.query(NutritionPlan).filter(
         NutritionPlan.id == cast(Any, checkin.plan_id),
         NutritionPlan.user_id == user.id,
-    ).first()
+    )
+    if lock_plan:
+        query = query.populate_existing().with_for_update()
+    plan = query.first()
     if series is None or plan is None:
         return None
 
@@ -459,7 +469,7 @@ def save_progress(
     """Upsert tiến độ và biến đổi log tương ứng trong transaction của caller."""
     today = today or today_vn()
     plan, checkin, series, day, template_index = _context(
-        db, user, plan_id, progress_date, today
+        db, user, plan_id, progress_date, today, lock_plan=True
     )
     desired = _ordered_items(checked_items)
 
@@ -645,7 +655,7 @@ def reset_progress(
     today: date | None = None,
 ) -> dict:
     today = today or today_vn()
-    plan, checkin, series, _, template_index = _context(db, user, plan_id, progress_date, today)
+    plan, checkin, series, _, template_index = _context(db, user, plan_id, progress_date, today, lock_plan=True)
     progress = db.query(PlanDailyProgress).filter(
         PlanDailyProgress.checkin_id == checkin.id,
         PlanDailyProgress.progress_date == progress_date,  # type: ignore
@@ -763,7 +773,7 @@ def sync_meal_log_with_plan(
     if not target_key:
         return None
 
-    context = _mobile_plan_context(db, user, pdate)
+    context = _mobile_plan_context(db, user, pdate, lock_plan=True)
     if context is None:
         return None
 
