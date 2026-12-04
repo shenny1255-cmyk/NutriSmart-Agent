@@ -1,11 +1,8 @@
+import { useRef, useState } from 'react';
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { usePreferences } from '../lib/preferences.jsx';
-// Toàn bộ lộ trình: hiện hết mọi ngày của chương trình, mỗi Đợt check-in 14 ngày là một khung riêng,
-// Đợt 1 ở trên, Đợt 2 ở dưới... Bấm một ngày để xem chi tiết ngay dưới khung của Đợt đó.
 import { CalendarDays } from 'lucide-react';
 
 const PERIOD_DAYS = 14;
-const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
 function parseDate(value) {
   return new Date(`${value}T00:00:00`);
@@ -37,10 +34,6 @@ const LOOK = {
   today: 'bg-paper-2 text-ink shadow-[inset_0_0_0_2px_rgb(46,154,91)]',
   future: 'bg-paper-2 text-ink-2 shadow-hairline',
 };
-const BAR = {
-  done: 'bg-accent-strong', partial: 'bg-accent', missed: 'bg-danger opacity-60', today: 'bg-accent', future: 'bg-rule',
-};
-
 export function programRange(plan) {
   const start = plan?.program?.started_at || plan?.current_checkin?.start_date || plan?.start_date;
   const total = Number(plan?.program?.total_periods) || 0;
@@ -53,8 +46,9 @@ export function programRange(plan) {
 export default function ProgramOverview({
   plan, today, activeDate, onPick, checkedByDate, statusByDate, totalItems, renderDetail,
 }) {
-  const { tr, lang, locale, trf } = usePageTranslation();
-  const {t}=usePreferences();
+  const { tr, trf } = usePageTranslation();
+  const [showAll, setShowAll] = useState(false);
+  const detailRef = useRef(null);
   const range = programRange(plan);
   if (!range) return null;
 
@@ -94,106 +88,62 @@ export default function ProgramOverview({
     return { number, from, to, days, state, checkin: checkins[number] };
   });
 
-  const dayNumber = Math.max(0, Math.min(range.totalDays, Math.round((parseDate(today) - parseDate(range.start)) / 86400000) + 1));
-  const pastDays = periods.flatMap((p) => p.days).filter((d) => d.date < today);
-  const fullDays = pastDays.filter((d) => d.status === 'done').length;
+  const selectedPeriod = periods.find((period) => period.days.some(({ date }) => date === activeDate))
+    || periods.find(({ number }) => number === currentNumber) || periods[0];
+  const visiblePeriods = showAll ? periods : [selectedPeriod];
+
+  function selectDate(date) {
+    onPick(date);
+    setShowAll(false);
+    detailRef.current?.focus();
+  }
 
   return (
-    <section aria-label={tr("Toàn bộ lộ trình")} className="space-y-4">
-      <div className="space-y-3 rounded-md bg-paper-2 p-4 shadow-hairline sm:p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display font-semibold">{t('Toàn bộ lộ trình')}</h2>
-          <p className="text-sm text-ink-2">
-            {tr("Ngày")} <strong className="text-ink">{dayNumber}</strong>/{range.totalDays} · {dm(range.start)} → {dm(range.end)}
-            {pastDays.length > 0 && <> · {tr('Đủ 4/4 mục:')} <strong className="text-ink">{fullDays}/{pastDays.length}</strong> {tr("ngày")}</>}
-          </p>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.55fr)]">
+      <section ref={detailRef} tabIndex={-1} aria-label={tr("Thực đơn và hoạt động")} className="order-2 min-w-0 lg:order-1">
+        {renderDetail?.()}
+      </section>
+      <aside aria-label={tr("Toàn bộ lộ trình")} className="order-1 min-w-0 space-y-3 rounded-lg bg-paper-2 p-4 shadow-hairline lg:order-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display font-semibold">{tr("Lịch lộ trình")}</h2>
+          <span className="text-xs text-ink-2">{trf('{0} ngày', range.totalDays)}</span>
         </div>
-        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(range.total, 6)}, minmax(0, 1fr))` }}>
-          {periods.map((p) => (
-            <a
-              key={p.number}
-              href={`#dot-${p.number}`}
-              aria-label={trf('Tới Đợt {0}', p.number)}
-              className={`flex h-9 items-end gap-px rounded-sm p-1 ${p.state === 'current' ? 'bg-accent-soft' : 'bg-paper-3'}`}
-            >
-              {p.days.map((d) => (
-                <span
-                  key={d.date}
-                  className={`flex-1 rounded-[1px] ${BAR[d.status]}`}
-                  style={{ height: d.status === 'future' ? 3 : Math.max(3, Math.round((Math.min(d.count, need) / need) * 24)) }}
-                />
-              ))}
-            </a>
+        <button
+          type="button"
+          onClick={() => setShowAll(!showAll)}
+          aria-expanded={showAll}
+          className="min-h-10 rounded-md border border-rule-2 px-3 text-sm font-semibold text-accent-strong hover:bg-accent-soft"
+        >
+          {showAll ? tr('Thu gọn lịch') : trf('Xem toàn bộ {0} ngày', range.totalDays)}
+        </button>
+        <div className={showAll ? 'max-h-[65vh] space-y-4 overflow-y-auto p-1' : 'space-y-4'}>
+          {visiblePeriods.map((period) => (
+            <article key={period.number} className="space-y-2">
+              <header>
+                <h3 className="text-sm font-bold">{tr('Đợt')} {period.number} · {dm(period.from)} – {dm(period.to)}</h3>
+                <p className="text-xs text-ink-2">{tr('Ngày')} {period.days[0].index}–{period.days.at(-1).index}</p>
+              </header>
+              <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={trf('Các ngày của Đợt {0}', period.number)}>
+                {period.days.map((day) => (
+                  <button
+                    key={day.date}
+                    type="button"
+                    onClick={() => selectDate(day.date)}
+                    aria-pressed={day.date === activeDate}
+                    aria-current={day.date === today ? 'date' : undefined}
+                    aria-label={trf('Ngày {0}', day.index) + ' · ' + dm(day.date)}
+                    className={`min-h-10 rounded-md px-1 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${LOOK[day.status]} ${day.date === activeDate ? 'ring-2 ring-inset ring-accent-strong' : ''}`}
+                  >
+                    {String(day.index).padStart(2, '0')}
+                  </button>
+                ))}
+              </div>
+              <CheckinBar period={period} today={today} />
+            </article>
           ))}
         </div>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-accent-strong" />{tr("Đủ mục")}</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-accent-soft shadow-[inset_0_0_0_1px_rgba(21,122,64,0.35)]" />{tr("Một phần")}</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-danger-soft shadow-[inset_0_0_0_1px_rgba(201,54,58,0.3)]" />{tr("Bỏ lỡ")}</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-paper-2 shadow-[inset_0_0_0_2px_rgb(46,154,91)]" />{tr("Hôm nay")}</li>
-          <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px] bg-paper-2 shadow-hairline" />{tr("Sắp tới")}</li>
-        </ul>
-      </div>
-
-      {periods.map((p) => {
-        const picked = p.days.some((d) => d.date === activeDate);
-        return (
-          <article
-            key={p.number}
-            id={`dot-${p.number}`}
-            className={`scroll-mt-4 space-y-3 rounded-md bg-paper-2 p-4 sm:p-5 ${p.state === 'current' ? 'shadow-[0_0_0_2px_rgb(46,154,91)]' : 'shadow-hairline'}`}
-          >
-            <header className="flex flex-wrap items-center gap-3">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md font-display text-lg font-bold ${
-                p.state === 'current' ? 'bg-accent-strong text-accent-ink' : p.state === 'done' ? 'bg-accent-soft text-accent-strong' : 'bg-paper-3 text-ink-2'
-              }`}>{p.number}</span>
-              <div className="min-w-0 flex-1">
-                <h3 className="font-semibold text-ink">{tr('Đợt')} {p.number} · {dm(p.from)} – {dm(p.to)}</h3>
-                <p className={`text-xs font-semibold ${p.state === 'current' ? 'text-warning-strong' : p.state === 'done' ? 'text-accent-strong' : 'text-ink-2'}`}>
-                  {p.state === 'current'
-                    ? (today > p.to
-                      ? trf('Đã đủ {0} ngày · chờ check-in', p.days.length)
-                      : trf('Đang diễn ra · ngày {0}/{1}', Math.max(1, Math.round((parseDate(today) - parseDate(p.from)) / 86400000) + 1), p.days.length))
-                    : p.state === 'done' ? tr('Đã kết thúc') : tr('Sắp tới')}
-                </p>
-              </div>
-            </header>
-
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="group" aria-label={trf('Các ngày của Đợt {0}', p.number)}>
-              {p.days.map((d) => {
-                const selected = d.date === activeDate;
-                return (
-                  <button
-                    key={d.date}
-                    type="button"
-                    onClick={() => onPick(d.date)}
-                    aria-pressed={selected}
-                    aria-label={`Ngày ${d.index}, ${dm(d.date)}${d.status === 'future' ? ', sắp tới' : `, ${d.count} trên ${need} mục`}`}
-                    className={[
-                      'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-sm px-0.5 py-1.5 transition-transform duration-short ease-out hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
-                      LOOK[d.status],
-                      selected ? 'outline outline-[2.5px] outline-offset-1 outline-ink' : '',
-                    ].join(' ')}
-                  >
-                    <span className="text-[10px] font-semibold opacity-80">{tr(WEEKDAYS[parseDate(d.date).getDay()])}</span>
-                    <span className="text-sm font-bold [font-variant-numeric:tabular-nums]">{parseDate(d.date).getDate()}</span>
-                    <span className="flex gap-0.5" aria-hidden="true">
-                      {Array.from({ length: need }, (_, k) => (
-                        <span key={k} className={`h-1 w-1 rounded-full ${k < d.count ? 'bg-current' : 'bg-current opacity-25'}`} />
-                      ))}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <CheckinBar period={p} today={today} />
-
-            {picked && renderDetail ? <div className="pt-1">{renderDetail()}</div> : null}
-          </article>
-        );
-      })}
-    </section>
+      </aside>
+    </div>
   );
 }
 

@@ -10,7 +10,6 @@ import Login from './pages/login.jsx';
 import Register from './pages/register.jsx';
 import { Shield, FileCheck, FolderTree, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
 import AdminUsers from './pages/AdminUsers.jsx';
-import AdminDrugs from './pages/AdminDrugs.jsx';
 import AdminAudit from './pages/AdminAudit.jsx';
 import AdminCategories from './pages/AdminCategories.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
