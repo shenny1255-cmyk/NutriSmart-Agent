@@ -1374,6 +1374,7 @@ function MedicalReviewBanner({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-base font-bold text-ink">
           Kiểm soát chuyên môn y tế (MEDICAL)
+          <Link to="/medical-documents" className="ml-3 text-sm font-medium text-accent-strong underline">{tr('Hồ sơ & tài liệu đính kèm')}</Link>
         </h2>
         <span className="rounded-full bg-paper-2 px-3 py-1 text-xs font-bold text-ink shadow-hairline">
           {pendingExpert

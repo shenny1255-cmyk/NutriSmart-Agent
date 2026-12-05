@@ -1314,6 +1314,7 @@ class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
 
 
 class ExpertMedicalDecisionIn(BaseModel):
+    documents_verified: bool = False
     decision: Literal["APPROVED", "ADJUSTED", "SEE_DOCTOR", "NEED_MORE_INFO", "CLEARED"]
     approved_kcal_target: int | None = None
     guideline_notes: str | None = Field(default=None, max_length=2000)

@@ -1,4 +1,4 @@
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -7,6 +7,15 @@ from app.models import User
 from app.security import decode_token
 
 bearer = HTTPBearer(auto_error=False)
+
+
+def enforce_admin_scope(role: str, method: str, path: str) -> None:
+    """ADMIN chỉ đọc nhật ký; quyền chuyên môn chỉ dành cho EXPERT."""
+    allowed = method == "GET" and path.rstrip("/") in (
+        "/api/v1/admin/audit", "/api/v1/auth/me",
+    )
+    if role == "ADMIN" and not allowed:
+        raise HTTPException(403, "ADMIN chỉ được đọc nhật ký hệ thống.")
 
 
 def get_db():
@@ -18,6 +27,7 @@ def get_db():
 
 
 def get_current_user(
+    request: Request,
     cred: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
@@ -46,10 +56,13 @@ def get_current_user(
             "Phiên đăng nhập đã hết hạn hoặc tài khoản đã được đăng nhập trên thiết bị khác",
         )
 
+    enforce_admin_scope(str(user.role), request.method, request.url.path)
     return user
 def require_role(*allowed_roles: str):
     """Trả về dependency chặn nếu role người dùng không nằm trong allowed_roles."""
-    def checker(user: User = Depends(get_current_user)) -> User:
+    def checker(user: User = Depends(get_current_user), request: Request = None) -> User:
+        if request is not None:
+            enforce_admin_scope(str(user.role), request.method, request.url.path)
         if user.role not in allowed_roles:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,

@@ -9,12 +9,11 @@ import Chat from './pages/Chat.jsx';
 import Login from './pages/login.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import Register from './pages/register.jsx';
-import { Shield, FileCheck, FolderTree, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
-import AdminUsers from './pages/AdminUsers.jsx';
+import { Shield, FileCheck, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
 import AdminAudit from './pages/AdminAudit.jsx';
-import AdminCategories from './pages/AdminCategories.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
 import ExpertChatFlags from './pages/ExpertChatFlags.jsx';
+import MedicalDocuments from './pages/MedicalDocuments.jsx';
 import ExpertMedicalReviews from './pages/ExpertMedicalReviews.jsx';
 import ExpertPlanReviews from './pages/ExpertPlanReviews.jsx';
 import Articles from './pages/Articles.jsx';
@@ -30,18 +29,17 @@ import { useAdminTranslation } from './lib/adminTranslations.js';
 
 const baseNav = [
 
-  { to: '/', label: 'Tổng quan', icon: LayoutDashboard, roles: ['USER', 'EXPERT', 'ADMIN'] },
-  { to: '/plan', label: 'Lộ trình', icon: CalendarCheck, roles: ['USER', 'EXPERT', 'ADMIN'] },
-  { to: '/diary', label: 'Nhật ký', icon: NotebookPen, roles: ['USER', 'EXPERT', 'ADMIN'] },
-  { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER', 'EXPERT', 'ADMIN'] },
-  { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER', 'EXPERT', 'ADMIN'], badge: 'AI' },
-  { to: '/articles', label: 'Kho bài viết', icon: BookOpen, roles: ['USER', 'EXPERT', 'ADMIN'] },
-  { to: '/expert/review', label: 'Duyệt tài liệu', icon: FileCheck, roles: ['EXPERT', 'ADMIN'] },
-  { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT', 'ADMIN'] },
-  { to: '/expert/medical-reviews', label: 'Duyệt hồ sơ y tế', icon: Stethoscope, roles: ['EXPERT', 'ADMIN'] },
-  { to: '/expert/plan-reviews', label: 'Duyệt lộ trình AI', icon: UtensilsCrossed, roles: ['EXPERT', 'ADMIN'] },
-  { to: '/admin/users', label: 'Người dùng', icon: Shield, roles: ['ADMIN'] },
-  { to: '/admin/categories', label: 'Danh mục', icon: FolderTree, roles: ['ADMIN'] },
+  { to: '/', label: 'Tổng quan', icon: LayoutDashboard, roles: ['USER', 'EXPERT'] },
+  { to: '/medical-documents', label: 'Hồ sơ y tế', icon: Stethoscope, roles: ['USER'] },
+  { to: '/plan', label: 'Lộ trình', icon: CalendarCheck, roles: ['USER', 'EXPERT'] },
+  { to: '/diary', label: 'Nhật ký', icon: NotebookPen, roles: ['USER', 'EXPERT'] },
+  { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER', 'EXPERT'] },
+  { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER', 'EXPERT'], badge: 'AI' },
+  { to: '/articles', label: 'Kho bài viết', icon: BookOpen, roles: ['USER', 'EXPERT'] },
+  { to: '/expert/review', label: 'Duyệt tài liệu', icon: FileCheck, roles: ['EXPERT'] },
+  { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT'] },
+  { to: '/expert/medical-reviews', label: 'Duyệt hồ sơ y tế', icon: Stethoscope, roles: ['EXPERT'] },
+  { to: '/expert/plan-reviews', label: 'Duyệt lộ trình AI', icon: UtensilsCrossed, roles: ['EXPERT'] },
   { to: '/admin/audit', label: 'Nhật ký hệ thống', icon: Shield, roles: ['ADMIN'] },
 ];
 
@@ -113,6 +111,7 @@ function NavList({ nav, onNavigate, collapsed = false, id }) {
 }
 
 function Shell() {
+  const location = useLocation();
   const {trAdmin: t} = useAdminTranslation();
   const role = localStorage.getItem('role') || 'USER';
   const nav = baseNav.filter((item) => item.roles.includes(role)).map(item=>({...item,label:t(item.label)}));
@@ -161,6 +160,7 @@ function Shell() {
     </button>
   );
 
+  if (role === 'ADMIN' && location.pathname !== '/admin/audit') return <Navigate to="/admin/audit" replace />;
   return (
     <div className="nutri-shell min-h-screen font-body text-ink">
       {/* Mobile top bar - 320-767px */}
@@ -226,9 +226,9 @@ function Shell() {
           {!collapsed && <p className="nutri-nav-caption">KHÔNG GIAN LÀM VIỆC</p>}
           <NavList nav={nav} collapsed={collapsed} id="desktop-navigation" />
           <div className="nutri-sidebar-footer">
-            <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#b0c8be] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>
+            {role !== 'ADMIN' && <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#b0c8be] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>
               <UserCircle size={19} className="shrink-0" />{!collapsed && <span>{t('Hồ sơ cá nhân')}</span>}
-            </NavLink>
+            </NavLink>}
             {logoutButton(collapsed)}
           </div>
         </aside>
@@ -319,16 +319,17 @@ export default function App() {
           <Route path="/articles" element={<Articles />} />
           <Route path="/articles/:id" element={<ArticleDetail />} />
           <Route path="/profile" element={<Profile />} />
+          <Route element={<RequireRole roles={['USER']} />}><Route path="/medical-documents" element={<MedicalDocuments />} /></Route>
+          <Route element={<RequireRole roles={['EXPERT']} />}>
           <Route path="/expert/review" element={<ExpertReview />} />
           <Route path="/expert/chat-flags" element={<ExpertChatFlags />} />
-          <Route element={<RequireRole roles={['EXPERT', 'ADMIN']} />}>
             <Route path="/expert/medical-reviews" element={<ExpertMedicalReviews />} />
             <Route path="/expert/plan-reviews" element={<ExpertPlanReviews />} />
           </Route>
           <Route path="/expert/corrections" element={<Navigate to="/expert/chat-flags" replace />} />
-          <Route path="/admin/users" element={<AdminUsers />} />
-          <Route path="/admin/categories" element={<AdminCategories />} />
-          <Route path="/admin/audit" element={<AdminAudit />} />
+
+
+          <Route element={<RequireRole roles={['ADMIN']} />}><Route path="/admin/audit" element={<AdminAudit />} /></Route>
         </Route>
       </Route>
     </Routes>

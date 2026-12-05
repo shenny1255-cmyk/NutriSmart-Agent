@@ -155,8 +155,17 @@ def _run(job_id: str) -> None:
                     if program_days < 7:
                         _fail_job(job, "FINAL_PERIOD", "Chương trình đã đến đợt cuối.")
                         return
+            approved_directive = plan_access.valid_active_directive(db, user.id)
+            expected_directive_id = str(approved_directive.id) if approved_directive else None
             expected_token = profile_version_token(db, user, actual_active_id)
             profile_data = dict(job.profile_data) if job.profile_data else dict(gather_context(db, user).get("profile") or {})
+            if approved_directive:
+                # Chỉ dùng nội dung đã được EXPERT xác nhận, không dùng OCR thô.
+                profile_data["medical_guidelines"] = {
+                    "guideline_notes": approved_directive.guideline_notes,
+                    "macro_reference_notes": approved_directive.macro_reference_notes,
+                    "source_reference": approved_directive.source_reference,
+                }
             metric = latest_body_metric(db, user.id)
             if profile_data.get("weight_kg") is None and metric and metric.weight_kg is not None:
                 profile_data["weight_kg"] = float(metric.weight_kg)
@@ -228,6 +237,9 @@ def _run(job_id: str) -> None:
                 )
                 return
             directive = plan_access.valid_active_directive(db, user.id)
+            if (str(directive.id) if directive else None) != expected_directive_id:
+                _fail_job(job, "DIRECTIVE_CHANGED", "Chỉ định đã thay đổi trong khi AI xử lý. Cần tạo lại nháp.")
+                return
             if (
                 directive is not None
                 and directive.approved_kcal_target is not None
@@ -329,6 +341,7 @@ def _run(job_id: str) -> None:
                 target_plan_status = "PENDING_EXPERT_REVIEW" if under_medical else "ACTIVE"
                 if under_medical and isinstance(sanitized, dict):
                     sanitized = dict(sanitized)
+                    sanitized["medical_directive_id"] = expected_directive_id
                     sanitized["program_config"] = {
                         "duration_months": job.duration_months,
                         "checkin_count": job.checkin_count,

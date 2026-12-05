@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse, urlunparse
 
 import pytest
+
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
@@ -40,7 +41,7 @@ def _db_up() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _db_up(), reason="Cần PostgreSQL chạy")
+pytestmark = [pytest.mark.skipif(not _db_up(), reason="Cần PostgreSQL chạy"), pytest.mark.usefixtures("legacy_medical_evidence")]
 
 
 def _cleanup_users(db, user_ids: list) -> None:
@@ -302,7 +303,7 @@ def test_approved_lan_dau_va_mo_ky_moi_khong_mat_phe_duyet(monkeypatch):
         r_dec = client.patch(
             f"/api/v1/expert/medical-reviews/{rev_id}/decide",
             headers=he,
-            json={"decision": "APPROVED", "approved_kcal_target": None, "guideline_notes": "Giảm tinh bột nhanh"},
+            json={"documents_verified": True, "decision": "APPROVED", "approved_kcal_target": None, "guideline_notes": "Giảm tinh bột nhanh"},
         )
         assert r_dec.status_code == 200, r_dec.text
         assert r_dec.json()["status"] == "APPROVED"
@@ -401,7 +402,7 @@ def test_sticky_control_va_khong_hoi_sinh_phe_duyet_cu(monkeypatch):
         assert client.patch(
             f"/api/v1/expert/medical-reviews/{rev_re_id}/decide",
             headers=he,
-            json={"decision": "APPROVED", "reviewer_note": "Ổn định"},
+            json={"documents_verified": True, "decision": "APPROVED", "reviewer_note": "Ổn định"},
         ).status_code == 200
 
         # Đổi sang GAIN_MUSCLE (tạo PENDING PROFILE_CHANGED) rồi đổi lại MAINTAIN như lúc APPROVED
@@ -491,7 +492,7 @@ def test_medical_resume_approved_va_adjusted_va_missed_va_ky_cuoi_va_song_song(m
         assert client.patch(
             f"/api/v1/expert/medical-reviews/{rev1.id}/decide",
             headers=he,
-            json={"decision": "APPROVED", "reviewer_note": "Tiếp tục"},
+            json={"documents_verified": True, "decision": "APPROVED", "reviewer_note": "Tiếp tục"},
         ).status_code == 200
 
         # Gửi medical-resume 2 lần song song (Barrier) -> không tạo trùng kỳ 2
@@ -523,7 +524,7 @@ def test_medical_resume_approved_va_adjusted_va_missed_va_ky_cuoi_va_song_song(m
         assert client.patch(
             f"/api/v1/expert/medical-reviews/{rev_missed.id}/decide",
             headers=he,
-            json={"decision": "APPROVED", "reviewer_note": "Hoàn thành"},
+            json={"documents_verified": True, "decision": "APPROVED", "reviewer_note": "Hoàn thành"},
         ).status_code == 200
         r_end = client.post("/api/v1/plans/medical-resume", headers=hu1)
         assert r_end.status_code == 200, r_end.text
@@ -538,7 +539,7 @@ def test_medical_resume_approved_va_adjusted_va_missed_va_ky_cuoi_va_song_song(m
         assert client.patch(
             f"/api/v1/expert/medical-reviews/{rev2['id']}/decide",
             headers=he,
-            json={"decision": "ADJUSTED", "approved_kcal_target": 1750, "guideline_notes": "Tăng lên 1750 kcal"},
+            json={"documents_verified": True, "decision": "ADJUSTED", "approved_kcal_target": 1750, "guideline_notes": "Tăng lên 1750 kcal"},
         ).status_code == 200
 
         r_res = client.post("/api/v1/plans/medical-resume", headers=hu2)
@@ -608,7 +609,7 @@ def test_validate_kcal_422_cam_tu_duyet_va_duyet_dong_thoi(monkeypatch):
     db = SessionLocal()
     u_fem, tok_fem = _create_user(db, gender="FEMALE", goal="MEDICAL")
     u_male, tok_male = _create_user(db, gender="MALE", goal="MEDICAL")
-    adm_self, tok_adm = _create_user(db, role="ADMIN", gender="FEMALE", goal="MEDICAL")
+    adm_self, tok_adm = _create_user(db, role="EXPERT", gender="FEMALE", goal="MEDICAL")
     exp1, tok_e1 = _create_user(db, role="EXPERT", goal="MAINTAIN")
     exp2, tok_e2 = _create_user(db, role="EXPERT", goal="MAINTAIN")
     try:
@@ -619,15 +620,15 @@ def test_validate_kcal_422_cam_tu_duyet_va_duyet_dong_thoi(monkeypatch):
 
         he1 = {"Authorization": f"Bearer {tok_e1}"}
         # Kcal vi phạm sàn/trần -> 422
-        assert client.patch(f"/api/v1/expert/medical-reviews/{rf['id']}/decide", headers=he1, json={"decision": "ADJUSTED", "approved_kcal_target": 1100}).status_code == 422
-        assert client.patch(f"/api/v1/expert/medical-reviews/{rm['id']}/decide", headers=he1, json={"decision": "ADJUSTED", "approved_kcal_target": 1400}).status_code == 422
-        assert client.patch(f"/api/v1/expert/medical-reviews/{rm['id']}/decide", headers=he1, json={"decision": "ADJUSTED", "approved_kcal_target": 4500}).status_code == 422
+        assert client.patch(f"/api/v1/expert/medical-reviews/{rf['id']}/decide", headers=he1, json={"documents_verified": True, "decision": "ADJUSTED", "approved_kcal_target": 1100}).status_code == 422
+        assert client.patch(f"/api/v1/expert/medical-reviews/{rm['id']}/decide", headers=he1, json={"documents_verified": True, "decision": "ADJUSTED", "approved_kcal_target": 1400}).status_code == 422
+        assert client.patch(f"/api/v1/expert/medical-reviews/{rm['id']}/decide", headers=he1, json={"documents_verified": True, "decision": "ADJUSTED", "approved_kcal_target": 4500}).status_code == 422
 
-        # ADMIN tự duyệt chính mình -> 403
+        # EXPERT tự duyệt chính mình -> 403
         assert client.patch(
             f"/api/v1/expert/medical-reviews/{ra['id']}/decide",
             headers={"Authorization": f"Bearer {tok_adm}"},
-            json={"decision": "APPROVED"},
+            json={"documents_verified": True, "decision": "APPROVED"},
         ).status_code == 403
 
         # 2 chuyên gia duyệt đồng thời cùng 1 review PENDING (Barrier, không sleep)
@@ -639,7 +640,7 @@ def test_validate_kcal_422_cam_tu_duyet_va_duyet_dong_thoi(monkeypatch):
             r = TestClient(app).patch(
                 f"/api/v1/expert/medical-reviews/{rf['id']}/decide",
                 headers={"Authorization": f"Bearer {tok}"},
-                json={"decision": "APPROVED"},
+                json={"documents_verified": True, "decision": "APPROVED"},
             )
             codes.append(r.status_code)
 
@@ -965,7 +966,7 @@ def test_thu_hoi_phe_duyet_khi_job_dang_chay_va_expired_va_reopen(monkeypatch):
         dec = client.patch(
             f"/api/v1/expert/medical-reviews/{rev['id']}/decide",
             headers=he,
-            json={"decision": "APPROVED", "expires_days": 1},
+            json={"documents_verified": True, "decision": "APPROVED", "expires_days": 1},
         ).json()
         d_row = db.query(MedicalNutritionDirective).filter(MedicalNutritionDirective.id == uuid.UUID(dec["directive_id"])).one()
         d_row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
@@ -982,7 +983,7 @@ def test_thu_hoi_phe_duyet_khi_job_dang_chay_va_expired_va_reopen(monkeypatch):
         assert latest_exp is not None and latest_exp.trigger_type == "EXPIRED" and latest_exp.status == "PENDING"
 
         # Duyệt lại để chuẩn bị test job chạy song song thu hồi phê duyệt (case j)
-        assert client.patch(f"/api/v1/expert/medical-reviews/{latest_exp.id}/decide", headers=he, json={"decision": "APPROVED"}).status_code == 200
+        assert client.patch(f"/api/v1/expert/medical-reviews/{latest_exp.id}/decide", headers=he, json={"documents_verified": True, "decision": "APPROVED"}).status_code == 200
 
         entered_ai = threading.Event()
         proceed_ai = threading.Event()

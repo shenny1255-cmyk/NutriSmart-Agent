@@ -72,7 +72,7 @@ class Settings(BaseSettings):
 
     # Duyệt y tế (Pha 1 - MEDICAL)
     # off: không nhận yêu cầu duyệt mới; demo: chỉ email trong danh sách; on: mọi người thuộc diện
-    MEDICAL_REVIEW_MODE: str = "off"
+    MEDICAL_REVIEW_MODE: str = "on"
     MEDICAL_REVIEW_DEMO_EMAILS: str = ""
     MEDICAL_REVIEW_CONDITION_IDS: str = ""
     MEDICAL_REVIEW_INCLUDE_CUSTOM: bool = False

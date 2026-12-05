@@ -14,7 +14,7 @@ from app.deps import get_db, require_role
 from app.models import (
     User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample,
     ChatMessageFlag, ChatMessage, MedicalNutritionDirective, MedicalReview,
-    NutritionPlan, PlanCheckin,
+    NutritionPlan, PlanCheckin, MedicalAttachment,
 )
 from app.schemas import (
     DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
@@ -28,7 +28,7 @@ from app.schemas import (
 )
 from app.routers.articles import EXPERT_CORRECTION_SOURCE
 from app.services import (
-    body_metrics, consent, few_shot, food_preferences, guardrails,
+    body_metrics, consent, few_shot, food_preferences, guardrails, medical_documents,
     plan_access, plan_checkin, plan_generator, privacy,
 )
 from app.services.article_cleaner import noi_dung_hien_thi
@@ -45,11 +45,11 @@ CRAWL_DISABLED_MSG = "Chức năng cào web tự động đã được tắt. H�
 
 router = APIRouter(prefix="/expert", tags=["expert"])
 
-expert_or_admin = Depends(require_role("EXPERT", "ADMIN"))
+expert_only = Depends(require_role("EXPERT"))
 
 
 @router.get("/vision-feedback", response_model=list[VisionFeedbackReviewOut])
-def vision_feedback_queue(limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), _: User = expert_or_admin):
+def vision_feedback_queue(limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), _: User = expert_only):
     """Ca người dùng đã sửa khẩu phần và đang chờ duyệt, cũ nhất trước."""
     return (
         db.query(VisionFeedback)
@@ -63,7 +63,7 @@ def vision_feedback_queue(limit: int = Query(50, ge=1, le=200), db: Session = De
 @router.patch("/vision-feedback/{feedback_id}/review", response_model=VisionFeedbackReviewOut)
 def review_vision_feedback(
     feedback_id: UUID, payload: VisionFeedbackReviewIn,
-    db: Session = Depends(get_db), expert: User = expert_or_admin,
+    db: Session = Depends(get_db), expert: User = expert_only,
 ):
     """Duyệt ca sửa vào kho few-shot hoặc từ chối. Mỗi ca chỉ được xử lý một lần."""
     row = db.query(VisionFeedback).filter(VisionFeedback.id == feedback_id).with_for_update().first()  # type: ignore
@@ -87,14 +87,14 @@ def review_vision_feedback(
 
 
 @router.get("/few-shot", response_model=list[FewShotExampleOut])
-def few_shot_store(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db), _: User = expert_or_admin):
+def few_shot_store(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db), _: User = expert_only):
     return db.query(FewShotExample).order_by(FewShotExample.created_at.desc()).limit(limit).all()
 
 
 @router.patch("/few-shot/{example_id}", response_model=FewShotExampleOut)
 def update_few_shot(
     example_id: UUID, payload: FewShotExampleUpdateIn,
-    db: Session = Depends(get_db), expert: User = expert_or_admin,
+    db: Session = Depends(get_db), expert: User = expert_only,
 ):
     """Tắt hoặc bật lại một ví dụ; giữ bản ghi để truy vết các lần dự đoán đã dùng ví dụ này."""
     row = db.get(FewShotExample, example_id)
@@ -108,7 +108,7 @@ def update_few_shot(
 
 
 @router.get("/documents/pending", response_model=list[DocumentOut])
-def pending_documents(db: Session = Depends(get_db), _: User = expert_or_admin):
+def pending_documents(db: Session = Depends(get_db), _: User = expert_only):
     """Tài liệu đang chờ duyệt."""
     return (
         db.query(Document)
@@ -122,7 +122,7 @@ def pending_documents(db: Session = Depends(get_db), _: User = expert_or_admin):
 def preview_document(
     doc_id: UUID,
     db: Session = Depends(get_db),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Xem trước tiêu đề, nội dung bóc tách và các đoạn chunks dự kiến sẽ được index RAG."""
     doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).first()  # type: ignore
@@ -153,7 +153,7 @@ def review_document(
     doc_id: UUID, payload: DocumentReviewIn,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Duyệt hoặc từ chối tài liệu. Duyệt xong mới đưa vào RAG (indexing)."""
     doc = db.query(Document).filter(Document.id == doc_id).first()  # type: ignore
@@ -183,7 +183,7 @@ def update_document_category(
     doc_id: UUID,
     payload: DocumentCategoryUpdateIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Cập nhật hoặc gỡ danh mục cho tài liệu bất kỳ (kể cả đã duyệt)."""
     doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).first()  # type: ignore
@@ -205,7 +205,7 @@ def update_document_category(
 def crawl_documents(
     payload: CrawlIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Đã tắt cào web tự động."""
     raise HTTPException(410, CRAWL_DISABLED_MSG)
@@ -215,7 +215,7 @@ def crawl_documents(
 def crawl_preset_documents(
     payload: CrawlPresetIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Đã tắt cào web tự động."""
     raise HTTPException(410, CRAWL_DISABLED_MSG)
@@ -224,7 +224,7 @@ def crawl_preset_documents(
 @router.get("/crawl-sources", response_model=list[CrawlSourceOut])
 def list_crawl_sources(
     db: Session = Depends(get_db),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Đã tắt cào web tự động."""
     raise HTTPException(410, CRAWL_DISABLED_MSG)
@@ -234,7 +234,7 @@ def list_crawl_sources(
 def create_crawl_source(
     payload: CrawlSourceCreateIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Đã tắt cào web tự động."""
     raise HTTPException(410, CRAWL_DISABLED_MSG)
@@ -244,7 +244,7 @@ def create_crawl_source(
 def delete_crawl_source(
     source_id: UUID,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Đã tắt cào web tự động."""
     raise HTTPException(410, CRAWL_DISABLED_MSG)
@@ -320,7 +320,7 @@ def luu_tai_lieu_upload(
 def create_manual_document(
     payload: DocumentCreateIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Tạo bài viết thủ công (JSON) với tiêu đề, nguồn gốc và nội dung."""
     return luu_tai_lieu_upload(
@@ -349,7 +349,7 @@ async def _doc_file_upload(file: UploadFile):
 @router.post("/documents/extract", response_model=DocExtractOut)
 async def extract_document(
     file: UploadFile = File(...),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Tách chữ, tiêu đề mục và ảnh từ file PDF/Word/TXT/Markdown để Chuyên gia chỉnh trong trình soạn trước khi gửi."""
     ket_qua = await _doc_file_upload(file)
@@ -368,7 +368,7 @@ async def extract_document(
 @router.post("/documents/images", response_model=ImageUploadOut, status_code=201)
 async def upload_article_image(
     file: UploadFile = File(...),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Tải ảnh bìa hoặc ảnh chèn trong bài (JPG/PNG/WEBP, tối đa 5 MB)."""
     try:
@@ -389,7 +389,7 @@ async def upload_document(
     image_credit: str | None = Form(None),
     file: UploadFile | None = File(None),
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Đăng bài: tải file PDF/Word/TXT/Markdown hoặc tự viết nội dung; bắt buộc có tác giả/nguồn."""
     noi_dung = raw_text or ""
@@ -588,7 +588,7 @@ def _preceding_user_question(db: Session, session_id, message_id: int) -> str | 
 def list_chat_flags(
     status: str = Query("PENDING", pattern="^(PENDING|RESOLVED|DISMISSED|ALL)$"),
     db: Session = Depends(get_db),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Danh sách tin nhắn AI bị người dùng gắn cờ kèm ngữ cảnh hỏi-đáp đã ẩn danh PII."""
     from app.routers.chat import _citations_by_message
@@ -641,7 +641,7 @@ def resolve_chat_flag(
     flag_id: UUID,
     payload: ExpertChatFlagResolveIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Chuyên gia đính chính (RESOLVE -> lưu & index RAG từ rag_question phi định danh) hoặc bỏ qua (DISMISS)."""
     row = (
@@ -790,7 +790,7 @@ def list_medical_reviews(
     ),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Hàng đợi hồ sơ cần duyệt y tế (đã che định danh, không trả submitted_hash)."""
     q = db.query(MedicalReview, User).join(User, User.id == MedicalReview.user_id)
@@ -825,7 +825,7 @@ def list_medical_reviews(
 def get_medical_review_detail(
     review_id: UUID,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Xem chi tiết hồ sơ ẩn danh để chuyên gia duyệt; bắt buộc còn đồng ý MEDICAL_REVIEW."""
     rev = db.query(MedicalReview).filter(MedicalReview.id == review_id).first()  # type: ignore[arg-type]
@@ -907,16 +907,17 @@ def get_medical_review_detail(
 def decide_medical_review(
     review_id: UUID,
     payload: ExpertMedicalDecisionIn,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
-    """Chuyên gia/Admin xử lý yêu cầu duyệt (APPROVED|ADJUSTED|SEE_DOCTOR|CLEARED). Cấm tự duyệt chính mình."""
+    """EXPERT xử lý yêu cầu duyệt (APPROVED|ADJUSTED|SEE_DOCTOR|CLEARED). Cấm tự duyệt chính mình."""
     meta = db.query(MedicalReview.id, MedicalReview.user_id).filter(MedicalReview.id == review_id).first()  # type: ignore[arg-type]
     if meta is None:
         raise HTTPException(404, "Không tìm thấy yêu cầu duyệt y tế.")
     target_user_id = meta[1]
     if str(target_user_id) == str(actor.id):
-        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự duyệt hồ sơ của chính mình.")
+        raise HTTPException(403, "EXPERT không được tự duyệt hồ sơ của chính mình.")
 
     # Thứ tự khóa bắt buộc: users FOR UPDATE -> medical_reviews -> medical_nutrition_directives -> nutrition_plans
     owner = db.query(User).filter(User.id == target_user_id).with_for_update(of=User).first()  # type: ignore[arg-type]
@@ -941,6 +942,9 @@ def decide_medical_review(
             "Người dùng đã rút đồng ý MEDICAL_REVIEW nên chuyên gia không thể duyệt hồ sơ này.",
         )
 
+    documents = db.query(MedicalAttachment.id).filter(MedicalAttachment.review_id == review.id).all()
+    if payload.decision in ("APPROVED", "ADJUSTED"):
+        medical_documents.require_verified_documents(owner, documents, payload.documents_verified)
     now = datetime.now(timezone.utc)
     note_clean = (payload.reviewer_note or "").strip() or None
     decision = payload.decision
@@ -1085,6 +1089,8 @@ def decide_medical_review(
     if new_directive is not None:
         db.refresh(new_directive)
 
+    if documents and decision in ("APPROVED", "ADJUSTED"):
+        background_tasks.add_task(medical_documents.enqueue_after_review, owner.id, review.id)
     return ExpertMedicalDecisionOut(
         id=review.id,  # type: ignore[arg-type]
         status=str(review.status),
@@ -1121,6 +1127,10 @@ def _validate_draft_plan(
         allow_exercise_fallback=False,
     )
     reasons_list = list(reasons or [])
+    directive = plan_access.valid_active_directive(db, owner.id)
+    if directive and directive.approved_kcal_target is not None and int(target_kcal) != int(directive.approved_kcal_target):
+        reasons_list.append({"level": "DANGER", "code": "DIRECTIVE_KCAL_MISMATCH",
+                             "message": "Mức năng lượng khác chỉ định cấp 1; cần cập nhật chỉ định trước.", "context": "Chỉ định y tế"})
 
     info = getattr(owner, "profile", None)
     dislikes = food_preferences.normalize_valid_codes(getattr(info, "food_dislikes", None))
@@ -1206,7 +1216,7 @@ def list_expert_plan_reviews(
     ),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Hàng đợi lộ trình AI do người dùng thuộc diện kiểm soát y tế tạo (ẩn danh hoàn toàn PII)."""
     q = (
@@ -1249,7 +1259,7 @@ def list_expert_plan_reviews(
 def get_expert_plan_review_detail(
     plan_id: UUID,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Xem chi tiết lộ trình AI nháp kèm kết quả kiểm tra an toàn từ Backend."""
     plan = db.query(NutritionPlan).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
@@ -1281,14 +1291,14 @@ def update_expert_plan_review(
     plan_id: UUID,
     payload: ExpertPlanReviewUpdateIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Chuyên viên chỉnh sửa món ăn / kcal / bài tập của lộ trình nháp rồi chạy kiểm tra lại an toàn."""
     meta = db.query(NutritionPlan.id, NutritionPlan.user_id).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
     if meta is None:
         raise HTTPException(404, "Không tìm thấy lộ trình cần chỉnh sửa.")
     if str(meta[1]) == str(actor.id):
-        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự chỉnh sửa/duyệt lộ trình của chính mình.")
+        raise HTTPException(403, "EXPERT không được tự chỉnh sửa/duyệt lộ trình của chính mình.")
 
     owner = db.query(User).filter(User.id == meta[1]).with_for_update(of=User).first()  # type: ignore[arg-type]
     if owner is None:
@@ -1355,14 +1365,14 @@ def approve_expert_plan_review(
     plan_id: UUID,
     payload: ExpertPlanReviewApproveIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Chuyên viên phê duyệt cuối: kiểm tra an toàn lần cuối, kích hoạt ACTIVE và mở đợt check-in."""
     meta = db.query(NutritionPlan.id, NutritionPlan.user_id).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
     if meta is None:
         raise HTTPException(404, "Không tìm thấy lộ trình cần phê duyệt.")
     if str(meta[1]) == str(actor.id):
-        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự duyệt lộ trình của chính mình.")
+        raise HTTPException(403, "EXPERT không được tự duyệt lộ trình của chính mình.")
 
     owner = db.query(User).filter(User.id == meta[1]).with_for_update(of=User).first()  # type: ignore[arg-type]
     if owner is None:
@@ -1387,6 +1397,9 @@ def approve_expert_plan_review(
             access["message"] or "Hồ sơ không còn đủ điều kiện phê duyệt y tế để kích hoạt lộ trình.",
         )
 
+    directive = plan_access.valid_active_directive(db, owner.id)
+    if not medical_documents.matches_directive(plan.content, directive):
+        raise HTTPException(409, "Lộ trình không khớp phiên bản chỉ định đã duyệt. Cần tạo lại bản nháp.")
     val = _validate_draft_plan(db, owner, plan.content, int(plan.daily_kcal_target))
     if not val["ok"]:
         msg = "; ".join(r["message"] for r in val["reasons"][:4]) or "Lộ trình chưa đạt kiểm tra an toàn của Backend."
@@ -1449,14 +1462,14 @@ def reject_expert_plan_review(
     plan_id: UUID,
     payload: ExpertPlanReviewRejectIn,
     db: Session = Depends(get_db),
-    actor: User = expert_or_admin,
+    actor: User = expert_only,
 ):
     """Chuyên viên từ chối lộ trình nháp để yêu cầu AI/người dùng tạo lại bản khác."""
     meta = db.query(NutritionPlan.id, NutritionPlan.user_id).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
     if meta is None:
         raise HTTPException(404, "Không tìm thấy lộ trình cần từ chối.")
     if str(meta[1]) == str(actor.id):
-        raise HTTPException(403, "Chuyên gia và quản trị viên không được tự xử lý lộ trình của chính mình.")
+        raise HTTPException(403, "EXPERT không được tự xử lý lộ trình của chính mình.")
 
     owner = db.query(User).filter(User.id == meta[1]).with_for_update(of=User).first()  # type: ignore[arg-type]
     if owner is None:
@@ -1498,7 +1511,7 @@ def translate_pending_document_title(
     doc_id: UUID,
     language: str = Query(..., pattern="^(en|zh)$"),
     db: Session = Depends(get_db),
-    _: User = expert_or_admin,
+    _: User = expert_only,
 ):
     """Local machine translation of pending titles for authorized reviewers. Original retained."""
     from app.services.article_translation import translate_article

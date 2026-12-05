@@ -6,6 +6,8 @@ import uuid
 from datetime import date
 
 import pytest
+
+pytestmark = pytest.mark.usefixtures("legacy_medical_evidence")
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
@@ -205,7 +207,7 @@ def test_hitl_hai_cap_need_more_info_duyet_sua_kiem_tra_va_kich_hoat(monkeypatch
         r_app1 = client.patch(
             f"/api/v1/expert/medical-reviews/{rev2_id}/decide",
             headers=he,
-            json={"decision": "APPROVED", "approved_kcal_target": 1600, "guideline_notes": "Giảm tinh bột nhanh"},
+            json={"documents_verified": True, "decision": "APPROVED", "approved_kcal_target": 1600, "guideline_notes": "Giảm tinh bột nhanh"},
         )
         assert r_app1.status_code == 200, r_app1.text
 

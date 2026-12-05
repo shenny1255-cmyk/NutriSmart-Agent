@@ -287,8 +287,10 @@ def api_xoa_doc_category(cat_id: int, db: Session = Depends(get_db), actor: User
 def _safe_audit_data(data: dict | None) -> dict | None:
     if not data:
         return None
-    blocked = ("password", "token", "secret", "hash")
-    return {key: value for key, value in data.items() if not any(word in key.lower() for word in blocked)}
+    # ADMIN đọc dấu vết thao tác, không đọc nội dung sức khỏe qua before/after.
+    allowed = {"role", "status", "review_status", "plan_id", "review_id", "directive_id",
+               "expert_edited", "decision", "document_count", "size_bytes", "is_active", "version"}
+    return {key: value for key, value in data.items() if key in allowed} or None
 
 
 def _audit_description(action: str, entity: str, target: str) -> str:
@@ -335,8 +337,6 @@ def list_audit(
         keyword = f"%{q.strip()}%"
         query = query.filter(
             AuditLog.entity_id.ilike(keyword)  # type: ignore
-            | func.cast(AuditLog.before_data, String).ilike(keyword)
-            | func.cast(AuditLog.after_data, String).ilike(keyword)
             | User.email.ilike(keyword)  # type: ignore
             | UserProfile.full_name.ilike(keyword)  # type: ignore
         )

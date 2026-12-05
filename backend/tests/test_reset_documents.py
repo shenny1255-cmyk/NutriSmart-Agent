@@ -1,4 +1,4 @@
-"""Nút "Reset danh sách để Demo": chỉ Admin được dùng và không được xóa lịch sử chat.
+"""Nút reset bị khóa với ADMIN; EXPERT chỉ xử lý tài liệu qua luồng chuyên môn.
 
 Mọi thao tác chạy trong một transaction được rollback, nên dữ liệu thật trong DB dev không bị xóa.
 """
@@ -58,7 +58,7 @@ def test_expert_khong_duoc_reset_tai_lieu(rolled_back_db):
 
 
 @pytest.mark.skipif(not _db_up(), reason="Cần Postgres để chạy")
-def test_admin_reset_giu_nguyen_lich_su_chat(rolled_back_db):
+def test_admin_khong_duoc_reset_va_giu_nguyen_lich_su_chat(rolled_back_db):
     db = rolled_back_db
     admin = _user(db, "ADMIN")
     session = ChatSession(user_id=admin["user"].id)
@@ -68,8 +68,9 @@ def test_admin_reset_giu_nguyen_lich_su_chat(rolled_back_db):
     db.add(Document(title="Tài liệu sẽ bị reset", status="PENDING", raw_text="x"))
     db.flush()
     chats_before = db.query(ChatMessage).count()
+    docs_before = db.query(Document).count()
 
     r = TestClient(app).post("/api/v1/expert/documents/reset", headers=admin["headers"])
-    assert r.status_code == 200, r.text
-    assert db.query(Document).count() == 0
+    assert r.status_code == 403, r.text
+    assert db.query(Document).count() == docs_before
     assert db.query(ChatMessage).count() == chats_before

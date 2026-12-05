@@ -13,6 +13,31 @@ from app.database import SessionLocal
 from app.config import settings
 
 
+@pytest.fixture
+def legacy_medical_evidence(monkeypatch):
+    """Bài kiểm tra cũ cấp bằng chứng bản gốc trước khi duyệt theo giao thức mới.
+
+    Các test này tự gọi bước sinh nháp; worker tự động có kiểm thử riêng trong
+    test_medical_document_workflow nên không chạy thêm worker trùng ở đây.
+    """
+    import io
+    from PIL import Image
+    from app.models import MedicalAttachment
+    from app.services import medical_documents, plan_access
+    original = plan_access.create_or_update_pending_review
+    out = io.BytesIO(); Image.new('RGB', (10, 10), 'white').save(out, 'PNG')
+    raw = out.getvalue()
+
+    def create(db, user, **kwargs):
+        review = original(db, user, **kwargs)
+        if review is not None and not db.query(MedicalAttachment.id).filter(MedicalAttachment.review_id == review.id).first():
+            db.add(MedicalAttachment(user_id=user.id, review_id=review.id, mime_type='image/png', size_bytes=len(raw), content=raw, extraction_status='UPLOADED', extraction=[]))
+            db.flush()
+        return review
+    monkeypatch.setattr(plan_access, 'create_or_update_pending_review', create)
+    monkeypatch.setattr(medical_documents, 'enqueue_after_review', lambda *args: None)
+
+
 @pytest.fixture(autouse=True)
 def _cho_phep_email_test(monkeypatch):
     monkeypatch.setattr(settings, "ALLOWED_EMAIL_DOMAINS", "example.com")

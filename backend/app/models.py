@@ -4,7 +4,7 @@ from sqlalchemy import Enum as SAEnum
 
 from sqlalchemy import (
     Column, String, Boolean, Integer, BigInteger, SmallInteger, Numeric, Date,
-    DateTime, ForeignKey, Text, CHAR, Enum as SAEnum, func, FetchedValue
+    DateTime, ForeignKey, Text, CHAR, Enum as SAEnum, func, FetchedValue, LargeBinary
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB, INET
 from sqlalchemy.orm import relationship
@@ -639,3 +639,15 @@ class MedicalReview(Base):
     created_at           = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class MedicalAttachment(Base):
+    """Tài liệu y tế riêng tư, không phục vụ qua StaticFiles hay đưa vào RAG công khai."""
+    __tablename__ = "medical_attachments"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    review_id = Column(UUID(as_uuid=True), ForeignKey("medical_reviews.id", ondelete="CASCADE"))
+    mime_type = Column(String(40), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    content = Column(LargeBinary, nullable=False)
+    extraction = Column(JSONB, nullable=False, default=list)
+    extraction_status = Column(String(24), nullable=False, default="UPLOADED")
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

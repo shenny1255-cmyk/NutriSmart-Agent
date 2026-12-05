@@ -3,6 +3,8 @@ import { useAdminTranslation } from '../lib/adminTranslations.js';
 import {
   AlertTriangle, CheckCircle2, ClipboardCheck, ShieldCheck, Stethoscope, XCircle,
 } from 'lucide-react';
+import MedicalDocumentList from '../components/MedicalDocumentList.jsx';
+import { useMedicalCopy } from '../lib/medicalCopy.js';
 import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
 
@@ -53,6 +55,9 @@ const STATUS_LABELS = {
 };
 
 export default function ExpertMedicalReviews() {
+  const mt = useMedicalCopy();
+  const [documents, setDocuments] = useState([]);
+  const [documentsVerified, setDocumentsVerified] = useState(false);
   const { trAdmin, adminLocale } = useAdminTranslation();
   const [statusTab, setStatusTab] = useState('PENDING');
   const [items, setItems] = useState([]);
@@ -94,11 +99,12 @@ export default function ExpertMedicalReviews() {
 
   async function openDetail(id) {
     setSelectedId(id);
-    setDetailLoading(true);
+    setDetailLoading(true); setDocuments([]); setDocumentsVerified(false);
     setError(null);
     setFeedback(null);
     try {
-      const data = await api.expertMedicalReviewDetail(id);
+      const [data, docs] = await Promise.all([api.expertMedicalReviewDetail(id), api.expertMedicalDocuments(id)]);
+      setDocuments(docs);
       setDetail(data);
       const prevDir = data.active_directive;
       setForm({
@@ -126,6 +132,7 @@ export default function ExpertMedicalReviews() {
       setError(trAdmin("Vui lòng nhập nhận xét nêu rõ thông tin cần người dùng bổ sung."));
       return;
     }
+    if (['APPROVED', 'ADJUSTED'].includes(form.decision) && documents.length && !documentsVerified) { setError(mt('verify')); return; }
     setSubmitting(true);
     setError(null);
     setFeedback(null);
@@ -133,6 +140,7 @@ export default function ExpertMedicalReviews() {
       const kcalRaw = String(form.approved_kcal_target || '').trim();
       const payload = {
         decision: form.decision,
+        documents_verified: documentsVerified,
         approved_kcal_target: kcalRaw ? Number(kcalRaw) : null,
         guideline_notes: form.guideline_notes?.trim() || null,
         macro_reference_notes: form.macro_reference_notes?.trim() || null,
@@ -164,7 +172,7 @@ export default function ExpertMedicalReviews() {
           {trAdmin("Duyệt hồ sơ y tế")}
         </h1>
         <p className="mt-1 text-base text-ink-2">
-          {trAdmin("Xem xét hồ sơ đã che định danh, phê duyệt mức năng lượng mục tiêu và hướng dẫn dinh dưỡng chung. Lưu ý: chuyên gia duyệt mức năng lượng & hướng dẫn chung, không duyệt từng món ăn.")}
+          {mt('expertIntro')}
         </p>
       </header>
 
@@ -305,6 +313,12 @@ export default function ExpertMedicalReviews() {
                 </div>
               )}
 
+              <MedicalDocumentList documents={documents} />
+              {['APPROVED', 'ADJUSTED'].includes(detail.status) && <Btn type="button" onClick={async () => {
+                try { await api.expertGenerateMedicalPlan(detail.id); setFeedback({tone: 'success', text: mt('ready')}); }
+                catch { setError(mt('error')); }
+              }}>{mt('retry')}</Btn>}
+              {detail.status === 'PENDING' && !!documents.length && <label className="flex gap-3 rounded-lg bg-accent-soft p-4 text-sm"><input type="checkbox" checked={documentsVerified} onChange={(e) => setDocumentsVerified(e.target.checked)} />{mt('verify')}</label>}
               {detail.status === 'PENDING' ? (
                 <form onSubmit={submitDecision} className="space-y-4 border-t border-rule-2 pt-4">
                   <h3 className="font-display text-base font-bold text-ink">{trAdmin("Quyết định chuyên môn")}</h3>
