@@ -1,6 +1,9 @@
 import { usePreferences } from './preferences.jsx';
 
 const copy = {
+  profileDocuments: ['Chọn giấy chỉ định trước khi lưu mục tiêu y tế. Sau khi lưu, kiểm tra nội dung AI đọc và gửi chuyên viên.', 'Choose medical documents before saving this goal. After saving, check the AI text and submit to an expert.', '保存医疗目标前请先选择医嘱文件。保存后核对 AI 提取内容并提交专家。'],
+  documentsRequired: ['Cần ít nhất một tài liệu mới trước khi chuyển sang chỉ định y tế.', 'At least one new document is required before switching to medical guidance.', '切换为按医嘱目标前，至少需要一个新文件。'],
+  consentRequired: ['Cần đồng ý cho EXPERT xem hồ sơ và tài liệu trước khi tải lên.', 'Consent to EXPERT review is required before uploading.', '上传前需同意 EXPERT 查看档案和文件。'],
   title: ['Hồ sơ theo chỉ định y tế', 'Medical nutrition records', '医疗营养档案'],
   attach: ['Đính kèm tài liệu', 'Attach documents', '添加附件'],
   intro: ['Gửi giấy chỉ định bằng ảnh hoặc PDF. AI hỗ trợ đọc; chỉ EXPERT được xác nhận và phê duyệt.', 'Upload a prescription as images or PDF. AI helps read it; only EXPERT can verify and approve.', '上传医嘱图片或 PDF。AI 辅助读取，仅 EXPERT 可核实和审批。'],

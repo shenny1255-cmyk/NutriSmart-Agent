@@ -1,8 +1,10 @@
 import { usePreferences } from './preferences.jsx';
 import { extraDictionary } from './localizationV3.js';
+import { authDictionary } from './authTranslations.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
+  ...authDictionary,
   "Hồ sơ & tài liệu đính kèm": ["Medical records & attachments", "医疗档案与附件"],
   "Đổi món": ["Swap meal", "更换餐食"],
   "Đổi món hôm nay": ["Swap today's meal", "更换今日餐食"],

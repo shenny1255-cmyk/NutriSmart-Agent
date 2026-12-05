@@ -1,5 +1,6 @@
-import React, {createContext,useContext,useEffect,useState,useRef} from 'react';
-import { Globe, Sun, Moon, Monitor, Check } from 'lucide-react';
+import React, {createContext,useContext,useEffect,useState} from 'react';
+import { Sun, Moon, Monitor } from 'lucide-react';
+import { LANGUAGES, normalizeLanguage, nextLanguage } from './languageCycle.js';
 const dictionary={
  'Hồ sơ y tế':['Medical records','医疗档案'],
  'Tổng quan':['Overview','总览'],'Lộ trình':['Health plan','健康计划'],'Nhật ký':['Diary','日记'],'Phân tích món ăn':['Food scan','食物识别'],'Hỏi Trợ lý AI':['AI Assistant','AI 助手'],'Trợ lý AI':['AI Assistant','AI 助手'],'Kho bài viết':['Articles','文章'],'Duyệt tài liệu':['Review documents','审核文档'],'Duyệt phản hồi AI':['Review AI responses','审核 AI 回复'],'Người dùng':['Users','用户'],'Danh mục':['Categories','分类'],'Nhật ký hệ thống':['Audit log','系统日志'],'Hồ sơ cá nhân':['Profile','个人资料'],'Đăng xuất':['Sign out','退出登录'],'Không gian sức khỏe':['Health workspace','健康空间'],'Tài khoản':['Account','账户'],'Quản trị viên':['Administrator','管理员'],'Chuyên gia':['Expert','专家'],'Thành viên':['Member','会员'],'Giao diện':['Appearance','外观'],'Ngôn ngữ':['Language','语言'],'Sáng':['Light','浅色'],'Tối':['Dark','深色'],'Hệ thống':['System','跟随系统'],'Mục tiêu cần nạp':['Daily calorie target','每日热量目标'],'Thời lượng chương trình':['Plan duration','计划时长'],'Số đợt Check-in':['Check-in periods','评估阶段'],'Tạo lộ trình mới':['Create new plan','创建新计划'],'Lộ trình cá nhân hóa':['Personalized plan','个性化计划'],'Nhật ký hằng ngày':['Daily diary','每日日记'],'Toàn bộ lộ trình':['Full plan','完整计划'],'Thiết lập lộ trình':['Plan settings','计划设置'],'Đăng nhập':['Sign in','登录'],'Đăng ký':['Register','注册'],'Tìm kiếm':['Search','搜索'],'Cài đặt':['Settings','设置'],'Bài viết':['Articles','文章'],'Hôm nay':['Today','今天'],'Cân nặng':['Weight','体重'],'Bước chân':['Steps','步数'],'Mục tiêu':['Goal','目标'],'Lưu':['Save','保存'],'Hủy':['Cancel','取消'],'Đóng':['Close','关闭'],'Xem tất cả':['View all','查看全部'],'Trang chủ':['Home','首页'],'Cá nhân':['Profile','我的'],'Khám phá':['Explore','探索'],'Đã nạp':['Consumed','已摄入'],'Đã tiêu hao':['Burned','已消耗'],'Còn lại':['Remaining','剩余'],'Truy cập nhanh':['Quick access','快捷入口'],'Thông báo':['Notifications','通知'],'Thực đơn':['Meal plan','饮食计划'],'Vận động':['Activity','运动'],'Lịch sử':['History','历史'],'Tiếp theo':['Next','下一步'],'Quay lại':['Back','返回'],'Xác nhận':['Confirm','确认'],'Tháng':['Month','月'],'Ngày':['Day','天'],'Tạo lộ trình':['Create plan','创建计划'],'Phân bổ thực tế':['Actual allocation','实际分配'],'Sức khỏe mỗi ngày': ['Daily wellness', '每日健康'],
@@ -58,7 +59,7 @@ const dictionary={
 const Context=createContext({mode:'system',lang:'vi',setMode:()=>{},setLang:()=>{},t:x=>x});
 export function PreferencesProvider({children}){
  const [mode,setMode]=useState(()=>localStorage.getItem('nutri_theme')||'system');
- const [lang,setLang]=useState(()=>localStorage.getItem('nutri_language')||'vi');
+ const [lang,setLang]=useState(()=>{try{return normalizeLanguage(localStorage.getItem('nutri_language'));}catch{return 'vi';}});
  useEffect(() => {
    const sync = () => {
      const hour = new Date().getHours();
@@ -70,106 +71,33 @@ export function PreferencesProvider({children}){
    window.addEventListener('focus', sync);
    return () => { window.clearInterval(timer); window.removeEventListener('focus', sync); };
  }, [mode]);
- useEffect(()=>{document.documentElement.lang=lang==='zh'?'zh-Hans':lang;localStorage.setItem('nutri_language',lang);},[lang]);
+ useEffect(()=>{document.documentElement.lang=lang==='zh'?'zh-Hans':lang;try{localStorage.setItem('nutri_language',lang);}catch{/* Giữ lựa chọn trong phiên nếu trình duyệt chặn lưu trữ. */}},[lang]);
  const t=x=>lang==='vi'?x:(dictionary[x]?.[lang==='en'?0:1]||x);
  return <Context.Provider value={{mode,lang,setMode,setLang,t}}>{children}</Context.Provider>;
 }
 export const usePreferences=()=>useContext(Context);
+export function LanguageCycleButton() {
+  const {lang,setLang}=usePreferences();
+  const current=LANGUAGES.find(item=>item.value===normalizeLanguage(lang));
+  const next=LANGUAGES.find(item=>item.value===nextLanguage(lang));
+  const label=lang==='en' ? `Language: ${current.name}. Switch to ${next.name}`
+    : lang==='zh' ? `语言：${current.name}。切换至 ${next.name}`
+    : `Ngôn ngữ: ${current.name}. Chuyển sang ${next.name}`;
+  return <button type="button" className="preference-icon text-xs font-bold" translate="no"
+    title={label} aria-label={label} onClick={()=>setLang(value=>nextLanguage(value))}>
+    {current.code}
+  </button>;
+}
+
 export function PreferenceControls() {
-  const { mode, lang, setMode, setLang, t } = usePreferences();
-
-  const [open, setOpen] = useState(null);
-  const menuRef = useRef(null);
-
-  const languages = [
-    { value: 'vi', label: 'Tiếng Việt' },
-    { value: 'en', label: 'English' },
-    { value: 'zh', label: '简体中文' },
-  ];
-
-  const modes = ['light', 'dark', 'system'];
-  const labels = lang === 'zh' ? ['浅色', '深色', '按时段'] : lang === 'en' ? ['Light', 'Dark', 'By time'] : ['Sáng', 'Tối', 'Theo ngày'];
-  const modeIndex = Math.max(0, modes.indexOf(mode));
-  const ThemeIcon = mode === 'dark' ? Moon : mode === 'light' ? Sun : Monitor;
-
-  useEffect(() => {
-    const handleOutside = (event) => {
-      if (
-        menuRef.current &&
-        !menuRef.current.contains(event.target)
-      ) {
-        setOpen(null);
-      }
-    };
-
-    const handleEscape = (event) => {
-      if (event.key === 'Escape') setOpen(null);
-    };
-
-    document.addEventListener('pointerdown', handleOutside);
-    document.addEventListener('keydown', handleEscape);
-
-    return () => {
-      document.removeEventListener('pointerdown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, []);
-
-  const toggle = (name) => {
-    setOpen(current => current === name ? null : name);
-  };
-
-  return (
-    <div className="mint-preferences" ref={menuRef}>
-
-      {/* Nút ngôn ngữ */}
-      <div className="preference-wrapper">
-        <button
-          type="button"
-          className="preference-icon"
-          title={t('Ngôn ngữ')}
-          aria-label={t('Ngôn ngữ')}
-          aria-expanded={open === 'language'}
-          onClick={() => toggle('language')}
-        >
-          <Globe size={20} />
-        </button>
-
-        {open === 'language' && (
-          <div className="preference-dropdown">
-
-            <div className="preference-heading">
-              {t('Ngôn ngữ')}
-            </div>
-
-            {languages.map(item => (
-              <button
-                type="button"
-                key={item.value}
-                className={`preference-option ${
-                  lang === item.value ? 'is-active' : ''
-                }`}
-                onClick={() => {
-                  setLang(item.value);
-                  setOpen(null);
-                }}
-              >
-                <span>{item.label}</span>
-
-                {lang === item.value && (
-                  <Check size={16} />
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <button type="button" className="preference-icon"
-        title={labels[modeIndex]} aria-label={labels[modeIndex]}
-        onClick={() => { setMode(modes[(modeIndex + 1) % modes.length]); setOpen(null); }}>
-        <ThemeIcon size={20} />
-      </button>
-    </div>
-  );
+  const {mode,lang,setMode}=usePreferences();
+  const modes=['light','dark','system'];
+  const labels=lang==='zh' ? ['浅色','深色','按时段'] : lang==='en' ? ['Light','Dark','By time'] : ['Sáng','Tối','Theo ngày'];
+  const index=Math.max(0,modes.indexOf(mode));
+  const ThemeIcon=mode==='dark' ? Moon : mode==='light' ? Sun : Monitor;
+  return <div className="mint-preferences">
+    <LanguageCycleButton />
+    <button type="button" className="preference-icon" title={labels[index]} aria-label={labels[index]}
+      onClick={()=>setMode(modes[(index+1)%modes.length])}><ThemeIcon size={20}/></button>
+  </div>;
 }

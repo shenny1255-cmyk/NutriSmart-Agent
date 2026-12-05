@@ -1,9 +1,11 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
 // Ô nhập mật khẩu có nút hiện/ẩn. Nhận value/onChange + các prop input khác.
 // Truyền visible/onVisibleChange để điều khiển hiện/ẩn từ ngoài (vd: sau khi tạo mật khẩu mạnh).
 export default function PasswordInput({ value, onChange, className = '', visible, onVisibleChange, ...props }) {
+  const {tr}=usePageTranslation();
   const [localShow, setLocalShow] = useState(false);
   const show = visible ?? localShow;
   const setShow = (updater) => {
@@ -23,7 +25,7 @@ export default function PasswordInput({ value, onChange, className = '', visible
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
-        aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+        aria-label={tr(show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu')}
         aria-pressed={show}
         className={[
           'absolute inset-y-0 right-0 flex min-w-11 items-center justify-center rounded-sm px-3',

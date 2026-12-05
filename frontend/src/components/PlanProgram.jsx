@@ -1339,7 +1339,7 @@ const MEDICAL_STATUS_LABELS = {
   SUPERSEDED: 'Đã thay bằng lượt duyệt mới',
 };
 
-function MedicalReviewBanner({
+export function MedicalReviewBanner({
   status,
   note,
   onChangeNote,
@@ -1349,6 +1349,7 @@ function MedicalReviewBanner({
   onResume,
   onOpenGenerator,
 }) {
+  const { tr } = usePageTranslation();
   const access = status.access || {};
   const latest = status.latest_review;
   const dir = status.active_directive;

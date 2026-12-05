@@ -1,3 +1,4 @@
+import { usePageTranslation } from '../lib/pageTranslations.js';
 import { Check, Circle } from 'lucide-react';
 import { isCommonPassword, passwordChecks, passwordStrength } from '../lib/password.js';
 
@@ -17,6 +18,7 @@ const RULES = [
 
 // Thanh đo độ mạnh + checklist 4 tiêu chí hiển thị dưới ô mật khẩu đăng ký.
 export default function PasswordStrength({ password }) {
+  const {tr}=usePageTranslation();
   const checks = passwordChecks(password);
   const level = passwordStrength(password);
   const info = LEVELS[level];
@@ -35,7 +37,7 @@ export default function PasswordStrength({ password }) {
           ))}
         </div>
         <span className={`w-20 text-right text-xs font-semibold ${info ? info.text : 'text-muted'}`}>
-          {info ? info.label : 'Độ mạnh'}
+          {tr(info ? info.label : 'Độ mạnh')}
         </span>
       </div>
 
@@ -45,17 +47,17 @@ export default function PasswordStrength({ password }) {
             {checks[key]
               ? <Check size={12} strokeWidth={3} aria-hidden="true" />
               : <Circle size={10} aria-hidden="true" />}
-            <span>{label}</span>
-            <span className="sr-only">{checks[key] ? '(đạt)' : '(chưa đạt)'}</span>
+            <span>{tr(label)}</span>
+            <span className="sr-only">{tr(checks[key] ? '(đạt)' : '(chưa đạt)')}</span>
           </li>
         ))}
       </ul>
 
       {password && isCommonPassword(password) && (
-        <p className="text-xs font-medium text-danger">Mật khẩu này quá phổ biến, vui lòng chọn mật khẩu khác.</p>
+        <p className="text-xs font-medium text-danger">{tr("Mật khẩu này quá phổ biến, vui lòng chọn mật khẩu khác.")}</p>
       )}
       {/\s/.test(password) && (
-        <p className="text-xs font-medium text-danger">Mật khẩu không được chứa khoảng trắng.</p>
+        <p className="text-xs font-medium text-danger">{tr("Mật khẩu không được chứa khoảng trắng.")}</p>
       )}
     </div>
   );
