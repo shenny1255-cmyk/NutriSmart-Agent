@@ -44,9 +44,9 @@ export const ACTIVITY_LEVELS = [
 ];
 
 export const GOAL_ADJUSTMENTS = {
-  LOSE_WEIGHT: { label: 'Giảm cân', delta: -500, note: 'Thâm hụt ~500 kcal/ngày (~0.5 kg/tuần)' },
+  LOSE_WEIGHT: { label: 'Giảm cân', delta: -500 },
   MAINTAIN: { label: 'Duy trì cân nặng', delta: 0, note: 'Giữ nguyên mức TDEE' },
-  GAIN_MUSCLE: { label: 'Tăng cơ', delta: 300, note: 'Thặng dư ~300 kcal/ngày hỗ trợ tổng hợp cơ' },
+  GAIN_MUSCLE: { label: 'Tăng cơ', delta: 300 },
   MEDICAL: { label: 'Theo chỉ định y tế', delta: 0, note: 'Theo TDEE chuẩn hoặc mức kcal do chuyên gia chỉ định' },
 };
 
@@ -56,35 +56,35 @@ export const TDEE_REFERENCES = [
     title: 'Mifflin MD et al. (1990) - Công thức ước tính BMR (Mifflin-St Jeor)',
     journal: 'American Journal of Clinical Nutrition, 51(2):241-247',
     url: 'https://pubmed.ncbi.nlm.nih.gov/2305711/',
-    note: 'Nền tảng tính tỷ lệ trao đổi chất cơ bản (BMR) theo cân nặng, chiều cao, tuổi và giới tính.',
+    noteKey: 'mifflinNote',
   },
   {
     id: 'frankenfield-2005',
     title: 'Frankenfield D et al. (2005) - Kiểm chứng độ chính xác Mifflin-St Jeor',
     journal: 'Journal of the American Dietetic Association, 105(5):775-789',
     url: 'https://pubmed.ncbi.nlm.nih.gov/15883556/',
-    note: 'Nghiên cứu đối chiếu cho thấy Mifflin-St Jeor có độ tin cậy cao nhất ở người trưởng thành.',
+    noteKey: 'validationNote',
   },
   {
     id: 'fao-who-2004',
     title: 'FAO / WHO / UNU (2004) - Human Energy Requirements (PAL & TDEE)',
     journal: 'Food and Nutrition Technical Report Series No. 1',
-    url: 'https://www.fao.org/4/y5686e/y5686e00.htm',
-    note: 'Chuẩn quốc tế về mức hoạt động thể lực (PAL) quy đổi từ mức vận động sang tổng tiêu hao năng lượng ngày (TDEE).',
+    url: 'https://www.fao.org/4/y5686e/y5686e07.htm',
+    noteKey: 'palNote',
   },
   {
-    id: 'compendium-met',
-    title: 'Ainsworth BE et al. - Compendium of Physical Activities (MET)',
-    journal: 'Physical Activity Compendium',
-    url: 'https://pacompendium.com/',
-    note: 'Cơ sở dữ liệu hệ số MET dùng tính lượng calo tiêu hao trong các bài tập trên lộ trình.',
+    id: 'weight-guideline',
+    title: 'AHA / ACC / TOS (2013)',
+    journal: 'Guideline for the Management of Overweight and Obesity in Adults',
+    url: 'https://www.nhlbi.nih.gov/sites/default/files/media/docs/obesity-evidence-review.pdf',
+    noteKey: 'deficitNote',
   },
   {
-    id: 'nin-vn-2016',
-    title: 'Viện Dinh dưỡng Quốc gia - Bộ Y tế (2016)',
-    journal: 'Nhu cầu dinh dưỡng khuyến nghị cho người Việt Nam',
-    url: null,
-    note: 'Khuyến nghị nhu cầu năng lượng theo nhóm lao động nhẹ, trung bình và nặng tại Việt Nam.',
+    id: 'surplus-2023',
+    title: 'Helms et al. (2023)',
+    journal: 'Sports Medicine - Open, 9:102',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10620361/',
+    noteKey: 'surplusNote',
   },
 ];
 
@@ -98,10 +98,28 @@ export function calculateBmr({ gender, age, height_cm, weight_kg }) {
   const weight = Number(weight_kg);
   const ageNumber = Number(age);
   if (!Number.isFinite(height) || !Number.isFinite(weight) || !Number.isFinite(ageNumber)) return null;
-  if (height <= 0 || weight <= 0 || ageNumber <= 0) return null;
+  if (height <= 0 || weight <= 0 || ageNumber <= 0 || !['MALE', 'FEMALE', 'OTHER'].includes(gender)) return null;
   let bmr = 10 * weight + 6.25 * height - 5 * ageNumber;
   if (gender === 'MALE') bmr += 5;
   else if (gender === 'FEMALE') bmr -= 161;
-  else bmr -= 78;
-  return Math.round(bmr);
+  // Đồng bộ quy ước tạm của backend; không bịa hệ số trung bình cho giới tính Khác.
+  else bmr -= 161;
+  return bmr > 0 ? bmr : null;
+}
+
+export function calculateEnergyEstimate(profile) {
+  const bmr = calculateBmr(profile);
+  if (bmr === null) return null;
+  const level = findActivityLevel(profile.activity_level);
+  const goal = GOAL_ADJUSTMENTS[profile.goal] || GOAL_ADJUSTMENTS.MAINTAIN;
+  const tdee = bmr * level.multiplier;
+  const floor = profile.gender === 'MALE' ? 1500 : 1200;
+  const unclampedTarget = tdee + goal.delta;
+  // Backend dùng int(max(...)): giữ phần lẻ khi tính, chỉ lấy phần nguyên cuối cùng.
+  const target = Math.trunc(Math.max(unclampedTarget, floor));
+  return {bmr, tdee, floor, target, unclampedTarget, level, goal,
+    coefficient: profile.gender === 'MALE' ? 5 : -161,
+    provisionalSex: profile.gender === 'OTHER', adult: Number(profile.age) >= 18,
+    floorApplied: unclampedTarget < floor, actualAdjustment: target - tdee,
+    medicalReference: profile.goal === 'MEDICAL'};
 }

@@ -137,17 +137,57 @@ export function EmptyRow({ colSpan, children }) {
 // Backdrop mờ là glassmorphism "có mục đích" (overlay che nội dung).
 // ESC để đóng, click nền ngoài để đóng, animate scale-in theo motion.md.
 
-export function Modal({ open, onClose, icon, tone = 'accent', title, children, footer }) {
+export function Modal({ open, onClose, icon, tone = 'accent', title, children, footer, motion = false, panelClassName = '', closeLabel }) {
   const titleId = useId();
+  const panelRef = useRef(null);
+  const [retained, setRetained] = useState(open);
+
+  useEffect(() => {
+    if (open) {
+      setRetained(true);
+      return;
+    }
+    if (!motion) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setRetained(false), reduced ? 0 : 180);
+    return () => window.clearTimeout(timer);
+  }, [open, motion]);
+
+  const present = open || (motion && retained);
+
+  useEffect(() => {
+    if (!present || !motion) return;
+    const previous = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    panelRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [present, motion]);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+      if (motion && e.key === 'Tab') {
+        const items = [...(panelRef.current?.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex="0"]') || [])]
+          .filter((el) => !el.disabled && el.getClientRects().length);
+        const first = items[0], last = items.at(-1);
+        if (!first) { e.preventDefault(); return; }
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panelRef.current)) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, motion]);
 
-  if (!open) return null;
+  if (!present) return null;
 
   const iconTones = {
     accent: 'bg-accent-soft text-accent-strong',
@@ -157,14 +197,17 @@ export function Modal({ open, onClose, icon, tone = 'accent', title, children, f
 
   return (
     <div
-      className="animate-fade-in fixed inset-0 z-modal flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
+      data-state={open ? 'open' : 'closing'}
+      className={`${motion ? 'modal-motion-overlay' : 'animate-fade-in'} fixed inset-0 z-modal flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm`}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="animate-modal-in max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-md bg-paper-2 p-6 shadow-card"
+        ref={panelRef}
+        tabIndex={-1}
+        className={`${motion ? 'modal-motion-panel' : 'animate-modal-in'} max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-md bg-paper-2 p-6 shadow-card ${panelClassName}`}
       >
         <div className="flex items-center gap-3">
           {icon && (
@@ -172,7 +215,9 @@ export function Modal({ open, onClose, icon, tone = 'accent', title, children, f
               {icon}
             </span>
           )}
-          <h3 id={titleId} className="font-display text-lg font-bold">{title}</h3>
+          <h3 id={titleId} className="flex-1 font-display text-lg font-bold">{title}</h3>
+          {closeLabel && <button type="button" aria-label={closeLabel} onClick={onClose}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xl text-ink-2 transition-colors hover:bg-paper-3"><span aria-hidden="true">×</span></button>}
         </div>
 
         <div className="text-sm leading-relaxed text-ink-2">{children}</div>
