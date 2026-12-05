@@ -936,6 +936,9 @@ def decide_medical_review(
     if str(review.status) != "PENDING":
         raise HTTPException(409, "Yêu cầu duyệt này đã được xử lý trước đó.")
 
+    if not plan_access.is_under_medical_control(db, owner):
+        raise HTTPException(409, "Người dùng đã chuyển sang mục tiêu thường và không còn yêu cầu duyệt y tế. Vui lòng tải lại danh sách.")
+
     if not consent.has_consent(db, owner.id, "MEDICAL_REVIEW"):
         raise HTTPException(
             403,

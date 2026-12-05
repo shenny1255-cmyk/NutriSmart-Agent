@@ -3,13 +3,9 @@
 Nguyên tắc cốt lõi:
 - `get_plan_access(db, user)` là hàm CHỈ ĐỌC, luôn tính động mỗi lần truy cập (không thêm
   trạng thái PAUSED vào NutritionPlan) và BẬT Ở MỌI CHẾ ĐỘ `MEDICAL_REVIEW_MODE` (`off`/`demo`/`on`).
-- Kiểm soát cố định (sticky control — đánh đổi sản phẩm có chủ đích):
-  Người dùng đã từng có ít nhất 1 bản ghi `medical_reviews` thì vẫn thuộc diện kiểm soát dù
-  sau đó tự xóa bệnh nền hay đổi `goal`, nhằm tránh việc người dùng "lách" lớp chặn khi đang
-  `PENDING`/`SEE_DOCTOR`. Người dùng chỉ thoát về luồng thường Pha 0 khi chuyên gia chủ động
-  chọn `CLEARED` (và lúc đó hồ sơ hiện tại không còn thuộc `needs_medical_review()`).
-  Ngược lại, người CHƯA từng có bản ghi `medical_reviews` nào và hiện tại không thuộc
-  `needs_medical_review()` vẫn dùng luồng thường Pha 0 bình thường.
+- Yêu cầu chưa được chuyên gia xử lý có thể được rút khi hồ sơ không còn thuộc diện y tế.
+  Giữ lịch sử, không tự ghi nhận CLEARED. Khi đã có quyết định chuyên môn/chỉ định,
+  người dùng phải được chuyên gia xác nhận CLEARED để trở về luồng thường.
 - Thứ tự khóa chuẩn cho mọi thao tác ghi liên quan duyệt y tế:
   `users (FOR UPDATE)` -> `medical_reviews` -> `medical_nutrition_directives`
   -> `nutrition_plans` -> `plan_checkins`.
@@ -158,15 +154,30 @@ def valid_active_directive(db: Session, user_id, *, now: datetime | None = None)
     return directive
 
 
+def requires_expert_clearance(db: Session, user: User) -> bool:
+    """Chỉ yêu cầu thoát diện khi đã có can thiệp chuyên môn, kể cả lịch sử bị thay thế."""
+    if _query_active_directive(db, user.id) is not None:
+        return True
+    decision = (
+        db.query(MedicalReview)
+        .filter(
+            MedicalReview.user_id == user.id,
+            (MedicalReview.reviewed_at.isnot(None)
+             | MedicalReview.reviewed_by.isnot(None)
+             | MedicalReview.status.in_(("APPROVED", "ADJUSTED", "SEE_DOCTOR", "NEED_MORE_INFO", "CLEARED"))),
+        )
+        .order_by(MedicalReview.created_at.desc(), MedicalReview.id.desc())
+        .first()
+    )
+    if decision is not None:
+        return str(decision.status) != "CLEARED"
+    # Dữ liệu cũ có thể thiếu liên kết review; không tự bỏ ràng buộc chỉ định đã lưu.
+    return db.query(MedicalNutritionDirective.id).filter(MedicalNutritionDirective.user_id == user.id).first() is not None
+
+
 def is_under_medical_control(db: Session, user: User) -> bool:
-    """Kiểm soát cố định: đã từng có medical_reviews thì giữ kiểm soát cho tới khi CLEARED & hết diện."""
-    latest = _query_latest_review(db, user.id)
-    eligible = needs_medical_review(user, db=db)
-    if latest is None:
-        return eligible
-    if str(latest.status) == "CLEARED" and not eligible:
-        return False
-    return True
+    """Hồ sơ hiện cần duyệt hoặc đã có quyết định chuyên môn chưa được xác nhận thoát diện."""
+    return needs_medical_review(user, db=db) or requires_expert_clearance(db, user)
 
 
 def _last_closed_checkin(db: Session, user_id) -> PlanCheckin | None:
@@ -250,22 +261,13 @@ def _evaluate_plan_access(db: Session, user: User, *, plan: NutritionPlan | None
     latest = _query_latest_review(db, user.id)
     eligible = needs_medical_review(user, db=db)
 
-    if latest is None and not eligible:
+    if not eligible and not requires_expert_clearance(db, user):
         return {
             "can_generate": True,
             "can_use_current_plan": True,
             "reason_code": None,
             "message": None,
-            "review_status": None,
-            "directive_id": None,
-        }
-    if latest is not None and str(latest.status) == "CLEARED" and not eligible:
-        return {
-            "can_generate": True,
-            "can_use_current_plan": True,
-            "reason_code": None,
-            "message": None,
-            "review_status": "CLEARED",
+            "review_status": str(latest.status) if latest is not None else None,
             "directive_id": None,
         }
 
@@ -528,6 +530,20 @@ def handle_profile_change(db: Session, user: User, old_hash: str) -> MedicalRevi
     new_hash = compute_submitted_hash(db, user)
     latest = _query_latest_review(db, user.id)
     eligible = needs_medical_review(user, db=db)
+
+    if not eligible and not requires_expert_clearance(db, user):
+        # PUT /auth/me đã khóa users; đóng yêu cầu chưa xử lý và giữ nguyên tài liệu/lịch sử.
+        pending = (
+            db.query(MedicalReview)
+            .filter(MedicalReview.user_id == user.id, MedicalReview.status == "PENDING")
+            .with_for_update(of=MedicalReview)
+            .all()
+        )
+        for row in pending:
+            row.status = "SUPERSEDED"
+            row.user_submitted = {**(row.user_submitted or {}), "withdrawn_reason": "GOAL_CHANGED_BEFORE_REVIEW"}
+        db.flush()
+        return None
 
     if latest is None:
         if eligible and can_enter_medical_queue(user) and consent.has_consent(db, user.id, "MEDICAL_REVIEW"):

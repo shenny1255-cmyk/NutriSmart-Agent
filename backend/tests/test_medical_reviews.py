@@ -364,13 +364,13 @@ def test_sticky_control_va_khong_hoi_sinh_phe_duyet_cu(monkeypatch):
         hu = {"Authorization": f"Bearer {tok_u}"}
         he = {"Authorization": f"Bearer {tok_e}"}
 
-        # Tạo PENDING -> user đổi goal sang LOSE_WEIGHT và xóa bệnh -> vẫn bị chặn & tạo PROFILE_CHANGED gộp trigger cũ
+        # Vẫn chọn MEDICAL: cập nhật bệnh tạo PROFILE_CHANGED và gộp trigger cũ.
         r_sub = client.post("/api/v1/plans/medical-reviews", headers=hu, json={"user_submitted": {"note": "Ban đầu"}})
         rev1_id = r_sub.json()["id"]
         assert client.put(
             "/api/v1/auth/me",
             headers=hu,
-            json={"goal": "LOSE_WEIGHT", "condition_ids": [], "custom_conditions": []},
+            json={"goal": "MEDICAL", "condition_ids": [], "custom_conditions": []},
         ).status_code == 200
 
         db.expire_all()
@@ -433,6 +433,12 @@ def test_cleared_422_khi_van_thuoc_dien_va_thoat_khi_het_dien(monkeypatch):
         # Vẫn goal=MEDICAL -> CLEARED phải 422
         r_bad = client.patch(f"/api/v1/expert/medical-reviews/{rev_id}/decide", headers=he, json={"decision": "CLEARED"})
         assert r_bad.status_code == 422
+
+        # Đã có quyết định chuyên môn thì đổi mục tiêu vẫn cần chuyên gia xác nhận thoát diện.
+        assert client.patch(
+            f"/api/v1/expert/medical-reviews/{rev_id}/decide", headers=he,
+            json={"decision": "NEED_MORE_INFO", "reviewer_note": "Cần bổ sung hồ sơ"},
+        ).status_code == 200
 
         # User đổi sang LOSE_WEIGHT (không còn bệnh cần duyệt)
         client.put("/api/v1/auth/me", headers=hu, json={"goal": "LOSE_WEIGHT", "condition_ids": [], "custom_conditions": []})

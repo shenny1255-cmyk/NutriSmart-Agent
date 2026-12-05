@@ -79,6 +79,27 @@
 
 @layer utilities {
 
+    /* Giữ popup trong DOM khi đóng để chạy hết hiệu ứng; không dịch chuyển nền trang. */
+    @keyframes modal-rise {
+        from { opacity: 0; transform: translateY(14px) scale(0.97); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes modal-leave {
+        from { opacity: 1; transform: translateY(0) scale(1); }
+        to { opacity: 0; transform: translateY(8px) scale(0.985); }
+    }
+    .modal-motion-overlay { animation: fade-in 220ms ease-out both; }
+    .modal-motion-panel { animation: modal-rise 260ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .modal-motion-overlay[data-state="closing"] { animation: fade-in 180ms ease-in reverse both; pointer-events: none; }
+    .modal-motion-overlay[data-state="closing"] .modal-motion-panel { animation: modal-leave 180ms ease-in both; }
+    @media (prefers-reduced-motion: reduce) {
+        .modal-motion-overlay, .modal-motion-panel,
+        .modal-motion-overlay[data-state="closing"],
+        .modal-motion-overlay[data-state="closing"] .modal-motion-panel {
+            animation-duration: 1ms;
+        }
+    }
+
     /* Modal: scale-in 0.96 → 1 + fade, dur-long + ease-out (motion.md § Modal). 
      Reduced-motion tự xử lý vì --dur-* đã sập về 1ms trong tokens.css */
     @keyframes modal-in {

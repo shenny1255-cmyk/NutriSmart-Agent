@@ -468,6 +468,7 @@ export default function Profile() {
                 activityLevel={form.activity_level}
                 goal={form.goal}
                 tdee={liveTdee}
+                storedTarget={form.daily_calorie_target}
               />
             </div>
           )}
