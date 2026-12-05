@@ -7,7 +7,7 @@ import PasswordInput from '../components/PasswordInput.jsx';
 import { Btn, Field as TextInput, Alert } from '../components/ui.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
 import { LogoMark } from '../components/Logo.jsx';
-import { usePreferences } from '../lib/preferences.jsx';
+import { usePageTranslation } from '../lib/pageTranslations.js';
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
 
@@ -16,7 +16,7 @@ export const inputCls =
   'min-h-11 w-full rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline placeholder:text-muted transition-[background-color,box-shadow] duration-short ease-out hover:bg-paper-3 focus:bg-paper-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60';
 
 export default function Login() {
-  const { lang } = usePreferences();
+  const { lang, tr } = usePageTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState(null);
@@ -85,9 +85,9 @@ export default function Login() {
           <LogoMark size={44} />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-ink">
-              Healthy<span className="text-accent-strong">Route</span>
+              {tr("Healthy")}<span className="text-accent-strong">{tr("Route")}</span>
             </h1>
-            <p className="text-sm text-muted">Chào mừng trở lại</p>
+            <p className="text-sm text-muted">{tr("Chào mừng trở lại")}</p>
           </div>
         </div>
 
@@ -105,13 +105,13 @@ export default function Login() {
           <div className="mb-4">
             <Alert tone="warning">
               {notice && notice.includes('thiết bị khác')
-                ? 'Tài khoản của bạn vừa được đăng nhập trên thiết bị khác nên phiên này đã kết thúc. Nếu không phải bạn, hãy đăng nhập lại và đổi mật khẩu.'
-                : 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'}
+                ? tr('Tài khoản của bạn vừa được đăng nhập trên thiết bị khác nên phiên này đã kết thúc. Nếu không phải bạn, hãy đăng nhập lại và đổi mật khẩu.')
+                : tr('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')}
             </Alert>
           </div>
         )}
 
-        <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-ink-2">Email</label>
+        <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-ink-2">{tr("Email")}</label>
         <TextInput
           id="login-email"
           type="email" required value={email}
@@ -119,10 +119,10 @@ export default function Login() {
           className="w-full"
         />
         <p className="mb-3 mt-1 h-4 text-xs text-warning-strong" aria-live="polite">
-          {email && !isEmail(email) ? 'Email chưa đúng định dạng' : ''}
+          {email && !isEmail(email) ? tr('Email chưa đúng định dạng') : ''}
         </p>
 
-        <label htmlFor="login-password" className="mb-1 block text-sm font-medium text-ink-2">Mật khẩu</label>
+        <label htmlFor="login-password" className="mb-1 block text-sm font-medium text-ink-2">{tr("Mật khẩu")}</label>
         <PasswordInput
           id="login-password"
           required value={password}
@@ -130,20 +130,18 @@ export default function Login() {
           className={`mb-4 ${inputCls}`}
         />
 
-        {err && <div className="mb-4"><Alert tone="danger">{err}</Alert></div>}
+        {err && <div className="mb-4"><Alert tone="danger">{tr(err)}</Alert></div>}
         <Link to="/forgot-password" className="mb-4 block text-right text-sm font-semibold text-accent-strong underline">
           {lang === 'en' ? 'Forgot password?' : lang === 'zh' ? '忘记密码？' : 'Quên mật khẩu?'}
         </Link>
         {err && failCount > 0 && (
           <p className="-mt-2 mb-4 text-xs text-muted">
-            Mẹo: bấm biểu tượng con mắt để xem lại mật khẩu vừa gõ. Nếu đang bật bộ gõ tiếng Việt
-            (Unikey, EVKey), hãy chuyển sang chế độ gõ tiếng Anh vì bộ gõ có thể tự đổi ký tự (vd: "aa" thành "â").
-            Kiểm tra cả phím Caps Lock.
+            {tr("Mẹo: bấm biểu tượng con mắt để xem lại mật khẩu vừa gõ. Nếu đang bật bộ gõ tiếng Việt (Unikey, EVKey), hãy chuyển sang chế độ gõ tiếng Anh vì bộ gõ có thể tự đổi ký tự (vd: \"aa\" thành \"â\"). Kiểm tra cả phím Caps Lock.")}
           </p>
         )}
 
         <Btn type="submit" variant="primary" disabled={loading} className="w-full">
-          {loading ? 'Đang đăng nhập…' : 'Đăng nhập'}
+          {tr(loading ? 'Đang đăng nhập…' : 'Đăng nhập')}
         </Btn>
 
         {/* Nút dùng thử Demo - tạm ẩn để giao diện chuyên nghiệp khi nộp bài & bảo vệ đồ án */}
@@ -154,12 +152,12 @@ export default function Login() {
         */}
 
         <p className="mt-5 text-center text-sm text-muted">
-          Chưa có tài khoản?{' '}
+          {tr("Chưa có tài khoản?")}{' '}
           <Link
             to="/register"
             className="rounded-sm font-medium text-accent-strong underline decoration-accent/40 underline-offset-2 transition-colors duration-micro ease-out hover:decoration-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
           >
-            Đăng ký
+            {tr("Đăng ký")}
           </Link>
         </p>
       </form>

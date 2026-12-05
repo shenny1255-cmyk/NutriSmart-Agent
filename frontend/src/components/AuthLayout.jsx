@@ -1,10 +1,12 @@
 // Khung dùng chung cho Login/Register - nền trang trí SVG tự dựng (Tier B hand-built)
 // chủ đề dinh dưỡng: lá + hạt hữu cơ, tint mint nhạt, không dùng ảnh stock.
 // Mọi màu qua Tailwind fill-*/text-* → token, không inline OKLCH.
+import { LanguageCycleButton } from '../lib/preferences.jsx';
 
 export default function AuthLayout({ children }) {
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-x-clip bg-paper p-4 py-10">
+    <div className="relative flex min-h-screen items-center justify-center overflow-x-clip bg-paper p-4 py-20 sm:py-14">
+      <div className="fixed left-4 top-4 z-[60] sm:left-6 sm:top-6"><LanguageCycleButton /></div>
       {/* Nền trang trí - ẩn với screen reader, không bắt sự kiện chuột */}
       <svg
         aria-hidden="true"

@@ -61,7 +61,7 @@ export default function Register() {
   const [medicalConsent, setMedicalConsent] = useState(false);
   const location = useLocation();
   const googleRegistration = location.state?.googleRegistration;
-  const { tr, lang } = usePageTranslation();
+  const { tr, trf, lang } = usePageTranslation();
   const [googleToken, setGoogleToken] = useState(googleRegistration?.registration_token || '');
   const [step, setStep] = useState(googleRegistration?.registration_token ? 3 : 1);
   const [err, setErr] = useState(null);
@@ -359,10 +359,10 @@ export default function Register() {
           <LogoMark size={44} />
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-ink">
-              Healthy<span className="text-accent-strong">Route</span>
+              {tr("Healthy")}<span className="text-accent-strong">{tr("Route")}</span>
             </h1>
             <p className="text-sm text-muted">
-              {googleToken ? `${tr("Bước")} ${step - 2}/2 - ${tr(STEP_TITLES[step - 1])}` : step === 1 ? tr("Bắt đầu hành trình sức khỏe") : `Bước ${step}/4 - ${STEP_TITLES[step - 1]}`}
+              {googleToken ? `${tr("Bước")} ${step - 2}/2 - ${tr(STEP_TITLES[step - 1])}` : step === 1 ? tr("Bắt đầu hành trình sức khỏe") : `${tr("Bước")} ${step}/4 - ${tr(STEP_TITLES[step - 1])}`}
             </p>
           </div>
         </div>
@@ -377,7 +377,7 @@ export default function Register() {
 
         {/* Honeypot chống bot: ẩn khỏi người dùng và trình đọc màn hình, không nhận focus bằng Tab */}
         <div aria-hidden="true" className="pointer-events-none absolute -left-[9999px] h-px w-px overflow-hidden opacity-0">
-          <label htmlFor="website_url">Website</label>
+          <label htmlFor="website_url">{tr("Website")}</label>
           <input
             id="website_url" name="website_url" type="text" tabIndex={-1} autoComplete="off"
             value={website} onChange={(e) => setWebsite(e.target.value)}
@@ -419,7 +419,7 @@ export default function Register() {
               />
               {touched.full_name && !fullNameValid && (
                 <p className="mt-1 text-xs font-medium text-danger">
-                  Nhập 2-100 ký tự; không dùng emoji hoặc ký tự đặc biệt.
+                  {tr("Nhập 2-100 ký tự; không dùng emoji hoặc ký tự đặc biệt.")}
                 </p>
               )}
             </FieldGroup>
@@ -435,26 +435,26 @@ export default function Register() {
                 aria-invalid={(touched.email && (!emailValid || Boolean(emailPolicyError))) || emailStatus === 'taken' || emailStatus === 'blocked'}
                 className={`w-full ${(touched.email && (!emailValid || Boolean(emailPolicyError))) || emailStatus === 'taken' || emailStatus === 'blocked' ? 'outline outline-2 outline-danger' : ''}`} />
               {touched.email && !emailValid && (
-                <p className="mt-1 text-xs font-medium text-danger">Email chưa đúng định dạng.</p>
+                <p className="mt-1 text-xs font-medium text-danger">{tr("Email chưa đúng định dạng.")}</p>
               )}
               {touched.email && emailValid && emailPolicyError && (
                 <p className="mt-1 text-xs font-medium text-danger">{emailPolicyError}</p>
               )}
-              {emailValid && !emailPolicyError && emailStatus === 'checking' && <p className="mt-1 text-xs text-muted">Đang kiểm tra email…</p>}
+              {emailValid && !emailPolicyError && emailStatus === 'checking' && <p className="mt-1 text-xs text-muted">{tr("Đang kiểm tra email…")}</p>}
               {emailValid && !emailPolicyError && emailStatus === 'available' && (
-                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-accent-strong"><Check size={12} strokeWidth={3} />Email có thể sử dụng</p>
+                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-accent-strong"><Check size={12} strokeWidth={3} />{tr("Email có thể sử dụng")}</p>
               )}
               {emailValid && !emailPolicyError && emailStatus === 'disposable' && (
                 <p className="mt-1 text-xs font-medium text-danger">{DISPOSABLE_MSG}</p>
               )}
               {emailValid && !emailPolicyError && emailStatus === 'taken' && (
-                <p className="mt-1 text-xs font-medium text-danger">Email này đã được đăng ký. Hãy dùng email khác hoặc đăng nhập.</p>
+                <p className="mt-1 text-xs font-medium text-danger">{tr("Email này đã được đăng ký. Hãy dùng email khác hoặc đăng nhập.")}</p>
               )}
               {emailValid && !emailPolicyError && emailStatus === 'blocked' && (
                 <p className="mt-1 text-xs font-medium text-danger">{emailBlockedMsg}</p>
               )}
               {(!touched.email || (!emailPolicyError && emailValid)) && emailStatus === 'idle' && (
-                <p className="mt-1 text-xs text-muted">Ưu tiên Gmail, Outlook, Yahoo, iCloud hoặc email trường học/cơ quan (.edu.vn, .gov.vn).</p>
+                <p className="mt-1 text-xs text-muted">{tr("Ưu tiên Gmail, Outlook, Yahoo, iCloud hoặc email trường học/cơ quan (.edu.vn, .gov.vn).")}</p>
               )}
             </FieldGroup>
 
@@ -478,7 +478,7 @@ export default function Register() {
               {(form.confirm || touched.confirm) && (
                 <p className={`mt-1 flex items-center gap-1 text-xs font-medium ${confirmValid ? 'text-accent-strong' : 'text-danger'}`}>
                   {confirmValid && <Check size={12} strokeWidth={3} />}
-                  {confirmValid ? 'Mật khẩu khớp' : 'Mật khẩu xác nhận không khớp.'}
+                  {tr(confirmValid ? 'Mật khẩu khớp' : 'Mật khẩu xác nhận không khớp.')}
                 </p>
               )}
             </FieldGroup>
@@ -491,11 +491,11 @@ export default function Register() {
               <Mail size={20} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
               <div className="space-y-1">
                 <p>
-                  Mã PIN gồm <strong>6 chữ số</strong> đã được gửi tới{' '}
+                  {tr("Mã PIN gồm")} <strong>{tr("6 chữ số")}</strong> {tr("đã được gửi tới")}{' '}
                   <strong className="text-ink">{form.email.trim().toLowerCase()}</strong>.
                 </p>
                 <p className="text-xs text-muted">
-                  Vui lòng kiểm tra hộp thư đến (hoặc mục Spam/Quảng cáo). Mã có hiệu lực trong 10 phút.
+                  {tr("Vui lòng kiểm tra hộp thư đến (hoặc mục Spam/Quảng cáo). Mã có hiệu lực trong 10 phút.")}
                 </p>
               </div>
             </div>
@@ -507,7 +507,7 @@ export default function Register() {
                 autoComplete="one-time-code"
                 maxLength={6}
                 required
-                placeholder="Nhập 6 chữ số (vd: 123456)"
+                placeholder={tr("Nhập 6 chữ số (vd: 123456)")}
                 value={pin}
                 onChange={(e) => {
                   setPin(e.target.value.replace(/\D/g, '').slice(0, 6));
@@ -518,14 +518,14 @@ export default function Register() {
             </FieldGroup>
 
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted">Chưa nhận được mã?</span>
+              <span className="text-muted">{tr("Chưa nhận được mã?")}</span>
               <button
                 type="button"
                 disabled={pinCooldown > 0 || pinLoading}
                 onClick={sendPinCode}
                 className="font-semibold text-accent-strong hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
               >
-                {pinCooldown > 0 ? `Gửi lại mã sau ${pinCooldown}s` : 'Gửi lại mã PIN'}
+                {pinCooldown > 0 ? trf('Gửi lại mã sau {0}s',pinCooldown) : tr('Gửi lại mã PIN')}
               </button>
             </div>
           </div>
@@ -536,9 +536,9 @@ export default function Register() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FieldGroup label="Giới tính">
                 <Select value={form.gender} onChange={(e) => set('gender', e.target.value)} className="w-full">
-                  <option value="MALE">Nam</option>
-                  <option value="FEMALE">Nữ</option>
-                  <option value="OTHER">Khác</option>
+                  <option value="MALE">{tr("Nam")}</option>
+                  <option value="FEMALE">{tr("Nữ")}</option>
+                  <option value="OTHER">{tr("Khác")}</option>
                 </Select>
               </FieldGroup>
 
@@ -566,7 +566,7 @@ export default function Register() {
                   aria-invalid={form.height_cm !== '' && !heightValid}
                   className={`w-full ${form.height_cm !== '' && !heightValid ? 'outline outline-2 outline-danger' : ''}`} />
                 {form.height_cm !== '' && !heightValid && (
-                  <p className="mt-1 text-xs font-medium text-danger">Chiều cao phải lớn hơn 50 cm và nhỏ hơn 250 cm.</p>
+                  <p className="mt-1 text-xs font-medium text-danger">{tr("Chiều cao phải lớn hơn 50 cm và nhỏ hơn 250 cm.")}</p>
                 )}
               </FieldGroup>
 
@@ -576,24 +576,24 @@ export default function Register() {
                   aria-invalid={form.weight_kg !== '' && !weightValid}
                   className={`w-full ${form.weight_kg !== '' && !weightValid ? 'outline outline-2 outline-danger' : ''}`} />
                 {form.weight_kg !== '' && !weightValid && (
-                  <p className="mt-1 text-xs font-medium text-danger">Cân nặng phải từ 20 đến 300 kg.</p>
+                  <p className="mt-1 text-xs font-medium text-danger">{tr("Cân nặng phải từ 20 đến 300 kg.")}</p>
                 )}
               </FieldGroup>
           </div>
 
           {heightValid && weightValid && !metricsValid && (
-            <Alert tone="danger">Tổ hợp chiều cao và cân nặng không hợp lý. BMI cần nằm trong khoảng 10-80.</Alert>
+            <Alert tone="danger">{tr("Tổ hợp chiều cao và cân nặng không hợp lý. BMI cần nằm trong khoảng 10-80.")}</Alert>
           )}
 
           {metricsValid && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {bmi && (
                 <span className="rounded-sm bg-accent-soft px-3 py-2 text-sm text-accent-strong">
-                  BMI dự kiến: <b className="[font-variant-numeric:tabular-nums]">{bmi}</b>
+                  {tr("BMI dự kiến:")} <b className="[font-variant-numeric:tabular-nums]">{bmi}</b>
                 </span>
               )}
               <span className={`rounded-sm px-3 py-2 text-sm ${liveTdee ? 'bg-accent-soft text-accent-strong' : 'bg-paper-3 text-muted'}`}>
-                ⚡ TDEE ước tính live:{' '}
+                {tr("⚡ TDEE ước tính live:")}{' '}
                 <b className="[font-variant-numeric:tabular-nums]">{liveTdee ? `${liveTdee} kcal` : '-- kcal'}</b>
               </span>
               <TdeeReferenceModal
@@ -622,7 +622,7 @@ export default function Register() {
             <FieldGroup label="Mục tiêu">
               <Select value={form.goal} onChange={(e) => set('goal', e.target.value)} className="w-full">
                 {GOALS.map((g) => (
-                  <option key={g.value} value={g.value}>{g.label}</option>
+                  <option key={g.value} value={g.value}>{tr(g.label)}</option>
                 ))}
               </Select>
             </FieldGroup>
@@ -677,19 +677,17 @@ export default function Register() {
             <div className="flex gap-3 rounded-sm bg-accent-soft p-4 text-sm text-ink-2">
               <ShieldCheck size={20} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
               <div className="space-y-1.5">
-                <p>Hồ sơ sức khỏe (bệnh nền, dị ứng, số đo cơ thể) là <strong>dữ liệu cá nhân nhạy cảm</strong>.
-                  HealthyRoute chỉ dùng nó để tính calo, gợi ý thực đơn và cảnh báo an toàn cho chính bạn,
-                  không bán và không dùng cho quảng cáo.</p>
-                <p>Bạn đổi lựa chọn về AI đám mây bất cứ lúc nào trong trang Hồ sơ.{' '}
+                <p>{tr("Hồ sơ sức khỏe (bệnh nền, dị ứng, số đo cơ thể) là")} <strong>{tr("dữ liệu cá nhân nhạy cảm")}</strong>{tr(". HealthyRoute chỉ dùng nó để tính calo, gợi ý thực đơn và cảnh báo an toàn cho chính bạn, không bán và không dùng cho quảng cáo.")}</p>
+                <p>{tr("Bạn đổi lựa chọn về AI đám mây bất cứ lúc nào trong trang Hồ sơ.")}{' '}
                   <Link to="/privacy" target="_blank" rel="noopener"
-                    className="font-medium text-accent-strong underline underline-offset-2">Đọc chính sách đầy đủ</Link>
+                    className="font-medium text-accent-strong underline underline-offset-2">{tr("Đọc chính sách đầy đủ")}</Link>
                 </p>
               </div>
             </div>
 
             <ConsentBox checked={form.consent_terms} onChange={(v) => set('consent_terms', v)} required
               title="Tôi đã đọc và đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư"
-              desc={`Phiên bản ${POLICY_VERSION}. HealthyRoute hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.`} />
+              desc={`${tr('Phiên bản')} ${POLICY_VERSION}. ${tr('HealthyRoute hỗ trợ tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ.')}`} />
 
             <ConsentBox checked={form.consent_health} onChange={(v) => set('consent_health', v)} required
               title="Tôi đồng ý cho HealthyRoute xử lý dữ liệu sức khỏe của tôi"
@@ -701,7 +699,7 @@ export default function Register() {
           </div>
         )}
 
-        {err && <div className="mt-4"><Alert tone="danger">{err}</Alert></div>}
+        {err && <div className="mt-4"><Alert tone="danger">{tr(err)}</Alert></div>}
 
         <div className="mt-6 flex gap-3">
           {step > 1 && (
@@ -710,26 +708,26 @@ export default function Register() {
               if (step === 3 && googleToken) { setGoogleToken(''); setStep(1); }
               else setStep(step === 3 && pinToken ? 1 : step - 1);
             }}>
-              Quay lại
+              {tr("Quay lại")}
             </Btn>
           )}
           <Btn type="submit" variant="primary"
             disabled={loading || pinLoading || emailStatus === 'checking' || !stepValid} className="flex-1">
-            {step === 1 && emailStatus === 'checking' ? 'Đang kiểm tra email…'
+            {tr(step === 1 && emailStatus === 'checking' ? 'Đang kiểm tra email…'
               : (step === 1 || step === 2) && pinLoading ? 'Đang xử lý…'
               : step === 2 ? 'Xác nhận mã PIN'
               : step < 4 ? 'Tiếp tục'
-              : loading ? 'Đang tạo tài khoản…' : googleToken ? tr('Hoàn tất đăng ký') : 'Đồng ý và tạo tài khoản'}
+              : loading ? 'Đang tạo tài khoản…' : googleToken ? tr('Hoàn tất đăng ký') : 'Đồng ý và tạo tài khoản')}
           </Btn>
         </div>
 
         <p className="mt-5 text-center text-sm text-muted">
-          Đã có tài khoản?{' '}
+          {tr("Đã có tài khoản?")}{' '}
           <Link
             to="/login"
             className="rounded-sm font-medium text-accent-strong underline decoration-accent/40 underline-offset-2 transition-colors duration-micro ease-out hover:decoration-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
           >
-            Đăng nhập
+            {tr("Đăng nhập")}
           </Link>
         </p>
       </form>
@@ -737,18 +735,20 @@ export default function Register() {
   );
 }
 function FieldGroup({ label, hint, required, children }) {
+  const {tr}=usePageTranslation();
   return (
     <div>
       <label className="mb-1 block text-base font-medium text-ink-2">
-        {label}{required && <span className="ml-0.5 text-danger" aria-hidden="true">*</span>}
+        {tr(label)}{required && <span className="ml-0.5 text-danger" aria-hidden="true">*</span>}
       </label>
       {children}
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-muted">{tr(hint)}</p>}
     </div>
   );
 }
 
 function ConsentBox({ checked, onChange, title, desc, required }) {
+  const {tr}=usePageTranslation();
   return (
     <label className={`flex cursor-pointer items-start gap-3 rounded-sm border p-3.5 transition-colors duration-micro ${
       checked ? 'border-accent bg-accent-soft/40' : 'border-rule-2 bg-paper'}`}>
@@ -756,9 +756,9 @@ function ConsentBox({ checked, onChange, title, desc, required }) {
         className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent-strong)]" aria-required={required || undefined} />
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-ink">
-          {title}{required && <span className="ml-1 text-danger" aria-hidden="true">*</span>}
+          {tr(title)}{required && <span className="ml-1 text-danger" aria-hidden="true">*</span>}
         </span>
-        <span className="mt-1 block text-sm text-ink-2">{desc}</span>
+        <span className="mt-1 block text-sm text-ink-2">{tr(desc)}</span>
       </span>
     </label>
   );

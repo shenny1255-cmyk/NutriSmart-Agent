@@ -4,6 +4,8 @@
 
 USER đăng ký với mục tiêu MEDICAL, chọn ảnh/PDF trong popup, đồng ý duyệt chuyên môn, hoàn tất tài khoản rồi tải tài liệu. Trang **Hồ sơ y tế** cho phép đọc bằng AI, đối chiếu nội dung và gửi EXPERT. Người dùng hiện có mở trang này sau khi cập nhật mục tiêu trong Hồ sơ.
 
+Khi người dùng hiện có đổi mục tiêu sang MEDICAL trong Hồ sơ, popup đính kèm mở ngay. Lưu mục tiêu mới cần đồng ý MEDICAL_REVIEW và ít nhất một tài liệu nháp. Tệp được tải trước khi cập nhật mục tiêu; nếu tải lỗi, giữ phần chưa tải để thử lại và chưa lưu mục tiêu mới. Sau khi lưu thành công, chuyển sang Hồ sơ y tế để đọc/đối chiếu và xác nhận gửi cấp 1, không tự xác nhận OCR thay người dùng.
+
 1. USER tải giấy chỉ định: PDF không khóa tối đa 8 trang, JPG/PNG, 10 MB/tệp; tối đa 8 tệp/lần gửi và 20 tệp/tài khoản.
 2. AI đọc chữ: PDF có chữ được trích xuất trực tiếp; ảnh và PDF quét dùng Ollama nội bộ. Kết quả chưa được duyệt, không tự trở thành chỉ định.
 3. USER kiểm tra bản gốc/nội dung, xác nhận gửi cấp 1. Nếu AI không đọc được, EXPERT vẫn có thể đối chiếu bản gốc thủ công.

@@ -14,6 +14,9 @@ import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
 import TdeeReferenceModal from '../components/TdeeReferenceModal.jsx';
 import { ACTIVITY_LEVELS, findActivityLevel } from '../lib/activityLevels.js';
 import { FOOD_PREFERENCE_LABELS } from '../lib/foodPreferences.js';
+import MedicalAttachmentPicker from '../components/MedicalAttachmentPicker.jsx';
+import { useMedicalCopy } from '../lib/medicalCopy.js';
+import { prepareMedicalProfile, stagedMedicalFiles } from '../lib/medicalFiles.js';
 
 // Danh sách fallback khi backend chưa chạy
 const FALLBACK_CONDITIONS = [{ id: 1, name: 'Đái tháo đường típ 2' }, { id: 2, name: 'Tăng huyết áp' }, { id: 3, name: 'Rối loạn lipid máu' }];
@@ -30,6 +33,9 @@ const ROLE_LABELS = { ADMIN: 'Quản trị viên', EXPERT: 'Chuyên gia', USER: 
 
 export default function Profile() {
   const { tr, lang, locale, trf } = usePageTranslation();
+  const mt = useMedicalCopy();
+  const [medicalFiles, setMedicalFiles] = useState(stagedMedicalFiles);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
   const navigate = useNavigate();
   const { toast, show } = useToast();
 
@@ -62,6 +68,11 @@ export default function Profile() {
     setSavedRecently(false);
     setForm((f) => ({ ...f, [k]: v }));
   };
+  function changeGoal(value) {
+    set('goal', value);
+    if (value === 'MEDICAL' && form.goal !== 'MEDICAL' && form.role === 'USER') setAttachmentOpen(true);
+    if (value !== 'MEDICAL') setMedicalFiles([]);
+  }
 
   const [termsConsent, setTermsConsent] = useState(null);
   const [medReviewConsent, setMedReviewConsent] = useState(false);
@@ -138,7 +149,7 @@ export default function Profile() {
         activity_level: Number(form.activity_level) || 3,
       })
     : null;
-  const dirty = !loading && initialFormRef.current !== '' && JSON.stringify(form) !== initialFormRef.current;
+  const dirty = !loading && initialFormRef.current !== '' && (JSON.stringify(form) !== initialFormRef.current || medicalFiles.length > 0);
 
   useEffect(() => {
     const warnBeforeUnload = (event) => {
@@ -218,6 +229,10 @@ export default function Profile() {
       // Mục tự khai báo chỉ gửi khi người dùng thật sự thay đổi. Gửi mặc định có rủi ro: nếu lúc
       // tải trang lỗi, form còn [] và bấm Lưu sẽ xóa sạch dị ứng mà Warning Engine đang dùng.
       const initial = initialFormRef.current ? JSON.parse(initialFormRef.current) : {};
+      if (form.goal === 'MEDICAL' && form.role === 'USER') {
+        await prepareMedicalProfile(api, {files:medicalFiles, consent:medReviewConsent,
+          required:initial.goal !== 'MEDICAL', onPendingFiles:setMedicalFiles});
+      }
       for (const key of ['custom_conditions', 'custom_allergens', 'food_preferences', 'food_dislikes', 'custom_exercise_preferences']) {
         if (JSON.stringify(form[key]) !== JSON.stringify(initial[key])) payload[key] = form[key];
       }
@@ -235,7 +250,10 @@ export default function Profile() {
       show(tr("Đã lưu thông tin thành công!"), 'success');
       return true;
     } catch (e) {
-      if (e.status === 422) {
+      if (e.code === 'MEDICAL_DOCUMENTS_REQUIRED' || e.code === 'MEDICAL_CONSENT_REQUIRED') {
+        setErr(mt(e.code === 'MEDICAL_DOCUMENTS_REQUIRED' ? 'documentsRequired' : 'consentRequired'));
+        if (e.code === 'MEDICAL_DOCUMENTS_REQUIRED') setAttachmentOpen(true);
+      } else if (e.status === 422) {
         const msg = Array.isArray(e.detail)
           ? e.detail[0]?.msg?.replace(/^Value error,\s*/, '')
           : (typeof e.detail === 'string' ? e.detail : null);
@@ -293,7 +311,9 @@ export default function Profile() {
 
   async function handleSave(e) {
     e.preventDefault();
-    await saveProfile();
+    const initial = initialFormRef.current ? JSON.parse(initialFormRef.current) : {};
+    const openDocuments = form.role === 'USER' && form.goal === 'MEDICAL' && (initial.goal !== 'MEDICAL' || medicalFiles.length > 0);
+    if (await saveProfile() && openDocuments) navigate('/medical-documents');
   }
 
   async function saveAndLeave() {
@@ -471,13 +491,21 @@ export default function Profile() {
             </FieldGroup>
 
             <FieldGroup label={tr("Mục tiêu")}>
-              <Select value={form.goal} onChange={(e) => set('goal', e.target.value)} className="w-full">
+              <Select value={form.goal} onChange={(e) => changeGoal(e.target.value)} className="w-full">
                 {GOALS.map((g) => (
                   <option key={g.value} value={g.value}>{tr(g.label)}</option>
                 ))}
               </Select>
             </FieldGroup>
           </div>
+
+          {form.role === 'USER' && form.goal === 'MEDICAL' && <div className="mt-4 space-y-3 rounded-lg bg-accent-soft p-4 text-sm">
+            <p>{mt('profileDocuments')}</p>
+            <Btn type="button" disabled={saving} onClick={()=>setAttachmentOpen(true)}>{mt('attach')} ({medicalFiles.length})</Btn>
+            <label className="flex gap-3"><input type="checkbox" checked={medReviewConsent} disabled={privacySaving || saving}
+              onChange={e=>toggleMedicalConsent('MEDICAL_REVIEW',e.target.checked)} />{mt('consent')}</label>
+            <p className="text-xs">{mt('local')}</p>
+          </div>}
 
           <div className="mt-4 space-y-4">
             <FieldGroup label={countLabel('Bệnh nền', form.condition_ids.length + form.custom_conditions.length)}>
@@ -547,7 +575,7 @@ export default function Profile() {
             </span>
           </label>
           <div className="mt-4 space-y-3 border-t border-rule-2 pt-4">
-            <label className="flex cursor-pointer items-start gap-3">
+            {!(form.role === 'USER' && form.goal === 'MEDICAL') && <label className="flex cursor-pointer items-start gap-3">
               <input
                 type="checkbox"
                 className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent-strong)]"
@@ -563,7 +591,7 @@ export default function Profile() {
                   {tr("Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình, Nhật ký vẫn dùng bình thường.")}
                 </span>
               </span>
-            </label>
+            </label>}
             <label className="flex cursor-pointer items-start gap-3">
               <input
                 type="checkbox"
@@ -603,6 +631,7 @@ export default function Profile() {
         </div>
       </form>
 
+      {attachmentOpen && <MedicalAttachmentPicker files={medicalFiles} onChange={setMedicalFiles} onClose={()=>setAttachmentOpen(false)} />}
       <Toast toast={toast} position="top" />
 
       <Modal open={pendingTarget !== null} onClose={() => setPendingTarget(null)}

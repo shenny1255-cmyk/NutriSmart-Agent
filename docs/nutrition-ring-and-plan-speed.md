@@ -2,11 +2,11 @@
 
 ## Vòng dinh dưỡng
 
-Vòng trước đây chuẩn hóa phần protein/carb/fat đã biết thành 100%, trong khi giữa vòng lại hiển thị tổng kcal nhật ký. Ví dụ 97,4 g protein + 194,2 g carb + 79,9 g fat chỉ quy đổi khoảng 1.885,5 kcal, còn nhật ký ghi 2.649 kcal.
+Vòng hiện so sánh **gram của các chất có số liệu dương**, đồng nhất đơn vị với các thanh bên cạnh. Không quy đổi sang năng lượng 4/4/9. Ví dụ 97,4 g protein + 194,2 g carb + 79,9 g fat cho tỷ lệ khoảng 26,2% / 52,3% / 21,5%; lát protein lớn hơn chất béo.
 
-Bản sửa dùng kcal nhật ký làm mẫu số: protein/carb ×4, fat ×9. Phần chưa phân bổ (ví dụ 763,5 kcal, khoảng 28,8%) hiển thị màu xám. Không tự suy ra gram còn thiếu. Chất xơ vẫn có thanh gram riêng, không cộng thêm vào vòng 4/4/9 để tránh tính trùng với carbohydrate.
+Chất bằng 0, thiếu hoặc không hợp lệ không có lát màu và không có chú thích trong vòng. Chất xơ có số liệu dương được thêm với màu riêng; bằng 0 thì bỏ. Không thêm phần xám “Chưa xác định”. Nếu không có chất nào dương, giữ nền vòng trung tính và ghi chưa có dữ liệu, không tạo lát giả.
 
-Nếu kcal quy đổi vượt kcal nhật ký quá sai số làm tròn 1% (tối thiểu 1 kcal), vòng không hiển thị tỷ lệ và có cảnh báo kiểm tra dữ liệu. Tổng kcal/gram không bị sửa ngược vào nhật ký. VI/EN/ZH có chú thích và nhãn màu tương ứng. Thanh ngang vẫn so sánh gram, không biểu thị phần trăm mục tiêu.
+Số kcal giữa vòng vẫn là tổng năng lượng nhật ký, độc lập với tỷ lệ gram. Đây là so sánh các chỉ số gram hiển thị, không phải thành phần năng lượng hoặc phần trăm mục tiêu. Tổng kcal/gram không bị sửa ngược vào nhật ký. Các hàng chi tiết vẫn giữ 0 hoặc dấu —, cùng cảnh báo thành phần chưa đủ. VI/EN/ZH có chú thích và nhãn màu tương ứng.
 
 ## Tạo lộ trình
 
@@ -24,4 +24,4 @@ Frontend: node --test tests/*.test.mjs; npm run build; npm run lint.
 
 Backend: pytest tests/test_plan_generation_speed.py tests/test_custom_program_schedule.py tests/test_plan_generator_structured.py tests/test_plan_meals.py tests/test_plan_safety.py tests/test_llm.py -q.
 
-Đã kiểm tra trường hợp số liệu giống ảnh phản hồi, dữ liệu đủ/thiếu, nguồn kcal mâu thuẫn, giới hạn đợt, ngân sách dùng chung, AI lỗi, không bỏ kiểm tra dị ứng. Kiểm tra trình duyệt bằng thành phần thật với dữ liệu thử ở VI/EN/ZH. Test cần DB được bỏ qua khi DB thử không hoạt động; không chạy suite trên DB chứa dữ liệu thật.
+Đã kiểm tra số liệu giống ảnh phản hồi, protein lớn hơn fat theo gram, chất xơ xuất hiện khi dương, lọc chất bằng 0/thiếu/không hợp lệ và giữ màu theo đúng chất. Kiểm thử giới hạn đợt, ngân sách AI, dữ liệu dự phòng và dị ứng nằm trong bản sửa tốc độ trước đó. Test cần DB được bỏ qua khi DB thử không hoạt động; không chạy suite trên DB chứa dữ liệu thật.
