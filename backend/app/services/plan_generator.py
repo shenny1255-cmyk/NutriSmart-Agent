@@ -42,6 +42,7 @@ class PlanExerciseOutput(BaseModel):
 
 
 class PlanDayOutput(BaseModel):
+    snack: PlanMealOutput | None = Field(default=None, description="Bữa phụ tùy chọn, phù hợp dị ứng/bệnh nền, tối đa 10% kcal mục tiêu ngày; null nếu không phù hợp.")
     meals: list[PlanMealOutput] = Field(min_length=3, max_length=3)
     exercise: PlanExerciseOutput
 
@@ -230,6 +231,7 @@ def _llm_days(
     deadline_monotonic: float | None = None,
 ) -> list | None:
     """Ép JSON Schema, kiểm tra đủ 7 ngày và thử sửa một lần nếu model trả sai."""
+    prompt += "\nNgoài ba bữa chính, điền snack là một bữa phụ tùy chọn phù hợp hồ sơ (type: Phụ), tối đa 10% mục tiêu kcal/ngày; nếu không đủ cơ sở an toàn thì trả null. Bữa phụ không phải tiêu chí hoàn thành ngày."
     messages = [{"role": "user", "content": prompt}]
     schema = PlanOutput.model_json_schema()
     last_error: Exception | None = None
@@ -1002,6 +1004,15 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
         ex_prefs,
         previous_meals or [],
     )
+    snacks = [day['snack'] for day in candidates if isinstance(day.get('snack'), dict)
+              and 0 < float(day['snack'].get('kcal') or 0) <= target * .1]
+    for index, day in enumerate(result['days']):
+        if snacks:
+            safe = [snack for snack in snacks if not food_preferences.match_food_codes(str(snack.get('name') or ''), raw_dislikes)
+                    and not guardrails.check_food_text(str(snack.get('name') or ''), prof)
+                    and sum(float(meal.get('kcal') or 0) for meal in day['meals']) + float(snack['kcal']) <= target * 1.2]
+            if safe:
+                day['meals'].append({**safe[index % len(safe)], 'type':'Phụ', 'optional':True})
     ok, reasons, sanitized = guardrails.validate_plan_for_activation(result, prof, target_kcal=target,
         exercises_catalog=exercises_catalog, weight_kg=profile_data.get('weight_kg'),
         check_deviation=True, allow_exercise_fallback=False)

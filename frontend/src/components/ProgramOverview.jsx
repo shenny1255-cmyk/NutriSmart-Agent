@@ -58,7 +58,7 @@ export default function ProgramOverview({
     progress[row.progress_date] = { count: row.count, status: row.status };
   }
   for (const [date, items] of Object.entries(checkedByDate || {})) {
-    progress[date] = { count: items.length, status: statusByDate?.[date] || progress[date]?.status };
+    progress[date] = { count: items.filter(key => key !== 'meal:3').length, status: statusByDate?.[date] || progress[date]?.status };
   }
   const checkins = {};
   for (const c of plan.program_checkins || []) checkins[c.period_number] = c;

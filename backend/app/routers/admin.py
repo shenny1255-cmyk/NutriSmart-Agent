@@ -128,6 +128,7 @@ def update_role(
 
     before = {"role": user.role}
     user.role = payload.role  # type: ignore
+    user.token_version = int(user.token_version or 0) + 1  # Đổi quyền yêu cầu đăng nhập lại.
 
     # Tự đồng bộ hồ sơ nhân viên; quyền được lấy chung theo role.
     from app.models import StaffProfile

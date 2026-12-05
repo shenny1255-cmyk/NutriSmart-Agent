@@ -34,7 +34,7 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied }) {
     } catch (failure) { setError(localizePlanWarning(failure.message, lang)); }
     finally { setBusy(false); }
   }
-  const total = (key) => items.reduce((sum, c) => sum + c.per_100g[key] * c.grams / 100, 0).toFixed(1);
+  const total = (key) => items.some(c => c.per_100g[key] == null) ? '—' : items.reduce((sum, c) => sum + c.per_100g[key] * c.grams / 100, 0).toFixed(1);
   return (
     <section className="space-y-3">
       <label className="block text-sm font-bold">
@@ -62,7 +62,7 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied }) {
             </label>
           ))}
           <p className="rounded-md bg-accent-soft p-3 text-sm font-bold">
-            {total('energy_kcal')} kcal · Protein {total('protein_g')} g · Carb {total('carb_g')} g · {t('Chất béo', 'Fat', '脂肪')} {total('fat_g')} g
+            {total('energy_kcal')} kcal · Protein {total('protein_g')} g · Carb {total('carb_g')} g · {t('Chất béo', 'Fat', '脂肪')} {total('fat_g')} g · {t('Chất xơ', 'Fiber', '膳食纤维')} {total('fiber_g')} g
           </p>
           <Btn variant="primary" disabled={busy} onClick={save}>{t('Xác nhận thay món', 'Confirm meal replacement', '确认替换餐食')}</Btn>
         </>

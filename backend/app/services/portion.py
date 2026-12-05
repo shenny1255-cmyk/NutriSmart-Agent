@@ -14,14 +14,14 @@ from app.services import food_composition
 from app.services.guardrails import _norm
 
 MAP_PATH = Path(__file__).resolve().parents[2] / "data" / "component_fct_map.json"
-NUTRIENTS = ("energy_kcal", "protein_g", "carb_g", "fat_g")
+NUTRIENTS = ("energy_kcal", "protein_g", "carb_g", "fat_g", "fiber_g")
 MAX_COMPONENTS = 15
 MAX_GRAMS = 3000.0
 GRAM_TOLERANCE = 0.5
 
 
 def _per_100g(row: dict, factor: float = 1.0) -> dict:
-    return {k: round(float(row.get(k) or 0.0) * factor, 2) for k in NUTRIENTS}
+    return {k: None if k == "fiber_g" and row.get(k) is None else round(float(row.get(k) or 0) * factor, 2) for k in NUTRIENTS}
 
 
 @lru_cache(maxsize=1)
@@ -69,6 +69,12 @@ def _ai_per_100g(raw: dict) -> dict | None:
         }
     except (KeyError, TypeError, ValueError):
         return None
+    fiber = raw.get("fiber_per_100g")
+    try:
+        fiber = float(fiber) if fiber is not None else None
+    except (TypeError, ValueError):
+        fiber = None
+    values["fiber_g"] = fiber if fiber is not None and 0 <= fiber <= 100 else None
     macros_ok = all(0 <= values[k] <= 100 for k in ("protein_g", "carb_g", "fat_g"))
     return values if macros_ok and 0 <= values["energy_kcal"] <= 900 else None
 
@@ -108,7 +114,7 @@ def merge_refined_grams(original: list[dict], refined) -> list[dict] | None:
 
 
 def totals(components: list[dict]) -> dict:
-    return {k: round(sum(c["per_100g"][k] * c["grams"] / 100 for c in components), 1) for k in NUTRIENTS}
+    return {k: round(sum(c["per_100g"][k] * c["grams"] / 100 for c in components), 1) if components and all(c["per_100g"].get(k) is not None for c in components) else None for k in NUTRIENTS}
 
 
 def enrich(analysis: dict) -> dict:
@@ -120,7 +126,7 @@ def enrich(analysis: dict) -> dict:
     if components:
         sums = totals(components)
         result.update(calories_kcal=sums["energy_kcal"], protein_g=sums["protein_g"],
-                      carb_g=sums["carb_g"], fat_g=sums["fat_g"])
+                      carb_g=sums["carb_g"], fat_g=sums["fat_g"], fiber_g=sums["fiber_g"])
     return result
 
 

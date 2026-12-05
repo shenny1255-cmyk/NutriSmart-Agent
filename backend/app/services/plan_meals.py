@@ -45,11 +45,21 @@ def _estimated_macros(name):
 
 
 def describe(meal):
-    if isinstance(meal.get("nutrition"), dict):
-        return dict(meal)
     estimates = _estimated_macros(str(meal.get("name") or ""))
-    return {**meal, "nutrition": {key: value for key, value, _ in estimates},
-            "nutrition_partial": [key for key, value, partial in estimates if value is not None and partial]}
+    nutrition = dict(meal.get('nutrition') or {})
+    partial = set(meal.get('nutrition_partial') or [])
+    components = meal.get('components') or []
+    for key, value, incomplete in estimates:
+        if nutrition.get(key) is not None:
+            continue
+        if components:
+            known = [c for c in components if (c.get('per_100g') or {}).get(key) is not None]
+            value = round(sum(c['per_100g'][key] * c['grams'] / 100 for c in known), 1) if known else None
+            incomplete = len(known) < len(components)
+        nutrition[key] = value
+        if value is not None and incomplete:
+            partial.add(key)
+    return {**meal, 'nutrition':nutrition, 'nutrition_partial':sorted(partial)}
 
 
 def with_nutrition(content):

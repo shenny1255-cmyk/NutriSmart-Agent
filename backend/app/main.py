@@ -31,6 +31,7 @@ def _ensure_auth_schema() -> None:
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS food_dislikes JSONB NOT NULL DEFAULT '[]'::jsonb",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS custom_exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
         "ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS exercise_preferences JSONB NOT NULL DEFAULT '[]'::jsonb",
+        "ALTER TABLE foods ADD COLUMN IF NOT EXISTS fiber_g NUMERIC(6,2)",
         # Migration 37: tóm tắt, ảnh bìa, nguồn ảnh của bài viết
         "ALTER TABLE documents ADD COLUMN IF NOT EXISTS summary TEXT",
         "ALTER TABLE documents ADD COLUMN IF NOT EXISTS cover_image_url TEXT",

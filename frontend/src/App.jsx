@@ -11,6 +11,8 @@ import ForgotPassword from './pages/ForgotPassword.jsx';
 import Register from './pages/register.jsx';
 import { Shield, FileCheck, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
 import AdminAudit from './pages/AdminAudit.jsx';
+import AdminUsers from './pages/AdminUsers.jsx';
+import AdminModerationReadOnly from './pages/AdminModerationReadOnly.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
 import ExpertChatFlags from './pages/ExpertChatFlags.jsx';
 import MedicalDocuments from './pages/MedicalDocuments.jsx';
@@ -40,6 +42,9 @@ const baseNav = [
   { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT'] },
   { to: '/expert/medical-reviews', label: 'Duyệt hồ sơ y tế', icon: Stethoscope, roles: ['EXPERT'] },
   { to: '/expert/plan-reviews', label: 'Duyệt lộ trình AI', icon: UtensilsCrossed, roles: ['EXPERT'] },
+  { to: '/admin/users', label: 'Người dùng', icon: UserCircle, roles: ['ADMIN'] },
+  { to: '/admin/pending-articles', label: 'Bài viết chờ duyệt', icon: BookOpen, roles: ['ADMIN'] },
+  { to: '/admin/flagged-ai', label: 'AI bị báo cáo', icon: ClipboardCheck, roles: ['ADMIN'] },
   { to: '/admin/audit', label: 'Nhật ký hệ thống', icon: Shield, roles: ['ADMIN'] },
 ];
 
@@ -160,7 +165,7 @@ function Shell() {
     </button>
   );
 
-  if (role === 'ADMIN' && location.pathname !== '/admin/audit') return <Navigate to="/admin/audit" replace />;
+  if (role === 'ADMIN' && !['/admin/audit', '/admin/users', '/admin/pending-articles', '/admin/flagged-ai'].includes(location.pathname)) return <Navigate to="/admin/audit" replace />;
   return (
     <div className="nutri-shell min-h-screen font-body text-ink">
       {/* Mobile top bar - 320-767px */}
@@ -329,7 +334,7 @@ export default function App() {
           <Route path="/expert/corrections" element={<Navigate to="/expert/chat-flags" replace />} />
 
 
-          <Route element={<RequireRole roles={['ADMIN']} />}><Route path="/admin/audit" element={<AdminAudit />} /></Route>
+          <Route element={<RequireRole roles={['ADMIN']} />}><Route path="/admin/audit" element={<AdminAudit />} /><Route path="/admin/users" element={<AdminUsers />} /><Route path="/admin/pending-articles" element={<AdminModerationReadOnly kind="articles" />} /><Route path="/admin/flagged-ai" element={<AdminModerationReadOnly kind="flags" />} /></Route>
         </Route>
       </Route>
     </Routes>

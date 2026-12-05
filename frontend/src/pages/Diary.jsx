@@ -319,7 +319,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
             <div className="rounded-xl bg-accent-soft/60 p-2.5 border border-accent/20">
               <span className="block text-xs font-semibold text-accent-strong uppercase">Calo</span>
               <span className="font-display text-lg font-bold text-accent-strong [font-variant-numeric:tabular-nums]">
@@ -344,6 +344,10 @@ function FoodLightboxModal({ meal, open, onClose }) {
               <span className="font-display text-base font-bold text-ink [font-variant-numeric:tabular-nums]">
                 {meal.fat_g != null ? `${meal.fat_g}g` : '-'}
               </span>
+            </div>
+            <div className="rounded-xl bg-paper-2 p-2.5 border border-rule-2">
+              <span className="block text-xs font-medium text-muted uppercase">{tr('Chất xơ')}</span>
+              <span className="font-bold">{meal.fiber_g != null ? `${meal.fiber_g}g` : '—'}</span>
             </div>
           </div>
 

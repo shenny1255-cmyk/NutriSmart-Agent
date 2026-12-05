@@ -1,6 +1,8 @@
 import { usePageTranslation } from './pageTranslations.js';
 
 const dictionary = {
+  "Bài viết chờ duyệt": ["Articles awaiting review", "待审核文章"],
+  "AI bị báo cáo": ["Flagged AI responses", "被举报的AI回答"],
   "Menu": ["Menu", "菜单"],
   "Tạo mới": [
     "Create",

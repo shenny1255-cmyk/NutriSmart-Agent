@@ -24,6 +24,7 @@ Cấu trúc JSON bắt buộc:
   "protein_g": 32.0,
   "carb_g": 70.0,
   "fat_g": 22.0,
+  "fiber_g": 4.0,
   "description": "Mô tả ngắn về thành phần dinh dưỡng ước tính trong đĩa thức ăn",
   "confidence": 0.92,
   "components": [
@@ -36,6 +37,7 @@ Quy tắc cho components:
 - Liệt kê từng thành phần nhìn thấy trong ảnh, tối đa 12 mục. Gộp rau gia vị rất nhỏ vào thành phần chính.
 - name là tên nguyên liệu ngắn gọn, phổ biến, không kèm mô tả (ví dụ "Thịt bò", "Bún", "Trứng gà", "Rau muống").
 - grams là khối lượng phần ăn được ở trạng thái đang thấy trong ảnh, ước lượng theo kích thước bát đĩa và vật xung quanh.
+- Thêm fiber_g (g chất xơ cả món) và fiber_per_100g cho từng thành phần; nếu không xác định được trả null, không bịa 0.
 - Các trường *_per_100g là giá trị ước tính cho 100 g của chính thành phần đó.
 
 Nếu không phải ảnh món ăn hoặc không đủ rõ:
@@ -48,6 +50,7 @@ Nếu không phải ảnh món ăn hoặc không đủ rõ:
   "protein_g": null,
   "carb_g": null,
   "fat_g": null,
+  "fiber_g": null,
   "description": null,
   "confidence": 0.0,
   "components": []
@@ -92,9 +95,18 @@ def _rejected_analysis(reason: str, probability: float = 0.0) -> dict:
         "protein_g": None,
         "carb_g": None,
         "fat_g": None,
+        "fiber_g": None,
         "description": None,
         "confidence": 0.0,
     }
+
+
+def _fiber_value(value):
+    try:
+        number = float(value)
+        return number if 0 <= number <= 500 else None
+    except (TypeError, ValueError):
+        return None
 
 
 def normalize_food_analysis(parsed: dict) -> dict:
@@ -124,6 +136,7 @@ def normalize_food_analysis(parsed: dict) -> dict:
         "protein_g": float(parsed["protein_g"]),
         "carb_g": float(parsed["carb_g"]),
         "fat_g": float(parsed["fat_g"]),
+        "fiber_g": _fiber_value(parsed.get("fiber_g")),
         "description": str(parsed.get("description") or "Ước tính dinh dưỡng từ ảnh món ăn."),
         "confidence": max(0.0, min(1.0, float(parsed.get("confidence") or probability))),
     }

@@ -22,7 +22,7 @@ from app.services.body_metrics import latest_body_metric
 from app.services.calorie import calories_burned
 
 
-ITEM_KEYS = ("meal:0", "meal:1", "meal:2", "exercise")
+ITEM_KEYS = ("meal:0", "meal:1", "meal:2", "meal:3", "exercise")
 MEAL_TYPES = {
     "sáng": "BREAKFAST",
     "trưa": "LUNCH",
@@ -472,6 +472,8 @@ def save_progress(
         db, user, plan_id, progress_date, today, lock_plan=True
     )
     desired = _ordered_items(checked_items)
+    if "meal:3" in desired and len(day.get("meals") or []) < 4:
+        raise ValueError("Ngày này không có bữa phụ trong lộ trình.")
 
     progress = db.query(PlanDailyProgress).filter(
         PlanDailyProgress.checkin_id == checkin.id,
@@ -519,7 +521,7 @@ def save_progress(
             db.delete(row)
 
     meals = day.get("meals") or []
-    for index, meal in enumerate(meals[:3]):
+    for index, meal in enumerate(meals[:4]):
         key = f"meal:{index}"
         mtype = _meal_type(str(meal.get("type") or ""))
         actual_meals = (
@@ -716,7 +718,7 @@ def program_days(db: Session, user: User, series_id) -> list[dict]:
     return [
         {
             "progress_date": row.progress_date,
-            "count": len(row.checked_items or []),
+            "count": len([key for key in (row.checked_items or []) if key != "meal:3"]),
             "status": row.status,
         }
         for row in rows
@@ -768,6 +770,7 @@ def sync_meal_log_with_plan(
         "BREAKFAST": "meal:0",
         "LUNCH": "meal:1",
         "DINNER": "meal:2",
+        "SNACK": "meal:3",
     }
     target_key = type_to_key.get(mtype)
     if not target_key:
@@ -778,6 +781,10 @@ def sync_meal_log_with_plan(
         return None
 
     plan, checkin, series, _ = context
+    if mtype == 'SNACK':
+        _, _, _, current_day, _ = _context(db, user, plan.id, pdate, pdate)
+        if len(current_day.get('meals') or []) < 4:
+            return None
     if series.status != "ACTIVE" or checkin.status != "OPEN":
         return None
     from app.services import guardrails, plan_access
