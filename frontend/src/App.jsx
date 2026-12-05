@@ -223,7 +223,7 @@ function Shell() {
           <div className="nutri-brand flex shrink-0 items-center">
             {collapsed ? <LogoMark size={36} /> : <Logo size={36} subtitle="Nhóm E15" dark />}
           </div>
-          {!collapsed && <p className="nutri-nav-caption">KHÔNG GIAN LÀM VIỆC</p>}
+          {!collapsed && <p className="nutri-nav-caption">{t('Menu')}</p>}
           <NavList nav={nav} collapsed={collapsed} id="desktop-navigation" />
           <div className="nutri-sidebar-footer">
             {role !== 'ADMIN' && <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#b0c8be] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>

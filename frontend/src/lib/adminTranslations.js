@@ -1,6 +1,7 @@
 import { usePageTranslation } from './pageTranslations.js';
 
 const dictionary = {
+  "Menu": ["Menu", "菜单"],
   "Tạo mới": [
     "Create",
     "新建"
