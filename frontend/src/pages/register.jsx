@@ -20,6 +20,9 @@ import CustomHealthTerms from '../components/CustomHealthTerms.jsx';
 import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
 import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
 import TdeeReferenceModal from '../components/TdeeReferenceModal.jsx';
+import MedicalAttachmentPicker from '../components/MedicalAttachmentPicker.jsx';
+import { useMedicalCopy } from '../lib/medicalCopy.js';
+import { stageMedicalFiles, uploadStagedMedicalFiles } from '../lib/medicalFiles.js';
 import { ACTIVITY_LEVELS, findActivityLevel } from '../lib/activityLevels.js';
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
@@ -52,6 +55,10 @@ const STEP_TITLES = ['Thông tin tài khoản', 'Xác thực Email', 'Hồ sơ s
 const DISPOSABLE_MSG = 'Vui lòng sử dụng địa chỉ email chính thức (không sử dụng email tạm thời/dùng một lần).';
 
 export default function Register() {
+  const mt = useMedicalCopy();
+  const [attachmentFiles, setAttachmentFiles] = useState([]);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [medicalConsent, setMedicalConsent] = useState(false);
   const location = useLocation();
   const googleRegistration = location.state?.googleRegistration;
   const { tr, lang } = usePageTranslation();
@@ -247,6 +254,9 @@ export default function Register() {
     if (!pinToken && !googleToken) { setErr('Vui lòng xác thực email bằng mã PIN.'); setStep(2); return; }
     const msg = profileError();
     if (msg) { setErr(msg); setStep(3); return; }
+    if (form.goal === 'MEDICAL' && (!attachmentFiles.length || !medicalConsent)) {
+      setErr(mt('requirements')); setStep(3); return;
+    }
     if (!step4Valid) {
       setErr('Bạn cần đồng ý hai mục bắt buộc để tạo tài khoản.');
       return;
@@ -278,6 +288,8 @@ export default function Register() {
         terms: form.consent_terms,
         health_data: form.consent_health,
         cloud_ai: form.consent_cloud,
+        medical_review: form.goal === 'MEDICAL' ? medicalConsent : null,
+        cloud_ai_medical: false,
       },
       honeypot: website || null,
       pin_token: pinToken,
@@ -295,7 +307,12 @@ export default function Register() {
           localStorage.setItem('role', me.role);   // đồng bộ role như luồng đăng nhập
         } catch { /* role không bắt buộc để vào app */ }
       }
-      navigate('/');
+      if (form.goal === 'MEDICAL') {
+        stageMedicalFiles(attachmentFiles);
+        // Tài khoản đã tạo: lỗi tải tệp không được quay lại gửi đăng ký lần nữa.
+        try { await uploadStagedMedicalFiles(api); } catch { /* Giữ tệp còn lại trong bộ nhớ để thử lại. */ }
+        navigate('/medical-documents');
+      } else navigate('/');
     } catch (e) {
       if (googleToken && e.status === 409) { setGoogleToken(''); setStep(1); setErr(googleError(e, lang)); }
       else if (googleToken && e.detail === 'GOOGLE_SESSION_EXPIRED') { setGoogleToken(''); setStep(1); setErr(googleError(e, lang)); }
@@ -332,6 +349,7 @@ export default function Register() {
 
   return (
     <AuthLayout>
+      {attachmentOpen && <MedicalAttachmentPicker files={attachmentFiles} onChange={setAttachmentFiles} onClose={() => setAttachmentOpen(false)} />}
       <form
         onSubmit={step === 1 ? nextStep : step === 2 ? verifyPinStep : step === 3 ? toConsent : submit}
         autoComplete="off"
@@ -608,6 +626,13 @@ export default function Register() {
                 ))}
               </Select>
             </FieldGroup>
+
+            {form.goal === 'MEDICAL' && <div className="space-y-3 rounded-lg bg-accent-soft p-4 text-sm">
+              <p>{mt('intro')}</p>
+              <Btn type="button" onClick={() => setAttachmentOpen(true)}>{mt('attach')} ({attachmentFiles.length})</Btn>
+              <label className="flex gap-2"><input type="checkbox" checked={medicalConsent} onChange={(e) => setMedicalConsent(e.target.checked)} />{mt('consent')}</label>
+              <p className="text-xs">{mt('local')}</p>
+            </div>}
 
             <FieldGroup
               label={`Sở thích luyện tập${form.exercise_preferences.length ? ` (${form.exercise_preferences.length})` : ''}`}

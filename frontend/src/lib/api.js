@@ -20,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body, isForm } = {}) {
+async function request(path, { method = 'GET', body, isForm, blob = false } = {}) {
   const token = localStorage.getItem('access_token');
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -57,10 +57,28 @@ async function request(path, { method = 'GET', body, isForm } = {}) {
 
     throw new ApiError(res.status, detail);
   }
-  return res.status === 204 ? null : res.json();
+  return res.status === 204 ? null : blob ? res.blob() : res.json();
 }
 
 export const api = {
+  medicalDocuments: () => request('/medical/documents'),
+  uploadMedicalDocument: (file) => {
+    const fd = new FormData(); fd.append('file', file);
+    return request('/medical/documents', {method: 'POST', body: fd, isForm: true});
+  },
+  extractMedicalDocument: (id) => request(`/medical/documents/${id}/extract`, {method: 'POST'}),
+  deleteMedicalDocument: (id) => request(`/medical/documents/${id}`, {method: 'DELETE'}),
+  submitMedicalDocuments: (body) => request('/medical/submit', {method: 'POST', body}),
+  expertMedicalDocuments: (id) => request(`/expert/medical-reviews/${id}/documents`),
+  expertGenerateMedicalPlan: (id) => request(`/expert/medical-reviews/${id}/generate`, {method: 'POST'}),
+  downloadMedicalDocument: async (id) => {
+    const file = await request(`/medical/documents/${id}/content`, {blob: true});
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a'); link.href = url;
+    link.download = `medical-${id}.${file.type.includes('pdf') ? 'pdf' : file.type.includes('png') ? 'png' : 'jpg'}`;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
   googleChallenge: () => request('/auth/google/challenge'),
   googleLink: (body) => request('/auth/google/link', { method: 'POST', body }),
   requestPasswordReset: (email) => request('/auth/password-reset/request', { method: 'POST', body: { email } }),

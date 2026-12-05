@@ -1,0 +1,47 @@
+import { usePreferences } from './preferences.jsx';
+
+const copy = {
+  title: ['Hồ sơ theo chỉ định y tế', 'Medical nutrition records', '医疗营养档案'],
+  attach: ['Đính kèm tài liệu', 'Attach documents', '添加附件'],
+  intro: ['Gửi giấy chỉ định bằng ảnh hoặc PDF. AI hỗ trợ đọc; chỉ EXPERT được xác nhận và phê duyệt.', 'Upload a prescription as images or PDF. AI helps read it; only EXPERT can verify and approve.', '上传医嘱图片或 PDF。AI 辅助读取，仅 EXPERT 可核实和审批。'],
+  pick: ['Chọn ảnh / PDF', 'Choose images / PDF', '选择图片 / PDF'],
+  camera: ['Chụp giấy', 'Take a photo', '拍摄纸质文件'],
+  drop: ['Kéo thả tài liệu vào đây', 'Drop documents here', '将文件拖放到此处'],
+  limits: ['PDF (tối đa 8 trang), JPG, PNG. Tối đa 8 tệp/lần, 10 MB/tệp.', 'PDF (up to 8 pages), JPG, PNG. Up to 8 files, 10 MB each.', 'PDF（最多 8 页）、JPG、PNG。每次最多 8 个文件，每个 10 MB。'],
+  limit: ['Chỉ chọn tối đa 8 tệp.', 'Choose up to 8 files.', '最多选择 8 个文件。'],
+  type: ['Chỉ nhận PDF, JPG hoặc PNG.', 'Only PDF, JPG or PNG files are accepted.', '仅接受 PDF、JPG 或 PNG 文件。'],
+  size: ['Tệp không được rỗng hoặc lớn hơn 10 MB.', 'Files must not be empty or exceed 10 MB.', '文件不能为空且不得超过 10 MB。'],
+  remove: ['Xóa tệp nháp', 'Remove draft file', '删除草稿文件'],
+  save: ['Lưu tài liệu đính kèm', 'Save attachments', '保存附件'],
+  close: ['Đóng', 'Close', '关闭'],
+  consent: ['Tôi đồng ý cho EXPERT được phân công xem bản gốc và thông tin sức khỏe để lập lộ trình.', 'I consent to the assigned EXPERT viewing original documents and health information to prepare my plan.', '我同意指定 EXPERT 查看原始文件及健康信息，以制定计划。'],
+  local: ['AI đọc giấy tờ chạy nội bộ. Tệp gốc có thể có thông tin định danh; không đưa vào kho bài viết hay RAG công khai.', 'Document reading runs locally. Originals may contain identifying information; they are not added to the public article or RAG library.', '文件读取在本地运行。原件可能含身份信息，不会加入公开文章或 RAG 知识库。'],
+  staged: ['Tệp mới được chọn, chưa gửi lên máy chủ.', 'Selected files have not been uploaded yet.', '所选文件尚未上传到服务器。'],
+  expertIntro: ['Cấp 1: đối chiếu giấy tờ và xác nhận chỉ định. Cấp 2: kiểm tra, chỉnh sửa và phê duyệt lộ trình AI trước khi kích hoạt.', 'Level 1: verify documents and confirm instructions. Level 2: inspect, edit and approve the AI plan before activation.', '一级：核对文件并确认医嘱。二级：检查、修改并批准 AI 计划后激活。'],
+  profileRequired: ['Nếu chưa chọn mục tiêu Theo chỉ định y tế, cập nhật trong Hồ sơ trước khi gửi.', 'If your goal is not Medical guidance, update it in Profile before submitting.', '如尚未选择按医嘱目标，请先在个人资料中更新。'],
+  upload: ['Tải tài liệu đã chọn', 'Upload selected documents', '上传所选文件'],
+  read: ['AI đọc tài liệu', 'Read with AI', 'AI 读取文件'],
+  original: ['Tải bản gốc', 'Download original', '下载原件'],
+  extracted: ['Thông tin trích xuất (chưa được duyệt)', 'Extracted information (not approved)', '提取内容（尚未审批）'],
+  manual: ['AI chưa đọc được. Chuyên viên cần đối chiếu bản gốc; bạn có thể thử lại hoặc gửi ảnh rõ hơn.', 'AI could not read this. An expert must review the original; retry or send a clearer image.', 'AI 无法读取。专家需核对原件，请重试或上传更清晰的图片。'],
+  pending: ['Chưa tải tài liệu.', 'No documents uploaded.', '尚未上传文件。'],
+  confirm: ['Tôi đã kiểm tra tài liệu, thông tin AI đọc và xác nhận gửi chuyên viên.', 'I have checked the documents and AI text and confirm submission to an expert.', '我已检查文件和 AI 提取内容，确认提交专家。'],
+  submit: ['Gửi chuyên viên duyệt cấp 1', 'Submit for first review', '提交一级审核'],
+  note: ['Ghi chú / thông tin cần bổ sung', 'Notes / additional information', '备注 / 补充信息'],
+  status: ['Trạng thái hồ sơ', 'Review status', '档案状态'],
+  error: ['Chưa thực hiện được. Kiểm tra kết nối và thử lại.', 'Unable to complete this. Check your connection and retry.', '暂时无法完成，请检查连接并重试。'],
+  saved: ['Đã gửi hồ sơ. Chờ EXPERT duyệt cấp 1.', 'Submitted. Waiting for EXPERT first review.', '已提交，等待 EXPERT 一级审核。'],
+  busy: ['Đang xử lý…', 'Processing…', '处理中…'],
+  sent: ['Đã gửi duyệt • Bản gốc được giữ để đối chiếu', 'Submitted • Original retained for review', '已提交 • 保留原件用于核对'],
+  draft: ['Tệp nháp • Chưa gửi duyệt', 'Draft • Not submitted', '草稿 • 尚未提交'],
+  page: ['Trang', 'Page', '页'],
+  verify: ['Tôi đã đối chiếu toàn bộ bản gốc và xác nhận nội dung chỉ định trước khi duyệt cấp 1.', 'I verified all originals and confirmed the medical instructions before first approval.', '我已核对全部原件并确认医嘱内容，方可完成一级审核。'],
+  retry: ['Thử tạo lộ trình nháp lại', 'Retry plan generation', '重试生成计划草稿'],
+  ready: ['Đã duyệt cấp 1. AI sẽ tạo bản nháp để EXPERT kiểm tra cấp 2 trước khi kích hoạt.', 'First review approved. AI prepares a draft for EXPERT second review before activation.', '一级审核已通过。AI 将生成草稿，由 EXPERT 二次审核后激活。'],
+  plan: ['Mở lộ trình', 'Open plan', '打开计划'],
+  requirements: ['Cần tài liệu đính kèm và đồng ý duyệt chuyên môn khi đăng ký theo chỉ định y tế.', 'Medical registration requires attached documents and consent to expert review.', '按医嘱注册需添加附件并同意专家审核。'],
+};
+export function useMedicalCopy() {
+  const { lang } = usePreferences();
+  return (key) => copy[key]?.[lang === 'en' ? 1 : lang === 'zh' ? 2 : 0] || key;
+}

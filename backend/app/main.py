@@ -229,6 +229,8 @@ app.add_middleware(
 )
 
 API = "/api/v1"
+from app.routers import medical
+app.include_router(medical.router, prefix=API)
 app.include_router(auth.router,     prefix=API)
 app.include_router(catalog.router,  prefix=API)
 app.include_router(tracking.router, prefix=API)

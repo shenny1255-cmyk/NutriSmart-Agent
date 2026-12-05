@@ -40,8 +40,7 @@ from app.services import consent, guardrails, privacy
 USER_SUBMITTED_MAX_CHARS = 4000
 USER_SUBMITTED_FIELD_MAX_CHARS = 1000
 MEDICAL_DISCLAIMER = (
-    "Chuyên gia duyệt mức năng lượng mục tiêu và hướng dẫn dinh dưỡng chung, "
-    "KHÔNG duyệt từng món ăn cụ thể trong thực đơn."
+    "EXPERT đối chiếu hồ sơ và chỉ định ở cấp 1; kiểm tra, chỉnh sửa và phê duyệt lộ trình AI ở cấp 2 trước khi kích hoạt."
 )
 
 
