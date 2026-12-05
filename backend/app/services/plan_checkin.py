@@ -420,7 +420,7 @@ def program_summary(
         PlanDailyProgress.series_id == series.id,
         PlanDailyProgress.user_id == user.id,
     ).all()
-    checked_count = sum(len(cast(list[str], row.checked_items)) for row in progress_rows)
+    checked_count = sum(len([key for key in cast(list[str], row.checked_items) if key != "meal:3"]) for row in progress_rows)
     planned_item_count = sum(period_lengths(series)) * len(
         ("meal:0", "meal:1", "meal:2", "exercise")
     )

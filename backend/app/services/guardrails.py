@@ -639,7 +639,10 @@ def validate_plan_for_activation(
             reasons.append(_w("DANGER", "INVALID_DAY", f"Ngày {day_idx} không hợp lệ."))
             continue
         meals = day.get("meals") or []
-        if not isinstance(meals, list) or len(meals) != 3:
+        if not isinstance(meals, list) or not (len(meals) == 3 or (
+            len(meals) == 4 and isinstance(meals[3], dict) and meals[3].get('optional') is True
+            and str(meals[3].get('type', '')).casefold() in ('phụ', 'snack')
+        )):
             reasons.append(_w("DANGER", "INVALID_MEALS", f"Ngày {day_idx} phải có đúng 3 bữa."))
             continue
 

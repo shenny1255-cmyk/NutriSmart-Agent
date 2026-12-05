@@ -26,6 +26,7 @@ def _find_or_create_vision_food(db: Session, payload: MealLogIn) -> Food:
     values = {
         "calories_kcal": round(payload.calories_kcal, 2), "protein_g": round(payload.protein_g, 2),
         "carb_g": round(payload.carb_g, 2), "fat_g": round(payload.fat_g, 2),
+        "fiber_g": round(payload.fiber_g, 2) if payload.fiber_g is not None else None,
     }
     food = (
         db.query(Food)
@@ -179,7 +180,7 @@ def log_meal(
                                 f"({MAX_MEAL_KCAL} kcal). Vui lòng kiểm tra lại khẩu phần.")
         payload = payload.model_copy(update={
             "calories_kcal": sums["energy_kcal"], "protein_g": sums["protein_g"], "carb_g": sums["carb_g"],
-            "fat_g": sums["fat_g"], "quantity": 1.0,
+            "fat_g": sums["fat_g"], "fiber_g": sums["fiber_g"], "quantity": 1.0,
         })
 
     try:

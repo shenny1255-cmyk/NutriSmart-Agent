@@ -46,6 +46,7 @@ CRAWL_DISABLED_MSG = "Chức năng cào web tự động đã được tắt. H�
 router = APIRouter(prefix="/expert", tags=["expert"])
 
 expert_only = Depends(require_role("EXPERT"))
+expert_reader = Depends(require_role("EXPERT", "ADMIN"))
 
 
 @router.get("/vision-feedback", response_model=list[VisionFeedbackReviewOut])
@@ -108,7 +109,7 @@ def update_few_shot(
 
 
 @router.get("/documents/pending", response_model=list[DocumentOut])
-def pending_documents(db: Session = Depends(get_db), _: User = expert_only):
+def pending_documents(db: Session = Depends(get_db), _: User = expert_reader):
     """Tài liệu đang chờ duyệt."""
     return (
         db.query(Document)
@@ -122,7 +123,7 @@ def pending_documents(db: Session = Depends(get_db), _: User = expert_only):
 def preview_document(
     doc_id: UUID,
     db: Session = Depends(get_db),
-    _: User = expert_only,
+    _: User = expert_reader,
 ):
     """Xem trước tiêu đề, nội dung bóc tách và các đoạn chunks dự kiến sẽ được index RAG."""
     doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).first()  # type: ignore
@@ -588,7 +589,7 @@ def _preceding_user_question(db: Session, session_id, message_id: int) -> str | 
 def list_chat_flags(
     status: str = Query("PENDING", pattern="^(PENDING|RESOLVED|DISMISSED|ALL)$"),
     db: Session = Depends(get_db),
-    _: User = expert_only,
+    _: User = expert_reader,
 ):
     """Danh sách tin nhắn AI bị người dùng gắn cờ kèm ngữ cảnh hỏi-đáp đã ẩn danh PII."""
     from app.routers.chat import _citations_by_message
@@ -628,7 +629,7 @@ def list_chat_flags(
                 expert_reply=flag.expert_reply,  # type: ignore[arg-type]
                 expert_note=flag.expert_note,  # type: ignore[arg-type]
                 add_to_rag=bool(flag.add_to_rag),
-                user_health_summary=_anonymized_health_summary(owner),
+                user_health_summary={} if _.role == "ADMIN" else _anonymized_health_summary(owner),
                 created_at=flag.created_at,  # type: ignore[arg-type]
                 resolved_at=flag.resolved_at,  # type: ignore[arg-type]
             )

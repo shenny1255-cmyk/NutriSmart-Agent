@@ -285,6 +285,7 @@ def them_bua_an(db: Session, user: User, payload: ManualMealIn) -> MealLogOut:
                 protein_g=payload.protein_g,
                 carb_g=payload.carb_g,
                 fat_g=payload.fat_g,
+                fiber_g=payload.fiber_g,
                 source="Người dùng nhập",
             )
             db.add(food)
@@ -320,6 +321,7 @@ def them_bua_an(db: Session, user: User, payload: ManualMealIn) -> MealLogOut:
         protein_g=round(float(food.protein_g or 0) * float(log.quantity), 1) if food.protein_g is not None else None,
         carb_g=round(float(food.carb_g or 0) * float(log.quantity), 1) if food.carb_g is not None else None,
         fat_g=round(float(food.fat_g or 0) * float(log.quantity), 1) if food.fat_g is not None else None,
+        fiber_g=round(float(food.fiber_g) * float(log.quantity), 1) if food.fiber_g is not None else None,
         log_date=log.log_date,  # type: ignore
         source_type=cast(str | None, log.source_type),
         plan_synced=synced is not None,
@@ -328,7 +330,7 @@ def them_bua_an(db: Session, user: User, payload: ManualMealIn) -> MealLogOut:
 
 def danh_sach_bua_an(db: Session, user: User, ngay: date) -> list[MealLogOut]:
     rows = (
-        db.query(MealLog, Food.name, Food.protein_g, Food.carb_g, Food.fat_g)  # type: ignore
+        db.query(MealLog, Food.name, Food.protein_g, Food.carb_g, Food.fat_g, Food.fiber_g)  # type: ignore
         .outerjoin(Food, Food.id == MealLog.food_id)  # type: ignore
         .filter(MealLog.user_id == user.id, MealLog.log_date == ngay)  # type: ignore
         .order_by(MealLog.logged_at)
@@ -356,11 +358,11 @@ def danh_sach_bua_an(db: Session, user: User, ngay: date) -> list[MealLogOut]:
             meal_type=str(m.meal_type),  # type: ignore
             quantity=float(m.quantity),
             calories_kcal=float(m.calories_kcal),
-            **meal_log_nutrition(m, (prot, carb, fat), planned.get(m.source_progress_id, [])),
+            **meal_log_nutrition(m, (prot, carb, fat, fiber), planned.get(m.source_progress_id, [])),
             log_date=m.log_date,  # type: ignore
             source_type=cast(str | None, m.source_type),
         )
-        for m, ten, prot, carb, fat in rows
+        for m, ten, prot, carb, fat, fiber in rows
     ]
 
 
@@ -372,7 +374,7 @@ def meal_log_nutrition(log, catalog_values, planned_meals):
     nutrition = description.get("nutrition") or {}
     partial = set(description.get("nutrition_partial") or [])
     output = {}
-    for field, catalog in zip(("protein_g", "carb_g", "fat_g", "fiber_g"), (*catalog_values, None)):
+    for field, catalog in zip(("protein_g", "carb_g", "fat_g", "fiber_g"), (*catalog_values, *([None] if len(catalog_values) == 3 else []))):
         if catalog is not None:
             output[field] = round(float(catalog) * float(log.quantity), 1)
         else:

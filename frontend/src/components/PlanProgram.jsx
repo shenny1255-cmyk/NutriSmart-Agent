@@ -1,3 +1,4 @@
+import { requiredPlanKeys, isPlanDayComplete } from '../lib/planCompletion.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { usePreferences } from '../lib/preferences.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -32,7 +33,7 @@ function fireConfetti() {
 }
 
 const PLAN_JOB_KEY = 'nutrismart_plan_job';
-const ITEM_KEYS = ['meal:0', 'meal:1', 'meal:2', 'exercise'];
+const ITEM_KEYS = ['meal:0', 'meal:1', 'meal:2', 'meal:3', 'exercise'];
 
 function readStorage(key) {
   try {
@@ -421,7 +422,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const exercise = backendTarget > 0
     ? { ...parsedExercise, calories: Math.round(backendTarget) }
     : parsedExercise;
-  const totalItems = (day?.meals?.length || 0) + (day?.exercise ? 1 : 0);
+  const requiredItems = requiredPlanKeys(day);
+  const totalItems = requiredItems.length;
+  const requiredChecked = requiredItems.filter(key => checkedItems.includes(key)).length;
+  const isDayDone = isPlanDayComplete;
   const canSwapMeal = !progressLocked && plan?.status === 'ACTIVE' && plan.content?.schedule_version === 1
     && !plan.expert_reviewed && progressStatus !== 'COMPLETED' && activeDate === todayKey();
 
@@ -444,7 +448,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     let streak = 0;
     const sortedDates = [...periodDates].filter((d) => d <= todayKey()).sort().reverse();
     for (const d of sortedDates) {
-      if (statusByDate[d] === 'COMPLETED' || (checkedByDate[d] && checkedByDate[d].length >= totalItems && totalItems > 0)) {
+      if (statusByDate[d] === 'COMPLETED' || (checkedByDate[d] && isDayDone(plan?.content?.days?.[planDayIndex(plan, d)], checkedByDate[d]))) {
         streak += 1;
       } else if (d < todayKey()) {
         break;
@@ -469,7 +473,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     setCheckedByDate((current) => ({ ...current, [result.progress_date]: result.checked_items }));
     setDiaryByDate((current) => ({ ...current, [result.progress_date]: result.diary_items || [] }));
     setStatusByDate((current) => ({ ...current, [result.progress_date]: result.status }));
-    if (result.status === 'COMPLETED' || (result.checked_items && result.checked_items.length >= totalItems && totalItems > 0)) {
+    if (result.status === 'COMPLETED' || (result.checked_items && isDayDone(day, result.checked_items))) {
       fireConfetti();
     }
   }
@@ -800,7 +804,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                     </div>
                     {progressStatus === 'COMPLETED' && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong">
-                        <CheckCircle2 size={14} /> {progressLabel(progressStatus, checkedItems.length, totalItems)}
+                        <CheckCircle2 size={14} /> {progressLabel(progressStatus, requiredChecked, totalItems)}
                       </span>
                     )}
                   </div>
@@ -821,7 +825,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       <LockKeyhole size={15} />{' '}{tr("Đợt này đã khóa nên không còn nhận thay đổi.")}{' '}</p>
                   )}
 
-                  {checkedItems.length === totalItems && totalItems > 0 && (
+                  {requiredChecked === totalItems && totalItems > 0 && (
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft/40 p-4 shadow-sm transition-all duration-300">
                       <div className="flex items-center gap-3">
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-strong text-xl text-white shadow-sm">
@@ -846,6 +850,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       <span className="font-semibold text-ink">{tr("Mẹo:")}</span>{' '}{tr("Khi bạn ghi món ăn hoặc buổi tập trong")}{' '}
                       <Link to="/diary" className="font-semibold text-accent-strong hover:underline">{tr("Nhật ký")}</Link>{' '}{tr("hàng ngày, Lộ trình sẽ tự đánh dấu bữa ăn, và tự đánh dấu vận động khi buổi tập đủ kcal của bài tập hôm đó.")}{' '}</span>
                   </p>
+                  <p className="mb-3 text-xs text-muted">{tr('Bữa phụ không bắt buộc; bỏ qua không ảnh hưởng kết quả hoàn thành ngày.')}</p>
                   <ol className="relative space-y-1 border-l-2 border-rule-2 pl-5 marker:content-none">
                     {(day.meals || []).map((meal, index) => (
                       <ProgressItem
@@ -856,13 +861,17 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         disabled={progressLocked}
                         onToggle={() => toggleItem(`meal:${index}`)}
                         title={localizePlanText(meal.name, lang)}
-                        tag={localizePlanText(meal.type, lang)}
+                        tag={meal.optional || /phụ|snack/i.test(meal.type || '') ? tr('Bữa phụ · tùy chọn') : localizePlanText(meal.type, lang)}
                         trailing={`${meal.kcal} kcal`}
                         meal={meal}
-                        onSwap={canSwapMeal && !progressBusy && !checkedItems.includes(`meal:${index}`)
+                        onSwap={index < 3 && canSwapMeal && !progressBusy && !checkedItems.includes(`meal:${index}`)
                           ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
                       />
                     ))}
+                    {(day.meals || []).length < 4 && <li className="rounded-md bg-paper-3 p-4 text-sm">
+                      <strong>{tr('Bữa phụ · tùy chọn')}</strong>
+                      <p className="mt-1 text-xs text-muted">{tr('Lộ trình này chưa có gợi ý bữa phụ phù hợp. Bạn vẫn có thể ghi bữa phụ trong Nhật ký.')}</p>
+                    </li>}
                     {day.exercise && (() => {
                       const burnedToday = burnedByDate[activeDate] || 0;
                       const syncedFromDiary = checkedItems.includes('exercise')

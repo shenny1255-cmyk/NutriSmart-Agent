@@ -506,6 +506,7 @@ class Food(Base):
     protein_g: float = Column(Numeric(6, 2), default=0)  # type: ignore
     carb_g: float    = Column(Numeric(6, 2), default=0)  # type: ignore
     fat_g: float     = Column(Numeric(6, 2), default=0)  # type: ignore
+    fiber_g         = Column(Numeric(6, 2), nullable=True)
     source: str      = Column(String(100), default="AI Gemini")  # type: ignore
 
 

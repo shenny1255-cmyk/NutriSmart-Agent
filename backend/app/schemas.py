@@ -548,7 +548,7 @@ class PlanExtendIn(BaseModel):
     additional_months: int = Field(ge=1, le=11)
 
 
-PlanItemKey = Literal["meal:0", "meal:1", "meal:2", "exercise"]
+PlanItemKey = Literal["meal:0", "meal:1", "meal:2", "meal:3", "exercise"]
 
 
 class PlanProgressIn(BaseModel):
@@ -682,6 +682,7 @@ class FoodOut(BaseModel):
     protein_g: float | None = None
     carb_g: float | None = None
     fat_g: float | None = None
+    fiber_g: float | None = Field(default=None, ge=0, le=500)
 
 
 
@@ -738,6 +739,7 @@ class ManualMealIn(BaseModel):
     protein_g: float = Field(default=0.0, ge=0, le=500)
     carb_g: float = Field(default=0.0, ge=0, le=1000)
     fat_g: float = Field(default=0.0, ge=0, le=500)
+    fiber_g: float | None = Field(default=None, ge=0, le=500)
     meal_type: Literal["BREAKFAST", "LUNCH", "DINNER", "SNACK"] = "LUNCH"
     quantity: float = Field(default=1.0, ge=0.5, le=20)
     log_date: MealDate = None
@@ -1075,7 +1077,7 @@ class VisionComponentOut(BaseModel):
     source: Literal["FCT", "AI_ESTIMATE"]
     fct_code: str | None = None
     fct_name: str | None = None
-    per_100g: dict[str, float]
+    per_100g: dict[str, float | None]
 
 
 class VisionComponentIn(BaseModel):
@@ -1129,6 +1131,7 @@ class MealAnalyzeOut(BaseModel):
     protein_g: float | None = None
     carb_g: float | None = None
     fat_g: float | None = None
+    fiber_g: float | None = Field(default=None, ge=0, le=500)
     description: str | None = None
     confidence: float = Field(default=0, ge=0, le=1)
     warnings: list[GuardWarningOut] = []
@@ -1146,6 +1149,7 @@ class MealLogIn(BaseModel):
     protein_g: float = Field(default=0.0, ge=0, le=500)
     carb_g: float = Field(default=0.0, ge=0, le=1000)
     fat_g: float = Field(default=0.0, ge=0, le=500)
+    fiber_g: float | None = Field(default=None, ge=0, le=500)
     meal_type: Literal["BREAKFAST", "LUNCH", "DINNER", "SNACK"] = "LUNCH"
     quantity: float = Field(default=1.0, gt=0, le=20)
     log_date: MealDate = None

@@ -101,9 +101,11 @@ def test_upload_review_generation_and_second_approval(accounts, monkeypatch):
 
 def test_admin_has_no_management_or_expert_routes(accounts):
     admin=accounts[3]
-    for method,path in [('get','/api/v1/expert/documents/pending'),('get','/api/v1/admin/users'),('get','/api/v1/expert/chat-flags'),('post','/api/v1/plans/generate'),('get','/api/v1/medical/documents')]:
+    for method,path in [('post','/api/v1/plans/generate'),('get','/api/v1/medical/documents')]:
         assert getattr(client,method)(path,headers=admin[1]).status_code==403,path
     assert client.get('/api/v1/admin/audit',headers=admin[1]).status_code==200
+    for path in ['/api/v1/expert/documents/pending','/api/v1/expert/chat-flags','/api/v1/admin/users']:
+        assert client.get(path,headers=admin[1]).status_code==200
 
 
 def test_log_cannot_expose_medical_text():

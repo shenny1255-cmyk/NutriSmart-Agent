@@ -192,6 +192,7 @@ export default function MealScan() {
   const kcalVal = hasComponents ? sums.kcal : Math.round(baseKcal * portion);
   const proteinVal = hasComponents ? sums.protein : (result?.protein_g ? Math.round(result.protein_g * portion * 10) / 10 : null);
   const carbVal = hasComponents ? sums.carb : ((result?.carb_g ?? result?.carbs_g) ? Math.round((result.carb_g ?? result.carbs_g) * portion * 10) / 10 : null);
+  const fiberVal = hasComponents ? sums.fiber : (result?.fiber_g != null ? Math.round(result.fiber_g * portion * 10) / 10 : null);
   const fatVal = hasComponents ? sums.fat : (result?.fat_g ? Math.round(result.fat_g * portion * 10) / 10 : null);
 
   return (
@@ -407,6 +408,7 @@ export default function MealScan() {
             <Macro label="Protein" value={proteinVal} unit="g" />
             <Macro label="Carb" value={carbVal} unit="g" />
             <Macro label="Fat" value={fatVal} unit="g" />
+              <Macro label={tr("Chất xơ")} value={fiberVal} unit="g" />
           </dl>
 
           <WarningList warnings={result.warnings} showDisclaimer />
@@ -441,6 +443,7 @@ export default function MealScan() {
                       protein_g: proteinVal ?? 0,
                       carb_g: carbVal ?? 0,
                       fat_g: fatVal ?? 0,
+                      fiber_g: fiberVal,
                       quantity: 1,
                       meal_type: mealType,
                       ...(result.scan_id ? {
@@ -453,6 +456,7 @@ export default function MealScan() {
                       protein_g: result.protein_g ?? 0,
                       carb_g: result.carb_g ?? result.carbs_g ?? 0,
                       fat_g: result.fat_g ?? 0,
+                      fiber_g: result.fiber_g ?? null,
                       quantity: portion,
                       meal_type: mealType,
                     });

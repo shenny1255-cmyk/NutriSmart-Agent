@@ -20,9 +20,9 @@ Khi người dùng hiện có đổi mục tiêu sang MEDICAL trong Hồ sơ, po
 |---|---|
 | USER | Hồ sơ, tài liệu của mình, nhật ký, lộ trình được phép sử dụng |
 | EXPERT | Duyệt bài viết/tài liệu sức khỏe, phản hồi AI, hồ sơ cấp 1 và lộ trình cấp 2; không tự duyệt hồ sơ của mình |
-| ADMIN | Chỉ đọc/lọc nhật ký hệ thống; không quản lý tài khoản/danh mục, không sửa hay duyệt nội dung |
+| ADMIN | Đọc/lọc nhật ký hệ thống; xem bài viết chờ duyệt và AI bị báo cáo ở chế độ chỉ đọc; tạo/xóa tài khoản và đổi vai trò USER/EXPERT/ADMIN. Không duyệt nội dung sức khỏe, hồ sơ y tế hoặc lộ trình. |
 
-Backend kiểm tra vai trò thực tế từ DB, không tin vai trò lưu trong trình duyệt. ADMIN được gọi GET /auth/me để hiển thị phiên đăng nhập và GET /admin/audit; các API có xác thực khác bị chặn. Nhật ký trả về chỉ thông tin thao tác và metadata cho phép, loại nội dung sức khỏe khỏi before/after.
+Backend kiểm tra vai trò thực tế từ DB, không tin vai trò lưu trong trình duyệt. ADMIN được gọi GET /auth/me, GET /admin/audit, các API quản lý tài khoản /admin/users, GET /expert/documents/pending, GET /expert/documents/{id}/preview và GET /expert/chat-flags. Các API quyết định chuyên môn vẫn yêu cầu EXPERT; admin không được đọc bản gốc hồ sơ y tế. Đổi vai trò tăng token_version để buộc tài khoản đích đăng nhập lại. Nhật ký trả về chỉ thông tin thao tác và metadata cho phép, loại nội dung sức khỏe khỏi before/after.
 
 ## Tài liệu riêng tư
 

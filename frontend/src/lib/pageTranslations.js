@@ -4,6 +4,9 @@ import { authDictionary } from './authTranslations.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
+  "Lộ trình này chưa có gợi ý bữa phụ phù hợp. Bạn vẫn có thể ghi bữa phụ trong Nhật ký.": ["This plan has no suitable snack suggestion yet. You can still log a snack in the diary.", "此计划暂无适合的加餐建议，您仍可在日记中记录加餐。"],
+  "Bữa phụ · tùy chọn": ["Snack · optional", "加餐 · 可选"],
+  "Bữa phụ không bắt buộc; bỏ qua không ảnh hưởng kết quả hoàn thành ngày.": ["Snacks are optional; skipping one does not affect daily completion.", "加餐为可选，跳过不影响当天完成情况。"],
   ...authDictionary,
   "Hồ sơ & tài liệu đính kèm": ["Medical records & attachments", "医疗档案与附件"],
   "Đổi món": ["Swap meal", "更换餐食"],

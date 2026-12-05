@@ -16,6 +16,7 @@ export function portionTotals(items) {
     protein: Math.round(sum('protein_g') * 10) / 10,
     carb: Math.round(sum('carb_g') * 10) / 10,
     fat: Math.round(sum('fat_g') * 10) / 10,
+    fiber: items.length && items.every(item => item.per_100g.fiber_g != null) ? Math.round(sum('fiber_g') * 10) / 10 : null,
   };
 }
 
@@ -64,6 +65,7 @@ export default function PortionAdjuster({ items, onChange }) {
           protein_g: food.protein_g ?? 0,
           carb_g: food.carb_g ?? 0,
           fat_g: food.fat_g ?? 0,
+          fiber_g: food.fiber_g ?? null,
         },
       }]);
     }

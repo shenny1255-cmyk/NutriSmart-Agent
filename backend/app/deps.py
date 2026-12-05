@@ -10,12 +10,21 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def enforce_admin_scope(role: str, method: str, path: str) -> None:
-    """ADMIN chỉ đọc nhật ký; quyền chuyên môn chỉ dành cho EXPERT."""
-    allowed = method == "GET" and path.rstrip("/") in (
-        "/api/v1/admin/audit", "/api/v1/auth/me",
+    """ADMIN quản trị tài khoản và đọc hàng chờ; không có quyền quyết định chuyên môn."""
+    import re
+    path = path.rstrip('/')
+    allowed = method == 'GET' and path in (
+        '/api/v1/admin/audit', '/api/v1/auth/me', '/api/v1/admin/users',
+        '/api/v1/expert/documents/pending', '/api/v1/expert/chat-flags',
     )
-    if role == "ADMIN" and not allowed:
-        raise HTTPException(403, "ADMIN chỉ được đọc nhật ký hệ thống.")
+    identifier = r'[0-9a-fA-F-]{36}'
+    allowed = allowed or (method == 'GET' and re.fullmatch(r'/api/v1/expert/documents/' + identifier + r'/preview', path))
+    allowed = allowed or (method == 'POST' and path == '/api/v1/admin/users')
+    allowed = allowed or (method == 'DELETE' and path == '/api/v1/admin/users/bulk-delete')
+    allowed = allowed or (method == 'DELETE' and re.fullmatch(r'/api/v1/admin/users/' + identifier, path))
+    allowed = allowed or (method == 'PATCH' and re.fullmatch(r'/api/v1/admin/users/' + identifier + r'/role', path))
+    if role == 'ADMIN' and not allowed:
+        raise HTTPException(403, 'ADMIN không có quyền thực hiện thao tác chuyên môn này.')
 
 
 def get_db():
