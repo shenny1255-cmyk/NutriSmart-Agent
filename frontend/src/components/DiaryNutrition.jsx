@@ -2,20 +2,25 @@ import { usePageTranslation } from '../lib/pageTranslations.js';
 import { nutritionChart } from '../lib/nutritionChart.js';
 
 const colors = ['#3CBC92', '#FFBD43', '#9381E8', '#2DB6C2'];
+const ringColors = [...colors.slice(0, 3), '#83938D'];
 
 export default function DiaryNutrition({ meals, calories, today = true }) {
   const { lang, locale } = usePageTranslation();
   const i = lang === 'en' ? 1 : lang === 'zh' ? 2 : 0;
   const text = (...values) => values[i];
-  const { rows, shares } = nutritionChart(meals);
+  const { rows, shares, unattributedCalories, inconsistent } = nutritionChart(meals, calories);
   const format = (value, digits = 1) => value == null ? '—'
     : new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
-  const first = shares[0], second = first + shares[1];
+  let end = 0;
+  const stops = shares.map((share, index) => {
+    const start = end; end += share;
+    return `${ringColors[index]} ${start}% ${end}%`;
+  });
   const gradient = shares.some((share) => share > 0)
-    ? `conic-gradient(${colors[0]} 0% ${first}%, ${colors[1]} ${first}% ${second}%, ${colors[2]} ${second}% 100%)`
+    ? `conic-gradient(${stops.join(', ')})`
     : undefined;
   const labels = [
-    'Protein', text('Carbohydrate', 'Carbohydrate', '碳水化合物'),
+    text('Protein', 'Protein', '蛋白质'), text('Carbohydrate', 'Carbohydrate', '碳水化合物'),
     text('Chất béo', 'Fat', '脂肪'), text('Chất xơ', 'Fiber', '膳食纤维'),
   ];
   const title = today ? text('Dinh dưỡng hôm nay', "Today's nutrition", '今日营养')
@@ -25,9 +30,11 @@ export default function DiaryNutrition({ meals, calories, today = true }) {
     <section aria-label={title} className="rounded-xl bg-paper-2 p-4 shadow-hairline sm:p-5">
       <h2 className="font-display text-xl font-bold">{title}</h2>
       <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
-        <div className="relative h-28 w-28 shrink-0 rounded-full bg-paper-3"
+        <div className="relative h-32 w-32 shrink-0 rounded-full bg-paper-3"
           style={{ backgroundImage: gradient }}
-          role="img" aria-label={text('Tỷ lệ năng lượng từ các chất đã có dữ liệu', 'Energy shares from known nutrients', '已知营养素的能量占比')}>
+          role="img" aria-label={inconsistent
+            ? text('Kcal và dinh dưỡng chưa khớp, chưa thể phân bổ tỷ lệ', 'Calories and nutrients disagree; proportions unavailable', '热量与营养数据不一致，暂无法显示比例')
+            : [labels[0], labels[1], labels[2], text('Chưa xác định', 'Unattributed', '未确定')].map((label, index) => `${label}: ${format(shares[index])}%`).join(', ')}>
           <div className="absolute inset-[14px] flex flex-col items-center justify-center rounded-full bg-paper-2">
             <strong className="font-display text-xl">{format(calories, 0)}</strong>
             <span className="text-xs text-ink-2">kcal</span>
@@ -48,11 +55,22 @@ export default function DiaryNutrition({ meals, calories, today = true }) {
           ))}
         </dl>
       </div>
+      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+        {shares.some(share => share > 0) && [labels[0], labels[1], labels[2], text('Chưa xác định', 'Unattributed', '未确定')].map((label,index) => (
+          <span key={label} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{backgroundColor:ringColors[index]}} aria-hidden="true" />{label} {format(shares[index])}%</span>
+        ))}
+      </div>
       <p className="mt-3 text-xs text-ink-2">
-        {text('Thanh so sánh gram giữa các chất. Vòng màu biểu thị tỷ lệ kcal từ protein, carbohydrate và chất béo đã có dữ liệu.',
-          'Bars compare grams across nutrients. Ring colors show calorie shares from protein, carbohydrate and fat with available data.',
-          '横条比较各营养素的克数。圆环颜色显示已知蛋白质、碳水化合物和脂肪的能量占比。')}
+        {text('Vòng tròn theo tổng kcal đã ghi; quy đổi protein/carb 4 kcal/g, chất béo 9 kcal/g. Thanh ngang so sánh gram, không phải % mục tiêu.',
+          'Ring uses logged calories: protein/carbs 4 kcal/g, fat 9 kcal/g. Bars compare grams, not goal completion.',
+          '圆环以已记录总热量为基准：蛋白质/碳水 4 千卡/克，脂肪 9 千卡/克。横条比较克数，并非目标完成率。')}
       </p>
+      {unattributedCalories > 1 && <p className="mt-1 text-xs text-warning-strong">{text(
+        `${format(unattributedCalories,0)} kcal chưa phân bổ được cho các chất (phần xám); không tự suy ra gram còn thiếu.`,
+        `${format(unattributedCalories,0)} kcal cannot be assigned to nutrients (gray); missing grams are not inferred.`,
+        `${format(unattributedCalories,0)} 千卡尚无法分配到营养素（灰色）；不推算缺失克数。`,
+      )}</p>}
+      {inconsistent && <p className="mt-1 text-xs text-warning-strong">{text('Tổng kcal quy đổi từ các chất vượt kcal đã ghi. Cần kiểm tra dữ liệu món ăn trước khi hiển thị tỷ lệ.', 'Calculated macro calories exceed logged calories. Check meal data before displaying proportions.', '营养素换算热量超过已记录热量，请核对餐食数据后再显示比例。')}</p>}
       {rows.some((row) => row.incomplete) && (
         <p className="mt-1 text-xs text-warning-strong">
           {text('* Chưa đủ dữ liệu cho một số thành phần. — là chưa xác định.',

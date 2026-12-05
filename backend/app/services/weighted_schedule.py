@@ -55,6 +55,9 @@ def make_schedule(candidates, days, target, food_preferences=(), exercise_prefer
         raise ValueError('Danh mục món ăn hoặc vận động trống.')
     food_preferences = list(food_preferences or [])
     exercise_preferences = list(exercise_preferences or [])
+    # Tính một lần mỗi tên trong yêu cầu; không chuẩn hóa lại hàng trăm nghìn tổ hợp.
+    food_match = {name: matches(name, food_preferences) for name in {m['name'] for day in candidates for m in day['meals']}}
+    exercise_match = {ex['name']: matches(ex['name'], exercise_preferences) for ex in exercises.values()}
     food_flags = [True] * (round(days * 3 * .3) if food_preferences else 0)
     food_flags += [False] * (days * 3 - len(food_flags))
     ex_flags = [True] * (round(days * .7) if exercise_preferences else 0)
@@ -70,7 +73,7 @@ def make_schedule(candidates, days, target, food_preferences=(), exercise_prefer
         for i, pool in enumerate(pools):
             items = list(pool.items()); rng.shuffle(items)
             flag = food_flags[d * 3 + i]
-            items.sort(key=lambda kv: (used[kv[0]], bool(food_preferences) and matches(kv[1]['name'], food_preferences) != flag))
+            items.sort(key=lambda kv: (used[kv[0]], bool(food_preferences) and food_match[kv[1]['name']] != flag))
             options.append(items[:10])
         combos = []
         for a in options[0]:
@@ -81,24 +84,24 @@ def make_schedule(candidates, days, target, food_preferences=(), exercise_prefer
                     kcal = sum(float(x[1]['kcal']) for x in trio)
                     if not target * .8 <= kcal <= target * 1.2: continue
                     if kcal < minimum_candidate_kcal: continue
-                    combos.append((trio, (sum(used[x[0]] for x in trio), sum(bool(food_preferences) and matches(x[1]['name'], food_preferences) != food_flags[d*3+i] for i,x in enumerate(trio)), abs(kcal-target))))
+                    combos.append((trio, (sum(used[x[0]] for x in trio), sum(bool(food_preferences) and food_match[x[1]['name']] != food_flags[d*3+i] for i,x in enumerate(trio)), abs(kcal-target))))
         if not combos:
             # Use intact validated days when recombining cannot satisfy the calorie band.
             for cand in candidates:
                 trio = tuple((meal_key(m['name']), m) for m in cand['meals'])
-                combos.append((trio,(sum(used[x[0]] for x in trio),sum(bool(food_preferences) and matches(x[1]['name'], food_preferences) != food_flags[d*3+i] for i,x in enumerate(trio)),0)))
+                combos.append((trio,(sum(used[x[0]] for x in trio),sum(bool(food_preferences) and food_match[x[1]['name']] != food_flags[d*3+i] for i,x in enumerate(trio)),0)))
         rng.shuffle(combos)
         trio = min(combos, key=lambda x:x[1])[0]
         meals = []
         for key, m in trio:
             repeat_count += int(used[key] > 0)
             used[key] += 1
-            food_hits += int(matches(m['name'], food_preferences))
+            food_hits += int(food_match[m['name']])
             meals.append(deepcopy(m))
         exs = list(exercises.items()); rng.shuffle(exs)
-        ex_key, ex = min(exs, key=lambda kv: (bool(exercise_preferences) and matches(kv[1]['name'], exercise_preferences) != ex_flags[d], bool(output) and norm(output[-1]['exercise']['name']) == kv[0], ex_used[kv[0]]))
+        ex_key, ex = min(exs, key=lambda kv: (bool(exercise_preferences) and exercise_match[kv[1]['name']] != ex_flags[d], bool(output) and norm(output[-1]['exercise']['name']) == kv[0], ex_used[kv[0]]))
         ex_used[ex_key] += 1
-        exercise_hits += int(matches(ex['name'], exercise_preferences))
+        exercise_hits += int(exercise_match[ex['name']])
         output.append({'meals': meals, 'exercise': deepcopy(ex)})
     return {'schedule_version': 1, 'days': output, 'allocation': {
         'meal_preference_target': .3 if food_preferences else 0,

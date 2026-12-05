@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings
+from pydantic import Field
 
 
 class Settings(BaseSettings):
@@ -45,6 +46,9 @@ class Settings(BaseSettings):
 
     # Sinh lộ trình 7 ngày bằng LLM - JSON dài, máy yếu có thể mất 3-5 phút
     PLAN_LLM_TIMEOUT_SECONDS: float = 420.0
+    # Ngân sách gọi AI chung; không lặp nhiều đợt khi model đã lỗi/quá hạn.
+    PLAN_JOB_BUDGET_SECONDS: float = Field(default=240.0, ge=30, le=600)
+    PLAN_PROGRAM_MAX_BATCHES: int = Field(default=2, ge=1, le=4)
 
     # Job check-in 14 ngày: reconcile kỳ quá hạn và sinh feedback đang chờ.
     PLAN_CHECKIN_INTERVAL_MINUTES: int = 30

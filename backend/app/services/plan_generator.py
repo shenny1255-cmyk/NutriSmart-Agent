@@ -975,18 +975,25 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
 
     candidates = []
     avoid = list(previous_meals or [])
-    batches = min(4, max(2, (program_days + 6) // 7))
+    batches = min(settings.PLAN_PROGRAM_MAX_BATCHES, max(1, (program_days + 6) // 7))
+    deadline = deadline_monotonic if deadline_monotonic is not None else time.monotonic() + settings.PLAN_JOB_BUDGET_SECONDS
     any_fallback = False
     for index in range(batches):
-        if index and deadline_monotonic and deadline_monotonic - time.monotonic() < 25:
+        now = time.monotonic()
+        if index and deadline - now < 25:
             break
+        # Chia ngân sách còn lại; lượt đầu không được chiếm toàn bộ thời gian.
+        batch_deadline = min(deadline, now + max(0, deadline - now) / (batches - index))
         batch = generate_content_with_repair(profile_data=profile_data, target=target,
             note=note, tracking=tracking, previous_meals=avoid[-126:],
-            exercises_catalog=exercises_catalog, user=user, deadline_monotonic=deadline_monotonic)
+            exercises_catalog=exercises_catalog, user=user, deadline_monotonic=batch_deadline)
         if (batch.get("meta") or {}).get("fallback_used"):
             any_fallback = True
         candidates.extend(batch['days'])
         avoid.extend(previous_meal_names(batch))
+        if any_fallback:
+            # AI đã lỗi/quá hạn: không gọi tiếp chỉ để nhận thêm dữ liệu dự phòng.
+            break
     result = make_schedule(
         candidates,
         program_days,

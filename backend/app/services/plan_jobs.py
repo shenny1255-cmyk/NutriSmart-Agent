@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone, timedelta
 from types import SimpleNamespace
 
 from app.database import SessionLocal
+from app.config import settings
 from app.models import (
     NutritionPlan,
     PlanCheckin,
@@ -117,7 +118,7 @@ def _run(job_id: str) -> None:
         job = _jobs[job_id]
         job.status = "RUNNING"
 
-    deadline = time.monotonic() + PLAN_JOB_DEADLINE_SECONDS
+    deadline = time.monotonic() + min(PLAN_JOB_DEADLINE_SECONDS, settings.PLAN_JOB_BUDGET_SECONDS)
 
     try:
         # --- PHA A: Đọc snapshot + dấu phiên bản rồi ĐÓNG hẳn kết nối DB trước khi gọi AI ---
