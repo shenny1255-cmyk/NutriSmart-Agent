@@ -9,7 +9,7 @@ from app.services import google_auth
 from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user
-from app.models import User, UserProfile, UserMedicalCondition, UserAllergen, BodyMetricHistory, EmailPin, PinSendEvent
+from app.models import User, UserProfile, UserMedicalCondition, UserAllergen, BodyMetricHistory, EmailPin, PinSendEvent, PlanCheckinSeries
 from app.schemas import (
     RegisterIn, LoginIn, TokenOut, UserOut, MeOut, ProfileOut, UserProfileUpdateIn,
     EmailAvailabilityIn, EmailAvailabilityOut, ConsentOut, ConsentUpdateIn,
@@ -391,6 +391,18 @@ def update_me(
             height_cm=payload.height_cm,
             weight_kg=payload.weight_kg,
         )
+
+    # Luồng chỉ định y tế (MEDICAL) có quy trình đổi mục tiêu riêng nên không bị khóa ở đây
+    if (payload.goal is not None and info.goal is not None and str(payload.goal) != str(info.goal)
+            and "MEDICAL" not in (str(payload.goal), str(info.goal))):
+        running = db.query(PlanCheckinSeries).filter(
+            PlanCheckinSeries.user_id == user.id, PlanCheckinSeries.status == "ACTIVE"  # type: ignore
+        ).first()
+        if running is not None:
+            raise HTTPException(
+                409,
+                "Đang có lộ trình chạy nên không thể đổi mục tiêu. Hãy hoàn thành hoặc dừng lộ trình hiện tại trước.",
+            )
 
     profile_fields = ["gender", "birth_date", "activity_level", "goal"]
     changed_profile = payload.height_cm is not None or payload.weight_kg is not None

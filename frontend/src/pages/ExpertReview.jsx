@@ -25,6 +25,7 @@ export default function ExpertReview() {
   const [showResetModal, setShowResetModal] = useState(false);
   // Tài liệu đang chờ xác nhận từ chối: { ids: [...], label }
   const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
   // Chỉ Admin được reset (backend cũng chặn); Expert không thấy nút này.
   const isAdmin = (() => { try { return localStorage.getItem('role') === 'ADMIN'; } catch { return false; } })();
 
@@ -58,13 +59,13 @@ export default function ExpertReview() {
     return docs.find((d) => d.id === id)?.title || (previewData?.id === id ? previewData.title : trAdmin("tài liệu"));
   }
 
-  async function reviewSingle(id, status, catOverride = null) {
+  async function reviewSingle(id, status, catOverride = null, reason = null) {
     const title = titleOf(id);
     setErr(null);
     setMsg(null);
     try {
       const catId = catOverride !== null ? catOverride : (docCategoryMap[id] || null);
-      await api.reviewDoc(id, status, catId ? Number(catId) : null);
+      await api.reviewDoc(id, status, catId ? Number(catId) : null, reason);
       if (previewData && previewData.id === id) {
         setPreviewData(null);
       }
@@ -78,7 +79,7 @@ export default function ExpertReview() {
     }
   }
 
-  async function handleBatchReview(status) {
+  async function handleBatchReview(status, reason = null) {
     if (selectedIds.length === 0) return;
     setBatchActioning(true);
     setErr(null);
@@ -86,7 +87,7 @@ export default function ExpertReview() {
     try {
       await Promise.all(
         selectedIds.map(id =>
-          api.reviewDoc(id, status, docCategoryMap[id] ? Number(docCategoryMap[id]) : null)
+          api.reviewDoc(id, status, docCategoryMap[id] ? Number(docCategoryMap[id]) : null, reason)
         )
       );
       setMsg(trAdmin("Đã {0} thành công {1} tài liệu!", trAdmin(status === 'APPROVED' ? 'duyệt' : 'từ chối'), selectedIds.length));
@@ -128,10 +129,12 @@ export default function ExpertReview() {
 
   function confirmReject() {
     const target = rejectTarget;
+    const reason = rejectReason.trim();
+    if (!target || !reason) return;
     setRejectTarget(null);
-    if (!target) return;
-    if (target.ids.length === 1) reviewSingle(target.ids[0], 'REJECTED');
-    else handleBatchReview('REJECTED');
+    setRejectReason('');
+    if (target.ids.length === 1) reviewSingle(target.ids[0], 'REJECTED', null, reason);
+    else handleBatchReview('REJECTED', reason);
   }
 
   async function confirmResetDocs() {
@@ -447,19 +450,24 @@ export default function ExpertReview() {
 
       <Modal
         open={rejectTarget !== null}
-        onClose={() => setRejectTarget(null)}
+        onClose={() => { setRejectTarget(null); setRejectReason(''); }}
         icon={<X size={22} />}
         tone="danger"
         title={trAdmin("Từ chối tài liệu?")}
         footer={
           <>
             <Btn variant="ghost" size="md" onClick={() => setRejectTarget(null)} className="text-sm font-medium">{trAdmin("Quay lại")}</Btn>
-            <Btn variant="danger" size="md" disabled={batchActioning} onClick={confirmReject} className="text-sm font-semibold">{trAdmin("Từ chối")}</Btn>
+            <Btn variant="danger" size="md" disabled={batchActioning || !rejectReason.trim()} onClick={confirmReject} className="text-sm font-semibold">{trAdmin("Từ chối")}</Btn>
           </>
         }
       >
         <p className="text-sm text-ink-2">
           {rejectTarget?.label}{" " + trAdmin("sẽ không được đưa vào Kho bài viết và RAG. Trang này chưa có mục xem lại bài đã từ chối.")}</p>
+        <label className="mt-3 block text-sm font-medium text-ink">{trAdmin("Lý do từ chối (bắt buộc)")}
+          <textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} maxLength={1000} rows={3}
+            placeholder={trAdmin("Nhập lý do để người đăng biết và chỉnh sửa lại")}
+            className="mt-1 w-full rounded-md border border-rule-2 bg-paper p-2 text-sm" />
+        </label>
       </Modal>
     </div>
   );

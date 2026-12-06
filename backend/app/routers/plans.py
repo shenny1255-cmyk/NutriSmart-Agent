@@ -22,6 +22,8 @@ from app.schemas import (
     PlanExtendIn,
     PlanGenerateIn,
     PlanProgressIn,
+    GoalRiskIn,
+    ProgramFinishIn,
 )
 from app.services import (
     body_metrics,
@@ -36,6 +38,7 @@ from app.services import (
     custom_plan_meal,
     llm,
     plan_progress,
+    goal_risk,
 )
 from app.services.activity_levels import get_activity_level
 from app.services.calorie import resolve_calorie_target
@@ -132,6 +135,10 @@ def _program_to_dict(db: Session, series, current: PlanCheckin) -> dict:
         "custom_schedule": bool(getattr(series, "period_days", None)),
         "completed_periods": completed_periods,
         "is_final_period": current.period_number >= len(plan_checkin.period_lengths(series)),
+        "start_weight_kg": float(series.start_weight_kg) if getattr(series, "start_weight_kg", None) is not None else None,
+        "target_weight_kg": float(series.target_weight_kg) if getattr(series, "target_weight_kg", None) is not None else None,
+        "goal_weeks": getattr(series, "goal_weeks", None),
+        "goal_risk_level": getattr(series, "goal_risk_level", None),
     }
 
 
@@ -259,6 +266,70 @@ def current_program_summary(
             "series_id": series.id,
         }
     return plan_checkin.program_summary(db, user, series)
+
+
+@router.post("/goal-risk")
+def assess_goal_risk(
+    payload: GoalRiskIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Gợi ý số tuần hợp lý + phân tầng cảnh báo (xanh/vàng/đỏ) cho mục tiêu cân nặng."""
+    goal = str(user.profile.goal) if user.profile and user.profile.goal else "MAINTAIN"
+    try:
+        result = goal_risk.assess_goal(goal, payload.current_weight_kg, payload.target_weight_kg,
+                                       payload.goal_weeks, payload.height_cm)
+    except goal_risk.GoalRiskError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result["goal"] = goal
+    return result
+
+
+@router.post("/programs/current/finish")
+def finish_current_program(
+    payload: ProgramFinishIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Kết thúc sớm/hết đợt: bắt buộc nhập cân nặng hiện tại để đối chiếu mục tiêu."""
+    series = (
+        db.query(PlanCheckinSeries)
+        .filter(PlanCheckinSeries.user_id == user.id, PlanCheckinSeries.status == "ACTIVE")  # type: ignore
+        .order_by(PlanCheckinSeries.started_at.desc())  # type: ignore
+        .first()
+    )
+    if series is None:
+        raise HTTPException(404, "Không có chương trình đang chạy")
+    target = float(series.target_weight_kg) if series.target_weight_kg is not None else None
+    start = float(series.start_weight_kg) if series.start_weight_kg is not None else None
+    achieved = goal_risk.goal_achieved(str(series.goal), start, payload.current_weight_kg, target)
+    if not achieved and not payload.confirm_not_achieved:
+        raise HTTPException(409, {
+            "code": "GOAL_NOT_ACHIEVED",
+            "message": "Bạn chưa đạt mục tiêu, bạn có chắc chắn muốn dừng không?",
+            "target_weight_kg": target,
+            "current_weight_kg": payload.current_weight_kg,
+        })
+    from datetime import datetime, timezone
+    today = date.today()
+    body_metrics.upsert_body_metric(db, user.id, weight_kg=payload.current_weight_kg, recorded_at=today)
+    series.status = "COMPLETED" if achieved else "CLOSED"  # type: ignore
+    series.closed_at = today  # type: ignore
+    series.completed_at = datetime.now(timezone.utc)  # type: ignore
+    series.completion_reason = "GOAL_ACHIEVED" if achieved else "STOPPED_EARLY"  # type: ignore
+    series.final_weight_kg = payload.current_weight_kg  # type: ignore
+    for row in db.query(PlanCheckin).filter(
+        PlanCheckin.series_id == series.id, PlanCheckin.status == "OPEN"  # type: ignore
+    ).all():
+        row.status = "CANCELLED"  # type: ignore
+    for plan in db.query(NutritionPlan).filter(
+        NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE"  # type: ignore
+    ).all():
+        plan.status = "COMPLETED"  # type: ignore
+    db.commit()
+    return {"achieved": achieved, "series_status": series.status, "final_weight_kg": payload.current_weight_kg,
+            "target_weight_kg": target,
+            "message": "Chúc mừng! Bạn đã đạt mục tiêu." if achieved else "Đã dừng chương trình trước khi đạt mục tiêu."}
 
 
 @router.post("/programs/current/extend")
@@ -467,6 +538,24 @@ def generate_plan(
                 "Vui lòng kiểm tra hoặc cập nhật số đo tại Hồ sơ.",
             )
 
+    risk_level = None
+    if payload.target_weight_kg is not None or payload.goal_weeks is not None:
+        goal_now = str(user.profile.goal) if user.profile and user.profile.goal else "MAINTAIN"
+        if payload.goal_weeks is None:
+            raise HTTPException(422, "Cần nhập thời gian mục tiêu (số tuần).")
+        try:
+            risk = goal_risk.assess_goal(goal_now, payload.weight_kg, payload.target_weight_kg,
+                                         payload.goal_weeks, payload.height_cm)
+        except goal_risk.GoalRiskError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if risk["blocked"]:
+            raise HTTPException(422, "Mục tiêu quá nguy hiểm, hệ thống không cho tạo lộ trình. "
+                                     + " ".join(risk["messages"]))
+        if risk["requires_acceptance"] and not payload.accept_risk:
+            raise HTTPException(422, "Cần xác nhận \"Tôi chấp nhận rủi ro\" trước khi tạo lộ trình. "
+                                     + " ".join(risk["messages"]))
+        risk_level = risk["level"]
+
     target, profile_snapshot = _save_generation_metrics(db, user, payload)
     try:
         job = plan_jobs.enqueue(
@@ -477,6 +566,10 @@ def generate_plan(
             expected_active_plan_id=active.id if active else None,
             profile_data=profile_snapshot,
             baseline_weight_kg=payload.weight_kg,
+            target_weight_kg=payload.target_weight_kg,
+            goal_weeks=payload.goal_weeks,
+            goal_risk_level=risk_level,
+            risk_accepted=bool(payload.accept_risk and risk_level == "YELLOW"),
         )
     except RuntimeError as exc:
         raise HTTPException(409, str(exc)) from exc

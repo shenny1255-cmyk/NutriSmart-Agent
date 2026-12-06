@@ -69,6 +69,10 @@ export default function Profile() {
     setSavedRecently(false);
     setForm((f) => ({ ...f, [k]: v }));
   };
+  const [goalLocked, setGoalLocked] = useState(false);
+  useEffect(() => {
+    api.activePlan().then((plan) => setGoalLocked(plan?.program?.status === 'ACTIVE')).catch(() => setGoalLocked(false));
+  }, []);
   function changeGoal(value) {
     set('goal', value);
     if (value === 'MEDICAL' && form.goal !== 'MEDICAL' && form.role === 'USER') setAttachmentOpen(true);
@@ -493,11 +497,13 @@ export default function Profile() {
             </FieldGroup>
 
             <FieldGroup label={tr("Mục tiêu")}>
-              <Select value={form.goal} onChange={(e) => changeGoal(e.target.value)} className="w-full">
+              <Select value={form.goal} onChange={(e) => changeGoal(e.target.value)} className="w-full"
+                disabled={goalLocked && form.goal !== 'MEDICAL'}>
                 {GOALS.map((g) => (
                   <option key={g.value} value={g.value}>{tr(g.label)}</option>
                 ))}
               </Select>
+              {goalLocked && <p className="mt-1 text-xs text-warning-strong">{tr("Đang có lộ trình chạy nên không thể đổi mục tiêu. Hãy hoàn thành hoặc dừng lộ trình hiện tại để đổi mục tiêu.")}</p>}
             </FieldGroup>
           </div>
 

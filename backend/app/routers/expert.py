@@ -167,9 +167,11 @@ def review_document(
         doc.category_id = payload.category_id
     doc.approved_by = actor.id  # type: ignore
     doc.approved_at = datetime.now(timezone.utc)  # type: ignore
+    doc.reject_reason = (payload.reason or "").strip() if payload.status == "REJECTED" else None  # type: ignore
 
     write_audit(db, actor.id, "APPROVE", "documents", str(doc_id),
-                before=before, after={"status": payload.status, "category_id": doc.category_id})
+                before=before, after={"status": payload.status, "category_id": doc.category_id,
+                                      "reject_reason": doc.reject_reason})
     db.commit()
     db.refresh(doc)
 

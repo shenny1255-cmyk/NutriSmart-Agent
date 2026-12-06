@@ -108,6 +108,9 @@ export const api = {
     method: 'POST', body: { checked_items: checkedItems },
   }),
   resetPlanDay: (planId, day) => request(`/plans/${planId}/days/${day}/progress`, { method: 'DELETE' }),
+  goalRisk: (payload) => request('/plans/goal-risk', { method: 'POST', body: payload }),
+  finishProgram: (payload) => request('/plans/programs/current/finish', { method: 'POST', body: payload }),
+  source: (id) => request(`/sources/${encodeURIComponent(id)}`),
   currentProgramSummary: () => request('/plans/programs/current/summary'),
   extendProgram: (additionalMonths) => request('/plans/programs/current/extend', {
     method: 'POST', body: { additional_months: additionalMonths },
@@ -248,9 +251,9 @@ export const api = {
   updateFewShot: (id, payload) => request(`/expert/few-shot/${id}`, { method: 'PATCH', body: payload }),
   pendingDocs: () => request('/expert/documents/pending'),
   previewDoc: (id) => request(`/expert/documents/${id}/preview`),
-  reviewDoc: (id, status, category_id = null) => request(`/expert/documents/${id}/review`, {
+  reviewDoc: (id, status, category_id = null, reason = null) => request(`/expert/documents/${id}/review`, {
     method: 'PATCH',
-    body: { status, ...(category_id ? { category_id: Number(category_id) } : {}) },
+    body: { status, ...(category_id ? { category_id: Number(category_id) } : {}), ...(reason ? { reason } : {}) },
   }),
   updateDocCategoryAssignment: (id, category_id = null) => request(`/expert/documents/${id}/category`, {
     method: 'PATCH',

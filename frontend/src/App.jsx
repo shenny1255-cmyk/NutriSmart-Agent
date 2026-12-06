@@ -23,6 +23,7 @@ import ArticleDetail from './pages/ArticleDetail.jsx';
 import Profile from './pages/Profile.jsx';
 import Verify from './pages/Verify.jsx';
 import Privacy from './pages/Privacy.jsx';
+import { Modal, Btn } from './components/ui.jsx';
 import { Logo, LogoMark } from './components/Logo.jsx';
 import VerifyBanner from './components/VerifyBanner.jsx';
 import { api } from './lib/api.js';
@@ -31,12 +32,12 @@ import { useAdminTranslation } from './lib/adminTranslations.js';
 
 const baseNav = [
 
-  { to: '/', label: 'Tổng quan', icon: LayoutDashboard, roles: ['USER', 'EXPERT'] },
+  { to: '/', label: 'Tổng quan', icon: LayoutDashboard, roles: ['USER'] },
   { to: '/medical-documents', label: 'Hồ sơ y tế', icon: Stethoscope, roles: ['USER'] },
-  { to: '/plan', label: 'Lộ trình', icon: CalendarCheck, roles: ['USER', 'EXPERT'] },
-  { to: '/diary', label: 'Nhật ký', icon: NotebookPen, roles: ['USER', 'EXPERT'] },
-  { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER', 'EXPERT'] },
-  { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER', 'EXPERT'], badge: 'AI' },
+  { to: '/plan', label: 'Lộ trình', icon: CalendarCheck, roles: ['USER'] },
+  { to: '/diary', label: 'Nhật ký', icon: NotebookPen, roles: ['USER'] },
+  { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER'] },
+  { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER'], badge: 'AI' },
   { to: '/articles', label: 'Kho bài viết', icon: BookOpen, roles: ['USER', 'EXPERT'] },
   { to: '/expert/review', label: 'Duyệt tài liệu', icon: FileCheck, roles: ['EXPERT'] },
   { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT'] },
@@ -142,6 +143,7 @@ function Shell() {
     }).catch(() => {});
   }, []);
 
+  const [confirmLogout, setConfirmLogout] = useState(false);
   function logout() {
     localStorage.removeItem('access_token');
     window.location.href = '/login';
@@ -155,7 +157,7 @@ function Shell() {
 
   const logoutButton = (compact = false) => (
     <button
-      onClick={logout}
+      onClick={() => setConfirmLogout(true)}
       aria-label="Đăng xuất"
       title={compact ? 'Đăng xuất' : undefined}
       className={`flex min-h-11 shrink-0 items-center rounded-lg py-2.5 text-sm font-medium text-[#b0c8be] transition-colors duration-short hover:bg-white/10 hover:text-white ${compact ? 'justify-center px-2' : 'gap-3 px-3'}`}
@@ -165,6 +167,8 @@ function Shell() {
     </button>
   );
 
+  const expertPaths = ['/expert/review', '/expert/chat-flags', '/expert/medical-reviews', '/expert/plan-reviews', '/articles', '/profile'];
+  if (role === 'EXPERT' && !expertPaths.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) return <Navigate to="/expert/review" replace />;
   if (role === 'ADMIN' && !['/admin/audit', '/admin/users', '/admin/pending-articles', '/admin/flagged-ai'].includes(location.pathname)) return <Navigate to="/admin/audit" replace />;
   return (
     <div className="nutri-shell min-h-screen font-body text-ink">
@@ -296,6 +300,14 @@ function Shell() {
           </div>
         </main>
       </div>
+      <Modal open={confirmLogout} onClose={() => setConfirmLogout(false)} icon={<LogOut size={22} />} tone="danger"
+        title={t('Đăng xuất')}
+        footer={<>
+          <Btn variant="ghost" size="md" onClick={() => setConfirmLogout(false)}>{t('Ở lại')}</Btn>
+          <Btn variant="danger" size="md" onClick={logout}>{t('Đăng xuất')}</Btn>
+        </>}>
+        <p className="text-sm text-ink-2">{t('Bạn có chắc chắn muốn đăng xuất không?')}</p>
+      </Modal>
     </div>
   );
 }

@@ -49,6 +49,10 @@ class PlanJob:
     expected_active_plan_id: uuid.UUID | None = None
     profile_data: dict | None = None
     baseline_weight_kg: float | None = None
+    target_weight_kg: float | None = None
+    goal_weeks: int | None = None
+    goal_risk_level: str | None = None
+    risk_accepted: bool = False
     note: str | None = None
     expected_recommendation: str | None = None
     expected_proposed_kcal: int | None = None
@@ -370,6 +374,10 @@ def _run(job_id: str) -> None:
                         duration_months=job.duration_months,
                         checkin_count=job.checkin_count,
                         baseline_weight_kg=job.baseline_weight_kg,
+                        target_weight_kg=job.target_weight_kg,
+                        goal_weeks=job.goal_weeks,
+                        goal_risk_level=job.goal_risk_level,
+                        risk_accepted=job.risk_accepted,
                     )
                 db.commit()
                 with _lock:
@@ -402,6 +410,10 @@ def enqueue(
     note: str | None = None,
     expected_recommendation: str | None = None,
     expected_proposed_kcal: int | None = None,
+    target_weight_kg: float | None = None,
+    goal_weeks: int | None = None,
+    goal_risk_level: str | None = None,
+    risk_accepted: bool = False,
 ) -> PlanJob:
     with _lock:
         existing_id = _user_jobs.get(user_id)
@@ -431,6 +443,10 @@ def enqueue(
             expected_active_plan_id=expected_active_plan_id,
             profile_data=profile_data,
             baseline_weight_kg=baseline_weight_kg,
+            target_weight_kg=target_weight_kg,
+            goal_weeks=goal_weeks,
+            goal_risk_level=goal_risk_level,
+            risk_accepted=risk_accepted,
             note=note,
             expected_recommendation=expected_recommendation,
             expected_proposed_kcal=expected_proposed_kcal,
