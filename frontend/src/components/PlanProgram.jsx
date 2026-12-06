@@ -16,6 +16,7 @@ import PlanDailyNutrition from './PlanDailyNutrition.jsx';
 import PlanMealSwap, { PlanMealImage, PlanMealNutrition } from './PlanMealSwap.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
 import WarningList from './WarningList.jsx';
+import SourceButton from './SourceButton.jsx';
 import PlanMetaSummary from './PlanMetaSummary.jsx';
 import { Btn, Field, Modal, Select, Toast, useToast } from './ui.jsx';
 
@@ -178,7 +179,14 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [medicalBusy, setMedicalBusy] = useState(false);
   const [generatorForm, setGeneratorForm] = useState({
     height_cm: '', weight_kg: '', duration_months: 3, checkin_count: 6,
+    target_weight_kg: '', goal_weeks: 12, accept_risk: false,
   });
+  const [riskResult, setRiskResult] = useState(null);
+  const [riskError, setRiskError] = useState('');
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [finishWeight, setFinishWeight] = useState('');
+  const [finishBusy, setFinishBusy] = useState(false);
+  const [finishWarning, setFinishWarning] = useState('');
   const generationRun = useRef(0);
   const checkinRef = useRef(null);
   // Bản checked_items mới nhất từ server - để biết ngày nào người dùng đang sửa dở chưa lưu
@@ -365,7 +373,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       const goal = me.profile?.goal ?? 'MAINTAIN';
       setProfileWeight(weight === '' ? null : Number(weight));
       setProfileGoal(goal);
-      setGeneratorForm({ height_cm: height, weight_kg: weight, duration_months: 3, checkin_count: 6 });
+      setGeneratorForm({ height_cm: height, weight_kg: weight, duration_months: 3, checkin_count: 6, target_weight_kg: '', goal_weeks: 12, accept_risk: false });
+      setRiskResult(null);
+      setRiskError('');
       setGeneratorOpen(true);
     } catch (requestError) {
       setError(requestError.message);
@@ -386,6 +396,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         checkin_count: Number(generatorForm.checkin_count),
         confirm_recreate: replacingActive,
         expected_active_plan_id: replacingActive ? plan.id : null,
+        ...(usesTarget ? {
+          target_weight_kg: Number(generatorForm.target_weight_kg),
+          goal_weeks: Number(generatorForm.goal_weeks),
+          accept_risk: Boolean(generatorForm.accept_risk),
+        } : {}),
       });
       const runId = ++generationRun.current;
       writeStorage(PLAN_JOB_KEY, job.job_id);
@@ -614,6 +629,49 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     weightKg: weightValid ? weight : null,
     bmi: heightValid && weightValid ? weight / ((height / 100) ** 2) : null,
   });
+  const usesTarget = ['LOSE_WEIGHT', 'GAIN_WEIGHT', 'GAIN_MUSCLE'].includes(profileGoal);
+  const targetWeight = Number(generatorForm.target_weight_kg);
+  const goalWeeks = Number(generatorForm.goal_weeks);
+  useEffect(() => {
+    if (!generatorOpen || !usesTarget || !weightValid || !(targetWeight >= 20) || !(goalWeeks >= 1 && goalWeeks <= 52)) {
+      setRiskResult(null);
+      setRiskError('');
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api.goalRisk({ current_weight_kg: weight, target_weight_kg: targetWeight, goal_weeks: goalWeeks, ...(heightValid ? { height_cm: height } : {}) })
+        .then((res) => { if (!cancelled) { setRiskResult(res); setRiskError(''); } })
+        .catch((e) => { if (!cancelled) { setRiskResult(null); setRiskError(e.message); } });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [generatorOpen, usesTarget, weight, weightValid, targetWeight, goalWeeks, height, heightValid]);
+  function setGoalWeeks(value) {
+    const weeks = Math.max(1, Math.min(52, Number(value) || 1));
+    const months = Math.max(1, Math.min(12, Math.ceil(weeks * 7 / 30)));
+    setGeneratorForm((form) => ({ ...form, goal_weeks: weeks, duration_months: months, checkin_count: months * 2, accept_risk: false }));
+  }
+  const riskBlocked = usesTarget && (!riskResult || riskResult.blocked || (riskResult.requires_acceptance && !generatorForm.accept_risk));
+  async function finishProgram(confirmNotAchieved = false) {
+    setFinishBusy(true);
+    try {
+      const res = await api.finishProgram({ current_weight_kg: Number(finishWeight), confirm_not_achieved: confirmNotAchieved });
+      setFinishOpen(false);
+      setFinishWarning('');
+      if (res.achieved) {
+        confetti({ particleCount: 120, spread: 70, origin: { y: 0.7 } });
+        showToast(res.message);
+      } else {
+        showToast(res.message);
+      }
+      setRefreshTick((tick) => tick + 1);
+    } catch (e) {
+      if (e.status === 409 && e.detail?.code === 'GOAL_NOT_ACHIEVED') setFinishWarning(e.detail.message);
+      else showToast(e.message, 'danger');
+    } finally {
+      setFinishBusy(false);
+    }
+  }
   const needsProfile = error?.includes('hoàn thiện hồ sơ') || error?.includes('cập nhật');
 
   if (loading) {
@@ -929,6 +987,18 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           )}
 
           <ProgramSummary plan={plan} profileWeight={profileWeight} />
+          {plan.program?.status === 'ACTIVE' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-paper-2 p-3 text-sm">
+              <span className="text-ink-2">
+                {plan.program.target_weight_kg != null
+                  ? `${tr("Mục tiêu")}: ${plan.program.start_weight_kg ?? '?'} → ${plan.program.target_weight_kg} kg · ${plan.program.goal_weeks ?? '?'} ${tr("tuần")}`
+                  : tr("Kết thúc sớm hoặc hoàn thành chương trình sẽ cần nhập cân nặng hiện tại.")}
+              </span>
+              <Btn variant="danger-subtle" size="md" onClick={() => { setFinishWeight(profileWeight ?? ''); setFinishWarning(''); setFinishOpen(true); }}>
+                {tr("Kết thúc chương trình")}
+              </Btn>
+            </div>
+          )}
           <div ref={checkinRef} tabIndex={-1} className="scroll-mt-4">
             {plan.requires_checkin_decision_before_recreate && (
               <p className="mb-3 rounded-md bg-warning-soft p-3 text-sm font-medium text-warning-strong">
@@ -958,6 +1028,29 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       )}
 
       <Modal
+        open={finishOpen}
+        onClose={() => !finishBusy && setFinishOpen(false)}
+        icon={<CheckCircle2 size={20} />}
+        title={tr("Kết thúc chương trình")}
+        footer={(
+          <>
+            <Btn variant="ghost" disabled={finishBusy} onClick={() => setFinishOpen(false)}>{tr("Hủy")}</Btn>
+            {finishWarning
+              ? <Btn variant="danger" disabled={finishBusy} onClick={() => finishProgram(true)}>{tr("Vẫn dừng")}</Btn>
+              : <Btn variant="primary" disabled={finishBusy || !(Number(finishWeight) >= 20)} onClick={() => finishProgram(false)}>{tr("Xác nhận")}</Btn>}
+          </>
+        )}
+      >
+        <div className="space-y-3 text-sm">
+          <label className="block space-y-1">
+            <span className="font-medium text-ink">{tr("Cân nặng hiện tại (kg)")}</span>
+            <Field type="number" inputMode="decimal" min="20" max="300" step="0.1" value={finishWeight}
+              onChange={(e) => { setFinishWeight(e.target.value); setFinishWarning(''); }} />
+          </label>
+          {finishWarning && <p className="rounded-sm bg-warning-soft px-3 py-2 font-medium text-warning-strong">{finishWarning}</p>}
+        </div>
+      </Modal>
+      <Modal
         open={generatorOpen}
         onClose={() => !generatorBusy && setGeneratorOpen(false)}
         icon={<CalendarClock size={20} />}
@@ -965,7 +1058,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         footer={(
           <>
             <Btn variant="ghost" disabled={generatorBusy} onClick={() => setGeneratorOpen(false)}>{tr("Hủy")}</Btn>
-            <Btn variant="primary" disabled={generatorBusy || !generatorValid} onClick={submitGenerator}>
+            <Btn variant="primary" disabled={generatorBusy || !generatorValid || riskBlocked} onClick={submitGenerator}>
               {generatorBusy ? <RefreshCw size={15} className="animate-spin" /> : <CalendarClock size={15} />}{tr("Xác nhận tạo")}{' '}</Btn>
           </>
         )}
@@ -1002,7 +1095,47 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
               <p className="mt-2 text-xs text-danger">{tr("Hồ sơ của bạn chưa có đủ chiều cao hoặc cân nặng hợp lệ. Vui lòng cập nhật trong Hồ sơ trước khi tạo lộ trình.")}{' '}</p>
             )}
           </div>
-          <label className="block space-y-1">
+          {usesTarget && (
+            <div className="space-y-3 rounded-md border border-rule-2 p-3.5">
+              <label className="block space-y-1">
+                <span className="font-medium text-ink">{tr("Cân nặng mục tiêu (kg)")}</span>
+                <Field type="number" inputMode="decimal" min="20" max="300" step="0.1" value={generatorForm.target_weight_kg}
+                  onChange={(e) => setGeneratorForm((f) => ({ ...f, target_weight_kg: e.target.value, accept_risk: false }))}
+                  placeholder={profileGoal === 'LOSE_WEIGHT' ? tr("Thấp hơn cân nặng hiện tại") : tr("Cao hơn cân nặng hiện tại")} />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-ink">{tr("Thời gian mong muốn (tuần, tối thiểu 1)")}</span>
+                <Field type="number" inputMode="numeric" min="1" max="52" step="1" value={generatorForm.goal_weeks}
+                  onChange={(e) => setGoalWeeks(e.target.value)} />
+              </label>
+              {riskError && <p className="text-sm text-danger">{riskError}</p>}
+              {riskResult && (
+                <div aria-live="polite" className={`space-y-2 rounded-sm p-3 text-sm ${riskResult.level === 'RED' ? 'bg-danger-soft text-danger' : riskResult.level === 'YELLOW' ? 'bg-warning-soft text-warning-strong' : 'bg-accent-soft text-ink'}`}>
+                  <p>
+                    <strong>{tr("Gợi ý hệ thống:")}</strong>{' '}{tr("tối thiểu")}{' '}{riskResult.recommended_weeks}{' '}{tr("tuần")}{' '}({riskResult.weekly_rate_kg} kg/{tr("tuần")}).{' '}
+                    {riskResult.level === 'GREEN' && tr("Mức độ phù hợp.")}
+                    {goalWeeks < riskResult.recommended_weeks && (
+                      <button type="button" className="ml-1 font-semibold underline" onClick={() => setGoalWeeks(riskResult.recommended_weeks)}>{tr("Dùng gợi ý")}</button>
+                    )}
+                  </p>
+                  {riskResult.messages.map((message) => <p key={message}>{message}</p>)}
+                  {riskResult.level !== 'GREEN' && (
+                    <p className="flex flex-wrap gap-3">{riskResult.sources.map((id) => <SourceButton key={id} sourceId={id} />)}</p>
+                  )}
+                  {riskResult.level === 'YELLOW' && (
+                    <label className="flex cursor-pointer items-start gap-2 font-medium">
+                      <input type="checkbox" className="mt-1" checked={generatorForm.accept_risk}
+                        onChange={(e) => setGeneratorForm((f) => ({ ...f, accept_risk: e.target.checked }))} />
+                      <span>{tr("Tôi chấp nhận rủi ro")}</span>
+                    </label>
+                  )}
+                  {riskResult.level === 'RED' && <p className="font-semibold">{tr("Mức đỏ: hệ thống không cho tạo lộ trình. Hãy tăng số tuần hoặc điều chỉnh cân nặng mục tiêu.")}</p>}
+                </div>
+              )}
+              <p className="text-xs text-muted">{tr("Lịch dự kiến:")}{' '}{generatorForm.goal_weeks}{' '}{tr("tuần")} ≈ {generatorForm.duration_months * 30} {tr("ngày")}</p>
+            </div>
+          )}
+          {!usesTarget && <label className="block space-y-1">
             <span className="font-medium text-ink">{t('Thời lượng chương trình')}</span>
             <Select value={generatorForm.duration_months}
               onChange={(event) => setGeneratorForm((form) => ({ ...form, duration_months: Number(event.target.value), checkin_count: Number(event.target.value) * 2 }))}
@@ -1012,7 +1145,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
               ))}
             </Select>
             <span className="text-sm font-medium text-ink-2">{tr("Mỗi tháng quy ước 30 ngày.")}</span>
-          </label>
+          </label>}
           <label className="block space-y-1">
             <span className="font-medium text-ink">{t('Số đợt Check-in')}</span>
             <Select className="w-full" value={generatorForm.checkin_count} onChange={e => setGeneratorForm(f => ({ ...f, checkin_count: Number(e.target.value) }))}>

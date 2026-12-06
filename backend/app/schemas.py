@@ -534,6 +534,10 @@ class PlanGenerateIn(BaseModel):
     checkin_count: int | None = Field(default=None, ge=1, le=51)
     confirm_recreate: bool = False
     expected_active_plan_id: UUID | None = None
+    # Mục tiêu cân nặng cụ thể (giảm/tăng cân): đơn vị thời gian là TUẦN
+    target_weight_kg: float | None = Field(default=None, ge=20, le=300, allow_inf_nan=False)
+    goal_weeks: int | None = Field(default=None, ge=1, le=52)
+    accept_risk: bool = False
 
     @model_validator(mode="after")
     def validate_metrics(self):
@@ -542,6 +546,18 @@ class PlanGenerateIn(BaseModel):
             from app.services.program_schedule import split_periods
             split_periods(self.duration_months, self.checkin_count)
         return self
+
+
+class GoalRiskIn(BaseModel):
+    current_weight_kg: float = Field(ge=20, le=300, allow_inf_nan=False)
+    target_weight_kg: float | None = Field(default=None, ge=20, le=300, allow_inf_nan=False)
+    goal_weeks: int = Field(ge=1, le=52)
+    height_cm: float | None = Field(default=None, gt=50, lt=250, allow_inf_nan=False)
+
+
+class ProgramFinishIn(BaseModel):
+    current_weight_kg: float = Field(ge=20, le=300, allow_inf_nan=False)
+    confirm_not_achieved: bool = False
 
 
 class PlanExtendIn(BaseModel):
@@ -890,6 +906,13 @@ class DocumentOut(BaseModel):
 class DocumentReviewIn(BaseModel):
     status: Literal["APPROVED", "REJECTED"]
     category_id: int | None = None
+    reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def reason_required_when_rejected(self):
+        if self.status == "REJECTED" and not (self.reason or "").strip():
+            raise ValueError("Bắt buộc nhập lý do khi từ chối tài liệu")
+        return self
 
 
 class DocumentCategoryUpdateIn(BaseModel):

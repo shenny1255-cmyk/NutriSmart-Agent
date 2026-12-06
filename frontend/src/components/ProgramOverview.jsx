@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, FileDown } from 'lucide-react';
+import { exportProgramPdf } from '../lib/programExport.js';
 
 const PERIOD_DAYS = 14;
 
@@ -115,6 +116,13 @@ export default function ProgramOverview({
           className="min-h-10 rounded-md border border-rule-2 px-3 text-sm font-semibold text-accent-strong hover:bg-accent-soft"
         >
           {showAll ? tr('Thu gọn lịch') : trf('Xem toàn bộ {0} ngày', range.totalDays)}
+        </button>
+        <button
+          type="button"
+          onClick={() => exportProgramPdf(plan, range, tr('Lộ trình dinh dưỡng'))}
+          className="flex min-h-10 items-center gap-2 rounded-md border border-rule-2 px-3 text-sm font-semibold text-accent-strong hover:bg-accent-soft"
+        >
+          <FileDown size={15} aria-hidden="true" />{tr('Xuất PDF toàn bộ lộ trình')}
         </button>
         <div className={showAll ? 'max-h-[65vh] space-y-4 overflow-y-auto p-1' : 'space-y-4'}>
           {visiblePeriods.map((period) => (

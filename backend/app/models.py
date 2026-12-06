@@ -247,6 +247,12 @@ class PlanCheckinSeries(Base):
     closed_at: date | None = Column(Date)  # type: ignore
     completed_at           = Column(DateTime(timezone=True))
     completion_reason: str | None = Column(String(30))  # type: ignore
+    start_weight_kg   = Column(Numeric(5, 2))
+    target_weight_kg  = Column(Numeric(5, 2))
+    goal_weeks: int | None = Column(SmallInteger)  # type: ignore
+    goal_risk_level: str | None = Column(String(10))  # type: ignore
+    risk_accepted: bool = Column(Boolean, nullable=False, default=False)  # type: ignore
+    final_weight_kg   = Column(Numeric(5, 2))
     created_at    = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -362,6 +368,7 @@ class Document(Base):
     uploaded_by: uuid.UUID | None = Column(UUID(as_uuid=True), ForeignKey("users.id"))  # type: ignore
     approved_by: uuid.UUID | None = Column(UUID(as_uuid=True), ForeignKey("users.id"))  # type: ignore
     approved_at      = Column(DateTime(timezone=True))
+    reject_reason: str | None = Column(Text)  # type: ignore
     created_at       = Column(DateTime(timezone=True), server_default=func.now())
     deleted_at       = Column(DateTime(timezone=True))
 

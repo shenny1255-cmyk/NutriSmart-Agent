@@ -309,6 +309,10 @@ def start_new_series(
     duration_months: int = 3,
     baseline_weight_kg: float | None = None,
     checkin_count: int | None = None,
+    target_weight_kg: float | None = None,
+    goal_weeks: int | None = None,
+    goal_risk_level: str | None = None,
+    risk_accepted: bool = False,
 ) -> PlanCheckin:
     """Đóng chuỗi/kỳ cũ và tạo kỳ đầu tiên cho plan vừa áp dụng."""
     _lock_user(db, user.id)
@@ -341,6 +345,11 @@ def start_new_series(
         duration_months=duration_months,
         period_days=lengths,
         planned_end_date=today + timedelta(days=sum(lengths) - 1) if lengths else program_end_date(today, duration_months),
+        start_weight_kg=baseline,
+        target_weight_kg=target_weight_kg,
+        goal_weeks=goal_weeks,
+        goal_risk_level=goal_risk_level,
+        risk_accepted=risk_accepted,
     )
     db.add(series)
     db.flush()
