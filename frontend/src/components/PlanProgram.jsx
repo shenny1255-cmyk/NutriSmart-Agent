@@ -183,6 +183,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   });
   const [riskResult, setRiskResult] = useState(null);
   const [riskError, setRiskError] = useState('');
+  const [skippedByDate, setSkippedByDate] = useState({});
+  const [durationOpen, setDurationOpen] = useState(false);
+  const [durationForm, setDurationForm] = useState({ current_weight_kg: '', remaining_weeks: 8, accept_risk: false });
+  const [durationRisk, setDurationRisk] = useState(null);
+  const [durationBusy, setDurationBusy] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishWeight, setFinishWeight] = useState('');
   const [finishBusy, setFinishBusy] = useState(false);
@@ -199,11 +204,14 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     const checked = {};
     const statuses = {};
     const diary = {};
+    const skipped = {};
     for (const row of nextPlan.daily_progress || []) {
+      skipped[row.progress_date] = row.skipped_items || [];
       checked[row.progress_date] = row.checked_items || [];
       statuses[row.progress_date] = row.status;
       diary[row.progress_date] = row.diary_items || [];
     }
+    setSkippedByDate(skipped);
     const previousServer = serverCheckedRef.current;
     serverCheckedRef.current = checked;
     if (preserveLocal) {
@@ -441,8 +449,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const totalItems = requiredItems.length;
   const requiredChecked = requiredItems.filter(key => checkedItems.includes(key)).length;
   const isDayDone = isPlanDayComplete;
-  const canSwapMeal = !progressLocked && plan?.status === 'ACTIVE' && plan.content?.schedule_version === 1
-    && !plan.expert_reviewed && progressStatus !== 'COMPLETED' && activeDate === todayKey();
+  // Người dùng được sửa món tự do (kể cả ngày tương lai), không cần duyệt lại.
+  const canSwapMeal = (!progressLocked || futureDate) && plan?.status === 'ACTIVE' && plan.content?.schedule_version === 1
+    && progressStatus !== 'COMPLETED' && Boolean(activeDate) && activeDate >= todayKey();
 
   function applyMealSwap(result) {
     const { planId, slot } = mealSwap;
@@ -672,6 +681,42 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       setFinishBusy(false);
     }
   }
+  async function toggleSkip(slot) {
+    const key = `meal:${slot}`;
+    const isSkipped = (skippedByDate[activeDate] || []).includes(key);
+    try {
+      const res = await api.skipMeal(plan.id, activeDate, slot, !isSkipped);
+      setSkippedByDate((current) => ({ ...current, [activeDate]: res.skipped_items || [] }));
+      if (res.warning) showToast(res.warning);
+    } catch (e) {
+      showToast(e.message, 'danger');
+    }
+  }
+  const programTarget = plan?.program?.target_weight_kg;
+  useEffect(() => {
+    if (!durationOpen || !(Number(durationForm.current_weight_kg) >= 20)) { setDurationRisk(null); return undefined; }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api.goalRisk({ current_weight_kg: Number(durationForm.current_weight_kg), target_weight_kg: programTarget, goal_weeks: Number(durationForm.remaining_weeks) || 1 })
+        .then((res) => { if (!cancelled) setDurationRisk(res); })
+        .catch(() => { if (!cancelled) setDurationRisk(null); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [durationOpen, durationForm.current_weight_kg, durationForm.remaining_weeks, programTarget]);
+  async function submitDuration() {
+    setDurationBusy(true);
+    try {
+      const res = await api.changeDuration({ current_weight_kg: Number(durationForm.current_weight_kg), remaining_weeks: Number(durationForm.remaining_weeks), accept_risk: durationForm.accept_risk });
+      setDurationOpen(false);
+      showToast(res.message);
+      setRefreshTick((tick) => tick + 1);
+    } catch (e) {
+      showToast(e.message, 'danger');
+    } finally {
+      setDurationBusy(false);
+    }
+  }
+  const durationBlocked = !durationRisk || durationRisk.blocked || (durationRisk.requires_acceptance && !durationForm.accept_risk);
   const needsProfile = error?.includes('hoàn thiện hồ sơ') || error?.includes('cập nhật');
 
   if (loading) {
@@ -922,6 +967,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         tag={meal.optional || /phụ|snack/i.test(meal.type || '') ? tr('Bữa phụ · tùy chọn') : localizePlanText(meal.type, lang)}
                         trailing={`${meal.kcal} kcal`}
                         meal={meal}
+                        skipped={(skippedByDate[activeDate] || []).includes(`meal:${index}`)}
+                        onSkip={index < 3 && !progressLocked && !checkedItems.includes(`meal:${index}`) && activeDate <= todayKey() ? () => toggleSkip(index) : null}
                         onSwap={index < 3 && canSwapMeal && !progressBusy && !checkedItems.includes(`meal:${index}`)
                           ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
                       />
@@ -994,9 +1041,19 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                   ? `${tr("Mục tiêu")}: ${plan.program.start_weight_kg ?? '?'} → ${plan.program.target_weight_kg} kg · ${plan.program.goal_weeks ?? '?'} ${tr("tuần")}`
                   : tr("Kết thúc sớm hoặc hoàn thành chương trình sẽ cần nhập cân nặng hiện tại.")}
               </span>
-              <Btn variant="danger-subtle" size="md" onClick={() => { setFinishWeight(profileWeight ?? ''); setFinishWarning(''); setFinishOpen(true); }}>
-                {tr("Kết thúc chương trình")}
-              </Btn>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${plan.program.approval_status === 'PENDING' ? 'bg-warning-soft text-warning-strong' : 'bg-accent-soft text-accent-strong'}`}>
+                  {plan.program.approval_status === 'PENDING' ? tr('Chờ duyệt') : tr('Đã duyệt')}
+                </span>
+                {plan.program.target_weight_kg != null && plan.program.change_status !== 'PENDING' && (
+                  <Btn variant="subtle" size="md" onClick={() => { setDurationForm({ current_weight_kg: profileWeight ?? '', remaining_weeks: 8, accept_risk: false }); setDurationOpen(true); }}>
+                    {tr("Đổi thời gian")}
+                  </Btn>
+                )}
+                <Btn variant="danger-subtle" size="md" onClick={() => { setFinishWeight(profileWeight ?? ''); setFinishWarning(''); setFinishOpen(true); }}>
+                  {tr("Kết thúc chương trình")}
+                </Btn>
+              </span>
             </div>
           )}
           <div ref={checkinRef} tabIndex={-1} className="scroll-mt-4">
@@ -1027,6 +1084,46 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         </>
       )}
 
+      <Modal
+        open={durationOpen}
+        onClose={() => !durationBusy && setDurationOpen(false)}
+        icon={<CalendarClock size={20} />}
+        title={tr("Đổi thời gian lộ trình")}
+        footer={(
+          <>
+            <Btn variant="ghost" disabled={durationBusy} onClick={() => setDurationOpen(false)}>{tr("Hủy")}</Btn>
+            <Btn variant="primary" disabled={durationBusy || durationBlocked} onClick={submitDuration}>{tr("Gửi Expert duyệt")}</Btn>
+          </>
+        )}
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-ink-2">{tr("Mục tiêu giữ nguyên. Nhập lại cân nặng hiện tại để hệ thống cộng dồn tiến độ và tính lại cho thời gian còn lại. Trong lúc chờ duyệt bạn vẫn chạy lộ trình hiện tại.")}</p>
+          <label className="block space-y-1">
+            <span className="font-medium text-ink">{tr("Cân nặng hiện tại (kg)")}</span>
+            <Field type="number" inputMode="decimal" min="20" max="300" step="0.1" value={durationForm.current_weight_kg}
+              onChange={(e) => setDurationForm((f) => ({ ...f, current_weight_kg: e.target.value, accept_risk: false }))} />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium text-ink">{tr("Số tuần còn lại")}</span>
+            <Field type="number" inputMode="numeric" min="1" max="52" step="1" value={durationForm.remaining_weeks}
+              onChange={(e) => setDurationForm((f) => ({ ...f, remaining_weeks: e.target.value, accept_risk: false }))} />
+          </label>
+          {durationRisk && (
+            <div className={`space-y-2 rounded-sm p-3 ${durationRisk.level === 'RED' ? 'bg-danger-soft text-danger' : durationRisk.level === 'YELLOW' ? 'bg-warning-soft text-warning-strong' : 'bg-accent-soft text-ink'}`}>
+              <p>{tr("Gợi ý hệ thống:")} {tr("tối thiểu")} {durationRisk.recommended_weeks} {tr("tuần")} ({durationRisk.weekly_rate_kg} kg/{tr("tuần")})</p>
+              {durationRisk.messages.map((message) => <p key={message}>{message}</p>)}
+              {durationRisk.level !== 'GREEN' && <p className="flex flex-wrap gap-3">{durationRisk.sources.map((id) => <SourceButton key={id} sourceId={id} />)}</p>}
+              {durationRisk.level === 'YELLOW' && (
+                <label className="flex cursor-pointer items-start gap-2 font-medium">
+                  <input type="checkbox" className="mt-1" checked={durationForm.accept_risk} onChange={(e) => setDurationForm((f) => ({ ...f, accept_risk: e.target.checked }))} />
+                  <span>{tr("Tôi chấp nhận rủi ro")}</span>
+                </label>
+              )}
+              {durationRisk.level === 'RED' && <p className="font-semibold">{tr("Mức đỏ: không thể đổi thời gian.")}</p>}
+            </div>
+          )}
+        </div>
+      </Modal>
       <Modal
         open={finishOpen}
         onClose={() => !finishBusy && setFinishOpen(false)}
@@ -1423,7 +1520,7 @@ function SummaryMetric({ label, value }) {
   );
 }
 
-function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap }) {
+function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap, onSkip, skipped }) {
   const { tr } = usePageTranslation();
   return (
     <li className="relative py-1">
@@ -1461,9 +1558,15 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
         </span>
         {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
       </label>
-      {onSwap && (
-        <div className="flex justify-end px-3 pb-2">
-          <Btn variant="subtle" onClick={onSwap} aria-label={`${tr('Đổi món')} · ${tag}`}>{tr('Đổi món')}</Btn>
+      {skipped && (
+        <p role="status" className="mx-3 mb-1 rounded-sm bg-warning-soft px-3 py-1.5 text-xs font-medium text-warning-strong">
+          {tr('Bạn đã bỏ bữa này nên hôm nay sẽ chưa hoàn thành mục tiêu ngày.')}{' '}<SourceButton sourceId="skipped-meals" />
+        </p>
+      )}
+      {(onSwap || onSkip) && (
+        <div className="flex justify-end gap-2 px-3 pb-2">
+          {onSkip && <Btn variant="ghost" onClick={onSkip} aria-label={`${skipped ? tr('Hủy bỏ bữa') : tr('Bỏ bữa')} · ${tag}`}>{skipped ? tr('Hủy bỏ bữa') : tr('Bỏ bữa')}</Btn>}
+          {onSwap && <Btn variant="subtle" onClick={onSwap} aria-label={`${tr('Đổi món')} · ${tag}`}>{tr('Đổi món')}</Btn>}
         </div>
       )}
     </li>

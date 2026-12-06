@@ -78,6 +78,58 @@ SOURCES: dict[str, dict] = {
 }
 
 
+def _cond(sid, title, publisher, reference, content, highlight):
+    SOURCES[sid] = {"id": sid, "title": title, "publisher": publisher, "reference": reference,
+                    "topics": ["CONDITION"], "content": content, "highlight": highlight}
+
+
+_cond("cond-gout", "Chế độ ăn cho người gút / tăng acid uric",
+      "Bộ Y tế - QĐ 361/QĐ-BYT (2014), Hướng dẫn chẩn đoán và điều trị các bệnh cơ xương khớp",
+      "https://kcb.vn/",
+      "Người bị gút nên hạn chế thực phẩm giàu purin như nội tạng động vật, thịt đỏ, hải sản có vỏ, bia rượu.\n"
+      "Nên uống đủ nước, ưu tiên rau, sữa ít béo và ngũ cốc nguyên hạt.", "hạn chế thực phẩm giàu purin")
+_cond("cond-diabetes", "Chế độ ăn cho người đái tháo đường típ 2",
+      "Bộ Y tế - QĐ 5481/QĐ-BYT (2020), Hướng dẫn chẩn đoán và điều trị đái tháo đường típ 2",
+      "https://kcb.vn/",
+      "Kiểm soát tổng năng lượng và lượng carbohydrate mỗi bữa, ưu tiên tinh bột nguyên hạt, nhiều rau, "
+      "hạn chế đường tự do và đồ uống có đường.\n"
+      "Chia bữa đều trong ngày để hạn chế dao động đường huyết.",
+      "Kiểm soát tổng năng lượng và lượng carbohydrate mỗi bữa")
+_cond("cond-hypertension", "Chế độ ăn cho người tăng huyết áp",
+      "Bộ Y tế - QĐ 3192/QĐ-BYT (2010); WHO - Salt reduction",
+      "https://www.who.int/news-room/fact-sheets/detail/salt-reduction",
+      "Giảm muối: dưới 5 g muối (khoảng 2 g natri) mỗi ngày.\n"
+      "Tăng rau, trái cây, thực phẩm giàu kali; hạn chế đồ chế biến sẵn, đồ muối chua.", "dưới 5 g muối")
+_cond("cond-lipid", "Chế độ ăn cho người rối loạn lipid máu",
+      "Hội Tim mạch học Quốc gia Việt Nam - Khuyến cáo rối loạn lipid máu (2015)", "https://vnha.org.vn/",
+      "Hạn chế mỡ bão hòa và cholesterol từ thực phẩm; ưu tiên chất béo không bão hòa, cá, rau, chất xơ hòa tan.",
+      "Hạn chế mỡ bão hòa và cholesterol")
+_cond("cond-fatty-liver", "Chế độ ăn cho người gan nhiễm mỡ",
+      "Viện Dinh dưỡng Quốc gia - Khuyến nghị cho người gan nhiễm mỡ", "https://viendinhduong.vn/",
+      "Giảm cân dần nếu thừa cân, hạn chế đường, đồ chiên rán và rượu bia; tăng rau xanh và chất xơ.",
+      "hạn chế đường, đồ chiên rán và rượu bia")
+_cond("cond-ckd", "Chế độ ăn cho người bệnh thận mạn",
+      "Bộ Y tế - QĐ 2388/QĐ-BYT (2024), Hướng dẫn chẩn đoán và điều trị bệnh thận mạn", "https://kcb.vn/",
+      "Điều chỉnh đạm, muối, kali và phospho theo giai đoạn bệnh; cần chuyên viên dinh dưỡng cá nhân hóa.",
+      "Điều chỉnh đạm, muối, kali và phospho theo giai đoạn bệnh")
+
+_CITATION_KEYWORDS = (
+    ("cơ xương khớp", "cond-gout"), ("đái tháo đường", "cond-diabetes"), ("tăng huyết áp", "cond-hypertension"),
+    ("lipid", "cond-lipid"), ("gan nhiễm mỡ", "cond-fatty-liver"), ("thận mạn", "cond-ckd"),
+)
+
+
+def id_for_citation(citation: str | None, code: str | None = None) -> str | None:
+    """Tìm nguồn nội bộ tương ứng với trích dẫn của cảnh báo (để hiện nút "Xem nguồn")."""
+    if code == "KCAL_LOW":
+        return "min-energy-intake"
+    text = (citation or "").casefold()
+    for keyword, sid in _CITATION_KEYWORDS:
+        if keyword in text:
+            return sid
+    return None
+
+
 def get_source(source_id: str) -> dict | None:
     return SOURCES.get(source_id)
 

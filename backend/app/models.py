@@ -253,6 +253,13 @@ class PlanCheckinSeries(Base):
     goal_risk_level: str | None = Column(String(10))  # type: ignore
     risk_accepted: bool = Column(Boolean, nullable=False, default=False)  # type: ignore
     final_weight_kg   = Column(Numeric(5, 2))
+    change_status: str | None = Column(String(12))  # type: ignore
+    requested_weeks: int | None = Column(SmallInteger)  # type: ignore
+    requested_weight_kg  = Column(Numeric(5, 2))
+    requested_risk_level: str | None = Column(String(10))  # type: ignore
+    requested_at         = Column(DateTime(timezone=True))
+    change_reviewed_by   = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    change_review_note: str | None = Column(Text)  # type: ignore
     created_at    = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -319,6 +326,7 @@ class PlanDailyProgress(Base):
     progress_date: date       = Column(Date, nullable=False)  # type: ignore
     template_day_index: int   = Column(SmallInteger, nullable=False)  # type: ignore
     checked_items             = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
+    skipped_items             = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     status: str               = Column(String(20), nullable=False, default="IN_PROGRESS")  # type: ignore
     completed_at              = Column(DateTime(timezone=True))
     created_at                = Column(DateTime(timezone=True), server_default=func.now())
