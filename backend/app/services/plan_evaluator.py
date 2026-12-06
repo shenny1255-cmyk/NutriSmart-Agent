@@ -28,6 +28,7 @@ MAX_KCAL = 4000
 WEIGHT_RULES = {
     "LOSE_WEIGHT": lambda d: d <= -0.3,
     "GAIN_MUSCLE": lambda d: d >= 0.2,
+    "GAIN_WEIGHT": lambda d: d >= 0.2,
     "MAINTAIN":    lambda d: abs(d) <= 0.7,
     "MEDICAL":     lambda d: abs(d) <= 0.7,
 }
@@ -101,7 +102,7 @@ def next_kcal_target(
     delta = 0
     if goal == "LOSE_WEIGHT" and chua_dung_huong:
         delta = -round(current_target * KCAL_STEP)
-    elif goal == "GAIN_MUSCLE" and chua_dung_huong:
+    elif goal in ("GAIN_MUSCLE", "GAIN_WEIGHT") and chua_dung_huong:
         delta = round(current_target * KCAL_STEP)
 
     return max(min_kcal_for(gender), min(MAX_KCAL, current_target + delta))

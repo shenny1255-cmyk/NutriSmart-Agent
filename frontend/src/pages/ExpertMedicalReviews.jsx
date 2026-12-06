@@ -30,6 +30,7 @@ const TRIGGER_LABELS = {
 const GOAL_LABELS = {
   LOSE_WEIGHT: 'Giảm cân',
   GAIN_MUSCLE: 'Tăng cơ',
+  GAIN_WEIGHT: 'Tăng cân',
   MAINTAIN: 'Duy trì cân nặng',
   MEDICAL: 'Theo chỉ định y tế',
 };

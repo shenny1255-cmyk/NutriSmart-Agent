@@ -37,6 +37,7 @@ def test_trang_thai_hien_thi_duoc_suy_ra_tu_moc_ngay():
     [
         ("LOSE_WEIGHT", (68.6, 69.65)),
         ("GAIN_MUSCLE", (70.17, 70.7)),
+        ("GAIN_WEIGHT", (70.35, 71.05)),
         ("MAINTAIN", (69.3, 70.7)),
         ("MEDICAL", (69.3, 70.7)),
     ],
@@ -110,6 +111,7 @@ def test_chi_de_xuat_kcal_khi_duoc_phep_dieu_chinh():
     assert propose_kcal_target(2000, "GAIN_MUSCLE", "ADJUST_PLAN") == 2200
     assert propose_kcal_target(1250, "LOSE_WEIGHT", "ADJUST_PLAN") == 1200
     assert propose_kcal_target(3900, "GAIN_MUSCLE", "ADJUST_PLAN") == 4000
+    assert propose_kcal_target(2000, "GAIN_WEIGHT", "ADJUST_PLAN") == 2200
     assert propose_kcal_target(2000, "MEDICAL", "ADJUST_PLAN") is None
     assert propose_kcal_target(2000, "LOSE_WEIGHT", "CONTINUE") is None
 

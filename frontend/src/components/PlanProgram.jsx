@@ -1105,6 +1105,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
 const GOAL_INFO = {
   LOSE_WEIGHT: { label: 'Giảm cân' },
   GAIN_MUSCLE: { label: 'Tăng cơ' },
+  GAIN_WEIGHT: { label: 'Tăng cân' },
   MAINTAIN: { label: 'Duy trì cân nặng' },
   MEDICAL: { label: 'Theo chỉ định y tế' },
 };
@@ -1128,6 +1129,18 @@ function buildGoalProjection({ goal, durationMonths, weightKg, bmi }) {
       detail: hasWeight
         ? `${weightKg} kg → ${kg(weightKg - maxLoss)} - ${kg(weightKg - minLoss)} kg, khoảng 0.5 kg/tuần.`
         : 'Khoảng 0.5 kg/tuần, mức giảm an toàn.',
+    };
+  }
+
+  if (goal === 'GAIN_WEIGHT') {
+    const minGain = weeks * 0.3;
+    const maxGain = weeks * 0.4;
+    return {
+      label: 'Dự kiến nếu tuân thủ',
+      headline: `Tăng ${kg(minGain)} - ${kg(maxGain)} kg sau ${months} tháng`,
+      detail: hasWeight
+        ? `${weightKg} kg → ${kg(weightKg + minGain)} - ${kg(weightKg + maxGain)} kg, khoảng 0.35 kg/tuần (thặng dư ~400 kcal/ngày).`
+        : 'Khoảng 0.3 - 0.4 kg/tuần với thặng dư ~400 kcal/ngày.',
     };
   }
 

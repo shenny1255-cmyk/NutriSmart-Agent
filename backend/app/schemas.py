@@ -225,7 +225,7 @@ class ProfileIn(BaseModel):
     height_cm: float = Field(gt=50, lt=250)
     weight_kg: float = Field(ge=20, le=300)
     activity_level: int = Field(ge=1, le=5)
-    goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "MEDICAL"]
+    goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "GAIN_WEIGHT", "MEDICAL"]
     condition_ids: list[int] = []
     allergen_ids: list[int] = []
     custom_conditions: list[CustomHealthTerm] = Field(default_factory=list, max_length=10)
@@ -473,7 +473,7 @@ class UserProfileUpdateIn(BaseModel):
     height_cm: float | None = Field(default=None, gt=50, lt=250)
     weight_kg: float | None = Field(default=None, ge=20, le=300)
     activity_level: int | None = Field(default=None, ge=1, le=5)
-    goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "MEDICAL"] | None = None
+    goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "GAIN_WEIGHT", "MEDICAL"] | None = None
     condition_ids: list[int] | None = None
     allergen_ids: list[int] | None = None
     custom_conditions: list[CustomHealthTerm] | None = Field(default=None, max_length=10)

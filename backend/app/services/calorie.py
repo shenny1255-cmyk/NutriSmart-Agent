@@ -5,6 +5,7 @@ GOAL_ADJUST = {
     "LOSE_WEIGHT": -500,   # thâm hụt ~0.5kg/tuần
     "MAINTAIN":       0,
     "GAIN_MUSCLE":  300,
+    "GAIN_WEIGHT":  400,   # thặng dư ~0.35kg/tuần, tăng cân lành mạnh
     "MEDICAL":        0,   # cần chuyên gia can thiệp
 }
 

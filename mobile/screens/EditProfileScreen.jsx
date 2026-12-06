@@ -13,7 +13,7 @@ import { OfflineBanner } from '../components/OfflineBanner';
 const GENDERS = [['MALE', 'Nam'], ['FEMALE', 'Nữ'], ['OTHER', 'Khác']];
 const GOALS = [
   ['LOSE_WEIGHT', 'Giảm cân'], ['MAINTAIN', 'Duy trì'],
-  ['GAIN_MUSCLE', 'Tăng cơ'], ['MEDICAL', 'Sức khỏe'],
+  ['GAIN_WEIGHT', 'Tăng cân'], ['GAIN_MUSCLE', 'Tăng cơ'], ['MEDICAL', 'Sức khỏe'],
 ];
 const ACTIVITY_LEVELS = [
   [1, 'Rất ít'], [2, 'Ít'], [3, 'Vừa'], [4, 'Nhiều'], [5, 'Rất nhiều'],

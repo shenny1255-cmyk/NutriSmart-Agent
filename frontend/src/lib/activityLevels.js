@@ -47,6 +47,7 @@ export const GOAL_ADJUSTMENTS = {
   LOSE_WEIGHT: { label: 'Giảm cân', delta: -500 },
   MAINTAIN: { label: 'Duy trì cân nặng', delta: 0, note: 'Giữ nguyên mức TDEE' },
   GAIN_MUSCLE: { label: 'Tăng cơ', delta: 300 },
+  GAIN_WEIGHT: { label: 'Tăng cân', delta: 400 },
   MEDICAL: { label: 'Theo chỉ định y tế', delta: 0, note: 'Theo TDEE chuẩn hoặc mức kcal do chuyên gia chỉ định' },
 };
 

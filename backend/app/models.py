@@ -15,7 +15,7 @@ from app.database import Base
 # Enum đã tồn tại trong DB → create_type=False để SQLAlchemy không tạo lại
 user_role   = SAEnum("ADMIN", "EXPERT", "USER", name="user_role", create_type=False)
 gender_enum = SAEnum("MALE", "FEMALE", "OTHER", name="gender_enum", create_type=False)
-goal_enum   = SAEnum("LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "MEDICAL",
+goal_enum   = SAEnum("LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "GAIN_WEIGHT", "MEDICAL",
                      name="goal_enum", create_type=False)
 plan_status = SAEnum("ACTIVE", "COMPLETED", "REVISED", "CANCELLED", "PENDING_EXPERT_REVIEW",
                      name="plan_status", create_type=False)
