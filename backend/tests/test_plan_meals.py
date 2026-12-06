@@ -58,3 +58,31 @@ def test_allergy_and_missing_ingredients_are_rejected():
     assert "dị ứng" in plan_meals._rejection(candidate, [], 0, profile)
     candidate["name"] = "Món tự nhập chưa có nguyên liệu"
     assert "thiếu thông tin thành phần" in plan_meals._rejection(candidate, [], 0, profile)
+
+
+def test_scope_all_ap_dung_cho_cac_ngay_tuong_lai_co_cung_mon(monkeypatch):
+    from datetime import timedelta
+
+    def breakfast(name):
+        return {"type": "sáng", "name": name, "kcal": 500}
+
+    original = breakfast("Bánh mì [130g bánh mì]")
+    replacement = breakfast("Cơm trắng [150g] + Đậu hũ [150g]")
+    other = breakfast("Phở bò [300g]")
+    regular = [{"type": "trưa", "name": "Trưa", "kcal": 650}, {"type": "tối", "name": "Tối", "kcal": 650}]
+    today = plan_meals.plan_progress.today_vn()
+    plan = SimpleNamespace(id="plan", start_date=today, content={"schedule_version": 1, "days": [
+        {"meals": [original, *regular]}, {"meals": [original, *regular]},
+        {"meals": [other, *regular]}, {"meals": [replacement, *regular]},
+    ]})
+    user = SimpleNamespace(id="user", profile=None)
+    profile = guardrails.GuardProfile(conditions=(), daily_kcal_target=1800)
+    monkeypatch.setattr(plan_meals, "_swap_context", lambda *a, **k: (plan, plan.content["days"][0]["meals"], 0, profile))
+    monkeypatch.setattr(plan_meals.audit, "write_audit", lambda *a, **k: None)
+
+    token = plan_meals._token(original)
+    result = plan_meals.apply(None, user, "plan", today, 0, 3, token, plan_meals._token(replacement), scope="ALL")
+    assert result["replaced_days"] == 2
+    assert plan.content["days"][0]["meals"][0] == replacement
+    assert plan.content["days"][1]["meals"][0] == replacement   # cùng món -> đổi theo
+    assert plan.content["days"][2]["meals"][0] == other          # món khác -> giữ nguyên

@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -39,6 +39,7 @@ from app.services import (
     llm,
     plan_progress,
     goal_risk,
+    plan_change,
 )
 from app.services.activity_levels import get_activity_level
 from app.services.calorie import resolve_calorie_target
@@ -49,8 +50,20 @@ router = APIRouter(prefix="/plans", tags=["plans"])
 CHECKIN_RECREATE_MESSAGE = "Vui lòng chốt quyết định check-in trước khi tạo chương trình mới"
 
 
+class MealSkipIn(BaseModel):
+    slot: int = Field(ge=0, le=2)
+    skipped: bool = True
+
+
+class DurationChangeIn(BaseModel):
+    current_weight_kg: float = Field(ge=20, le=300, allow_inf_nan=False)
+    remaining_weeks: int = Field(ge=1, le=52)
+    accept_risk: bool = False
+
+
 class MealSwapIn(BaseModel):
     source_index: int = Field(ge=0, le=359)
+    scope: Literal["DAY", "ALL"] = "DAY"
     current_token: str = Field(pattern=r"^[0-9a-f]{64}$")
     candidate_token: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -139,6 +152,11 @@ def _program_to_dict(db: Session, series, current: PlanCheckin) -> dict:
         "target_weight_kg": float(series.target_weight_kg) if getattr(series, "target_weight_kg", None) is not None else None,
         "goal_weeks": getattr(series, "goal_weeks", None),
         "goal_risk_level": getattr(series, "goal_risk_level", None),
+        "change_status": getattr(series, "change_status", None),
+        "requested_weeks": getattr(series, "requested_weeks", None),
+        "change_review_note": getattr(series, "change_review_note", None),
+        # Trạng thái duyệt hiển thị: chờ duyệt khi có yêu cầu đổi thời gian đang chờ Expert
+        "approval_status": "PENDING" if getattr(series, "change_status", None) == "PENDING" else "APPROVED",
     }
 
 
@@ -420,11 +438,53 @@ def replace_plan_meal(
         result = plan_meals.apply(
             db, user, plan_id, progress_date, slot,
             payload.source_index, payload.current_token, payload.candidate_token,
+            scope=payload.scope,
         )
         db.commit()
         return result
 
     return _progress_call(db, action)
+
+
+@router.put("/{plan_id}/days/{progress_date}/skipped")
+def skip_meal(
+    plan_id: UUID, progress_date: date, payload: MealSkipIn,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    def action():
+        result = plan_progress.set_meal_skipped(db, user, plan_id, progress_date, payload.slot, payload.skipped)
+        db.commit()
+        return result
+
+    return _progress_call(db, action)
+
+
+@router.post("/programs/current/change-duration")
+def request_duration_change(
+    payload: DurationChangeIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Rút ngắn/kéo dài thời gian (không đổi mục tiêu): nhập lại cân nặng, Expert duyệt lại, vẫn chạy lộ trình cũ."""
+    series = (
+        db.query(PlanCheckinSeries)
+        .filter(PlanCheckinSeries.user_id == user.id, PlanCheckinSeries.status == "ACTIVE")  # type: ignore
+        .with_for_update()
+        .first()
+    )
+    if series is None:
+        raise HTTPException(404, "Không có chương trình đang chạy")
+    try:
+        risk = plan_change.evaluate_request(series, payload.current_weight_kg, payload.remaining_weeks,
+                                            payload.accept_risk,
+                                            float(user.profile.height_cm) if user.profile and user.profile.height_cm else None)
+    except (plan_change.ChangeError, goal_risk.GoalRiskError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    plan_change.submit_request(series, payload.current_weight_kg, payload.remaining_weeks, risk)
+    body_metrics.upsert_body_metric(db, user.id, weight_kg=payload.current_weight_kg)
+    db.commit()
+    return {"change_status": "PENDING", "risk": risk,
+            "message": "Đã gửi yêu cầu. Bạn vẫn tiếp tục lộ trình hiện tại trong lúc chờ Expert duyệt."}
 
 
 @router.get("/{plan_id}/days/{progress_date}/progress")

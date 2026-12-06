@@ -450,6 +450,7 @@ def _to_dict(
         "progress_date": progress.progress_date,
         "template_day_index": progress.template_day_index,
         "checked_items": progress.checked_items or [],
+        "skipped_items": getattr(progress, "skipped_items", None) or [],
         "diary_items": _diary_items(progress),
         "status": progress.status,
         "kcal_intake_delta": round(kcal_intake_delta, 2),
@@ -613,6 +614,8 @@ def save_progress(
                 real_log.source_item_key = None
 
     progress.checked_items = desired  # type: ignore
+    # Bữa đã tick thì không còn là bữa bỏ
+    progress.skipped_items = [k for k in (getattr(progress, "skipped_items", None) or []) if k not in desired]  # type: ignore
     progress.updated_at = datetime.now(timezone.utc)  # type: ignore
     db.flush()
     new_meals, new_activities = _source_logs(db, progress.id)
@@ -623,6 +626,46 @@ def save_progress(
         kcal_intake_delta=new_intake - old_intake,
         kcal_burned_delta=new_burned - old_burned,
     )
+
+
+def set_meal_skipped(
+    db: Session,
+    user: User,
+    plan_id,
+    progress_date: date,
+    slot: int,
+    skipped: bool,
+    *,
+    today: date | None = None,
+) -> dict:
+    """Đánh dấu bỏ/không bỏ một bữa chính. Bữa đã hoàn thành thì không bỏ được."""
+    today = today or today_vn()
+    plan, checkin, series, _day, template_index = _context(db, user, plan_id, progress_date, today, lock_plan=True)
+    if slot not in (0, 1, 2):
+        raise ValueError("Chỉ có thể bỏ ba bữa chính.")
+    key = f"meal:{slot}"
+    progress = db.query(PlanDailyProgress).filter(
+        PlanDailyProgress.checkin_id == checkin.id,
+        PlanDailyProgress.progress_date == progress_date,  # type: ignore
+    ).with_for_update().first()
+    if progress is None:
+        progress = PlanDailyProgress(
+            user_id=user.id, series_id=series.id, checkin_id=checkin.id, plan_id=plan.id,
+            progress_date=progress_date, template_day_index=template_index,
+            checked_items=[], skipped_items=[], status="IN_PROGRESS",
+        )
+        db.add(progress)
+        db.flush()
+    if skipped and key in (progress.checked_items or []):
+        raise RuntimeError("Bữa này đã hoàn thành nên không thể đánh dấu bỏ bữa.")
+    current = [k for k in (progress.skipped_items or []) if k != key]
+    progress.skipped_items = sorted({*current, key}) if skipped else current  # type: ignore
+    db.flush()
+    result = _to_dict(progress)
+    result["warning"] = (
+        "Bạn đã bỏ bữa nên hôm nay sẽ chưa hoàn thành mục tiêu ngày." if skipped else None
+    )
+    return result
 
 
 def complete_progress(
@@ -750,6 +793,7 @@ def get_progress(
         "progress_date": progress_date,
         "template_day_index": template_index,
         "checked_items": [],
+        "skipped_items": [],
         "diary_items": [],
         "status": "IN_PROGRESS",
         "kcal_intake_delta": 0,

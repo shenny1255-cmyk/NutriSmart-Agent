@@ -1,6 +1,7 @@
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { localizePlanContext, localizePlanSource, localizePlanWarning } from '../lib/planText.js';
 import { useState } from 'react';
+import SourceButton from './SourceButton.jsx';
 import { AlertOctagon, AlertTriangle, ChevronDown, Info } from 'lucide-react';
 
 // Hiển thị cảnh báo của Warning Engine (backend services/guardrails.py).
@@ -64,6 +65,7 @@ export default function WarningList({ warnings, limit = 4, compact = false, show
               {w.source && !compact && (
                 <p className="mt-1 text-xs text-ink-2">{tr("Nguồn tham khảo:")}{' '}{localizePlanSource(w.source, lang)}</p>
               )}
+              {w.source_id && <p className="mt-1"><SourceButton sourceId={w.source_id} /></p>}
             </div>
           </aside>
         );

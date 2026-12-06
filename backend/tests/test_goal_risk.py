@@ -46,3 +46,13 @@ def test_recommended_weeks_va_goal_achieved():
     assert gr.recommended_weeks("LOSE_WEIGHT", 70, 65) == 10
     assert gr.goal_achieved("LOSE_WEIGHT", 70, 64.9, 65)
     assert not gr.goal_achieved("GAIN_WEIGHT", 55, 57, 60)
+
+
+def test_canh_bao_benh_nen_co_nguon_noi_bo():
+    from app.services import guardrails, source_library
+    warning = guardrails._w("WARNING", "CONDITION", "x", source="Bộ Y tế - QĐ 5481/QĐ-BYT, đái tháo đường típ 2")
+    assert warning["source_id"] == "cond-diabetes"
+    assert source_library.get_source("cond-diabetes")["highlight"] in source_library.get_source("cond-diabetes")["content"]
+    assert guardrails._w("DANGER", "KCAL_LOW", "x")["source_id"] == "min-energy-intake"
+    for source in source_library.SOURCES.values():
+        assert source["highlight"] in source["content"], source["id"]
