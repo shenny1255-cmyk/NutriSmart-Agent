@@ -49,6 +49,7 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
   const [choice, setChoice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [scope, setScope] = useState('DAY');
 
   useEffect(() => {
     let live = true;
@@ -64,7 +65,7 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
     setError('');
     try {
       const update = await api.replacePlanMeal(planId, date, slot, {
-        source_index: choice.source_index, current_token: data.current_token, candidate_token: choice.token,
+        source_index: choice.source_index, current_token: data.current_token, candidate_token: choice.token, scope,
       });
       onApplied(update);
     } catch (failure) {
@@ -83,7 +84,7 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
   const kcal = (value) => `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)} kcal`;
 
   return (
-    <Modal open onClose={() => { if (!busy) onClose(); }} icon={<UtensilsCrossed size={18} />} title={tr('Đổi món hôm nay')}
+    <Modal open onClose={() => { if (!busy) onClose(); }} icon={<UtensilsCrossed size={18} />} title={tr('Đổi món')}
       footer={mode !== 'custom' && choice && !choice.reason ? (
         <div className="flex flex-wrap justify-end gap-2">
           <Btn disabled={busy} onClick={() => setChoice(null)}>{tr('Chọn món khác')}</Btn>
@@ -125,6 +126,11 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
                 <>
                   <PlanMealNutrition meal={choice.meal} />
                   <p>{tr('Tổng năng lượng trong ngày')}: {kcal(data.day_kcal)} → {kcal(data.day_kcal - Number(data.current.kcal) + Number(choice.meal.kcal))}</p>
+                  <fieldset className="space-y-1 border-t border-rule-2 pt-2">
+                    <legend className="text-xs font-semibold text-ink-2">{tr('Món này có thể lặp lại ở nhiều ngày. Bạn muốn áp dụng thế nào?')}</legend>
+                    <label className="flex items-center gap-2"><input type="radio" name="swap-scope" checked={scope === 'DAY'} onChange={() => setScope('DAY')} />{tr('Chỉ đổi riêng ngày này')}</label>
+                    <label className="flex items-center gap-2"><input type="radio" name="swap-scope" checked={scope === 'ALL'} onChange={() => setScope('ALL')} />{tr('Áp dụng cho tất cả các ngày có món này (từ hôm nay)')}</label>
+                  </fieldset>
                 </>
               )}
             </div>

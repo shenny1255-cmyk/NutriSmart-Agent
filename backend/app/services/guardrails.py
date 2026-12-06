@@ -356,7 +356,9 @@ def _resolve_condition(name: str) -> _ConditionRule | None:
 
 def _w(level: str, code: str, message: str, source: str | None = None,
        context: str | None = None) -> dict:
-    return {"level": level, "code": code, "message": message, "source": source, "context": context}
+    from app.services.source_library import id_for_citation
+    return {"level": level, "code": code, "message": message, "source": source, "context": context,
+            "source_id": id_for_citation(source, code)}
 
 
 def _sorted(warnings: list[dict]) -> list[dict]:

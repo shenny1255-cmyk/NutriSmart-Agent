@@ -3,9 +3,10 @@ import json
 import math
 import re
 from dataclasses import replace
+from datetime import timedelta
 from functools import lru_cache
 
-from app.models import MealLog, PlanDailyProgress
+from app.models import MealLog, NutritionPlan, PlanDailyProgress
 from app.services import audit, food_preferences, guardrails, plan_access, plan_progress, portion, weighted_schedule
 
 NUTRIENTS = ("protein_g", "carb_g", "fat_g", "fiber_g")
@@ -105,15 +106,45 @@ def _rejection(candidate, meals, slot, profile):
     return None
 
 
+def _future_context(db, user, plan_id, date, lock):
+    """Ngày tương lai chưa có Đợt/tiến độ riêng: chỉ cần lộ trình ACTIVE của chính người dùng."""
+    query = db.query(NutritionPlan).filter(NutritionPlan.id == plan_id, NutritionPlan.user_id == user.id)  # type: ignore
+    if lock:
+        query = query.populate_existing().with_for_update()
+    plan = query.first()
+    if plan is None:
+        raise LookupError("Không tìm thấy lộ trình")
+    access = plan_access.get_plan_access(db, user, plan=plan)
+    if not access["can_use_current_plan"]:
+        raise PermissionError(access["message"] or "Lộ trình hiện tại đang bị khóa theo quy trình duyệt y tế.")
+    content = plan.content or {}
+    if plan.status != "ACTIVE" or content.get("schedule_version") != 1:
+        raise RuntimeError("Chỉ có thể đổi món trong lộ trình theo ngày đang hoạt động.")
+    if plan_access.active_directive(db, user.id):
+        raise PermissionError("Lộ trình này cần chuyên viên duyệt thay đổi món ăn.")
+    index = (date - plan.start_date).days
+    if not 0 <= index < len(content["days"]):
+        raise ValueError("Ngày này chưa có thực đơn.")
+    return plan, content["days"][index], index
+
+
 def _swap_context(db, user, plan_id, date, slot, *, lock=False):
     today = plan_progress.today_vn()
-    if date != today:
-        raise ValueError("Chỉ đổi món chưa hoàn thành của hôm nay.")
+    if date < today:
+        raise ValueError("Chỉ đổi món chưa hoàn thành từ hôm nay trở đi.")
+    if date > today:
+        plan, day, index = _future_context(db, user, plan_id, date, lock)
+        meals = day.get("meals") or []
+        if slot not in range(min(3, len(meals))) or not isinstance(meals[slot], dict):
+            raise LookupError("Không tìm thấy bữa ăn.")
+        profile = replace(guardrails.profile_from_user(user), daily_kcal_target=plan.daily_kcal_target)
+        return plan, meals, index, profile
     plan, checkin, _, day, index = plan_progress._context(db, user, plan_id, date, today, lock_plan=lock)
     content = plan.content or {}
     if plan.status != "ACTIVE" or content.get("schedule_version") != 1:
         raise RuntimeError("Chỉ có thể đổi món trong lộ trình theo ngày đang hoạt động.")
-    if plan.reviewed_by or plan.reviewed_at or plan_access.active_directive(db, user.id):
+    # Người dùng tự sửa món là thay đổi nhỏ, không cần duyệt lại; chỉ lộ trình theo chỉ định y tế mới bị khóa.
+    if plan_access.active_directive(db, user.id):
         raise PermissionError("Lộ trình này cần chuyên viên duyệt thay đổi món ăn.")
     if not 0 <= (date - plan.start_date).days < len(content["days"]):
         raise ValueError("Ngày này chưa có thực đơn.")
@@ -158,7 +189,7 @@ def options(db, user, plan_id, date, slot):
             "day_kcal": sum(map(_kcal, meals)), "choices": choices}
 
 
-def apply(db, user, plan_id, date, slot, source_index, current_token, candidate_token, *, custom=None):
+def apply(db, user, plan_id, date, slot, source_index, current_token, candidate_token, *, custom=None, scope="DAY"):
     plan, meals, index, profile = _swap_context(db, user, plan_id, date, slot, lock=True)
     original = meals[slot]
     days = list(plan.content["days"])
@@ -176,6 +207,24 @@ def apply(db, user, plan_id, date, slot, source_index, current_token, candidate_
     new_meals = list(meals)
     new_meals[slot] = replacement
     days[index] = {**days[index], "meals": new_meals}
+    replaced_days = [index]
+    if scope == "ALL":
+        # Áp dụng cho mọi ngày từ hôm nay trở đi đang có đúng món này ở cùng bữa; ngày không hợp lệ thì giữ nguyên.
+        original_name = str(original.get("name") or "").strip().casefold()
+        today = plan_progress.today_vn()
+        for other in range(len(days)):
+            if other == index or plan.start_date + timedelta(days=other) < today:
+                continue
+            other_meals = list(days[other].get("meals") or [])
+            if slot >= len(other_meals) or not isinstance(other_meals[slot], dict):
+                continue
+            if str(other_meals[slot].get("name") or "").strip().casefold() != original_name:
+                continue
+            if _rejection(replacement, other_meals, slot, profile):
+                continue
+            other_meals[slot] = replacement
+            days[other] = {**days[other], "meals": other_meals}
+            replaced_days.append(other)
     content = {**plan.content, "days": days}
     previous_meta = content.get("meta") or {}
     prefs, reasons = food_preferences.filter_conflicting_preferences(
@@ -201,4 +250,4 @@ def apply(db, user, plan_id, date, slot, source_index, current_token, candidate_
     audit.write_audit(db, user.id, "UPDATE", "nutrition_plans", str(plan.id),
                       before={"day": date.isoformat(), "slot": slot, "meal": original},
                       after={"day": date.isoformat(), "slot": slot, "meal": replacement})
-    return {"day_index": index, "meal": describe(replacement)}
+    return {"day_index": index, "meal": describe(replacement), "scope": scope, "replaced_days": len(replaced_days)}

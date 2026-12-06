@@ -4,6 +4,7 @@ import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
+from pydantic import BaseModel, Field
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, File, Form, Query, UploadFile
 from sqlalchemy import func
@@ -14,7 +15,7 @@ from app.deps import get_db, require_role
 from app.models import (
     User, Document, DocChunk, CrawlSource, VisionFeedback, FewShotExample,
     ChatMessageFlag, ChatMessage, MedicalNutritionDirective, MedicalReview,
-    NutritionPlan, PlanCheckin, MedicalAttachment,
+    NutritionPlan, PlanCheckin, MedicalAttachment, PlanCheckinSeries,
 )
 from app.schemas import (
     DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
@@ -1531,3 +1532,79 @@ def translate_pending_document_title(
     except Exception as exc:
         raise HTTPException(503, "Translation unavailable") from exc
     return {"language": language, "machine_translated": True, "reviewed": False, **fields}
+
+
+# ---------- Duyệt yêu cầu đổi thời gian lộ trình ----------
+class DurationReviewIn(BaseModel):
+    note: str | None = Field(default=None, max_length=1000)
+
+
+@router.get("/duration-requests")
+def list_duration_requests(
+    db: Session = Depends(get_db),
+    _: User = expert_only,
+):
+    """Yêu cầu đổi thời gian đang chờ duyệt (ẩn danh, chỉ số liệu cần thiết để duyệt)."""
+    rows = (
+        db.query(PlanCheckinSeries)
+        .filter(PlanCheckinSeries.change_status == "PENDING")  # type: ignore
+        .order_by(PlanCheckinSeries.requested_at.asc())  # type: ignore
+        .limit(100)
+        .all()
+    )
+    return [
+        {
+            "series_id": row.id,
+            "goal": row.goal,
+            "start_weight_kg": float(row.start_weight_kg) if row.start_weight_kg is not None else None,
+            "target_weight_kg": float(row.target_weight_kg) if row.target_weight_kg is not None else None,
+            "current_weight_kg": float(row.requested_weight_kg) if row.requested_weight_kg is not None else None,
+            "old_goal_weeks": row.goal_weeks,
+            "requested_remaining_weeks": row.requested_weeks,
+            "risk_level": row.requested_risk_level,
+            "requested_at": row.requested_at,
+        }
+        for row in rows
+    ]
+
+
+def _pending_series_or_404(db: Session, series_id: UUID) -> PlanCheckinSeries:
+    series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == series_id).with_for_update().first()  # type: ignore
+    if series is None:
+        raise HTTPException(404, "Không tìm thấy yêu cầu.")
+    return series
+
+
+@router.post("/duration-requests/{series_id}/approve")
+def approve_duration_request(
+    series_id: UUID, payload: DurationReviewIn,
+    db: Session = Depends(get_db), actor: User = expert_only,
+):
+    from app.services import plan_change
+    series = _pending_series_or_404(db, series_id)
+    try:
+        plan_change.approve(series, actor.id, payload.note)
+    except plan_change.ChangeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    write_audit(db, actor.id, "APPROVE_DURATION_CHANGE", "plan_checkin_series", str(series.id),
+                after={"goal_weeks": series.goal_weeks})
+    db.commit()
+    return {"change_status": series.change_status}
+
+
+@router.post("/duration-requests/{series_id}/reject")
+def reject_duration_request(
+    series_id: UUID, payload: DurationReviewIn,
+    db: Session = Depends(get_db), actor: User = expert_only,
+):
+    from app.services import plan_change
+    series = _pending_series_or_404(db, series_id)
+    try:
+        plan_change.reject(series, actor.id, payload.note or "")
+    except plan_change.ChangeError as exc:
+        raise HTTPException(422 if "lý do" in str(exc) else 409, str(exc)) from exc
+    write_audit(db, actor.id, "REJECT_DURATION_CHANGE", "plan_checkin_series", str(series.id),
+                after={"note": series.change_review_note})
+    db.commit()
+    return {"change_status": series.change_status}
+
