@@ -23,6 +23,7 @@ const GOAL_LABELS = {
   LOSE_WEIGHT: 'Giảm cân',
   MAINTAIN: 'Duy trì cân nặng',
   GAIN_MUSCLE: 'Tăng cơ',
+  GAIN_WEIGHT: 'Tăng cân',
   MEDICAL: 'Dinh dưỡng sức khỏe',
 };
 

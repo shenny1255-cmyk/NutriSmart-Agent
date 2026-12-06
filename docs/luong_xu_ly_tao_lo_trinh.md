@@ -124,6 +124,7 @@ $$\frac{\Delta W}{W_{cũ}} \le 0.10 \iff 0.90 \times W_{cũ} \le W_{mới} \le 1
 3. **Lượng Calo mục tiêu (Target Kcal):**
    - Giảm cân (`LOSE_WEIGHT`): $\text{Target} = \text{TDEE} - 500\text{ kcal}$
    - Tăng cơ (`GAIN_MUSCLE`): $\text{Target} = \text{TDEE} + 300\text{ kcal}$
+   - Tăng cân (`GAIN_WEIGHT`): $\text{Target} = \text{TDEE} + 400\text{ kcal}$
    - Giữ cân (`MAINTAIN`): $\text{Target} = \text{TDEE}$
 
 ---

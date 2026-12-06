@@ -11,6 +11,7 @@ from app.services import calorie
     ('FEMALE', 32, 160, 60, 1.2, 'LOSE_WEIGHT', 1200),
     ('MALE', 45, 165, 50, 1.2, 'LOSE_WEIGHT', 1500),
     ('MALE', 30, 175, 70, 1.375, 'GAIN_MUSCLE', 2567),
+    ('MALE', 30, 175, 70, 1.375, 'GAIN_WEIGHT', 2667),
 ])
 def test_formula_matches_popup(monkeypatch, gender, age, height, weight, multiplier, goal, expected):
     monkeypatch.setattr(calorie, 'calc_age', lambda _: age)

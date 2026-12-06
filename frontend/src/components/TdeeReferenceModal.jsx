@@ -60,7 +60,7 @@ export default function TdeeReferenceModal({ gender, age, heightCm, weightKg, ac
             <p className="mt-2 text-xs">{c('rounding')}</p>
             {estimate.floorApplied && <p className="mt-2 rounded-sm bg-warning-soft p-2 text-xs text-ink">{c('floorApplied', signed(estimate.actualAdjustment))}</p>}
             <p className="mt-3 border-t border-rule-2 pt-3 text-lg font-bold text-accent-strong">→ {fmt(estimate.target)} {unit}</p>
-            <p className="mt-2 text-xs">{c(({LOSE_WEIGHT:'loss', GAIN_MUSCLE:'gain', MEDICAL:'medical'})[goal] || 'maintain')}</p>
+            <p className="mt-2 text-xs">{c(({LOSE_WEIGHT:'loss', GAIN_MUSCLE:'gain', GAIN_WEIGHT:'gainWeight', MEDICAL:'medical'})[goal] || 'maintain')}</p>
           </section>
         </> : <p className="rounded-sm bg-paper-3 p-3">{c('missing')}</p>}
         {Number(storedTarget) > 0 && <div className="rounded-sm bg-paper-3 p-3 text-xs">

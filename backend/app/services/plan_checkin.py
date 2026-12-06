@@ -84,6 +84,7 @@ def expected_weight_range(baseline_weight_kg: float, goal: str, days: int = 14) 
     rates = {
         "LOSE_WEIGHT": (-0.02, -0.005),
         "GAIN_MUSCLE": (0.0025, 0.01),
+        "GAIN_WEIGHT": (0.005, 0.015),
         "MAINTAIN": (-0.01, 0.01),
         "MEDICAL": (-0.01, 0.01),
     }
@@ -162,7 +163,7 @@ def derive_recommendation(
         return "CONTINUE"
     unfavorable = (
         (goal == "LOSE_WEIGHT" and outcome == "ABOVE_EXPECTED_RANGE")
-        or (goal == "GAIN_MUSCLE" and outcome == "BELOW_EXPECTED_RANGE")
+        or (goal in {"GAIN_MUSCLE", "GAIN_WEIGHT"} and outcome == "BELOW_EXPECTED_RANGE")
     )
     if unfavorable:
         return "ADJUST_PLAN" if previous_off_track else "CONTINUE_AND_MONITOR"
@@ -178,7 +179,7 @@ def propose_kcal_target(current_target: int, goal: str, recommendation: str,
     delta = 0
     if goal == "LOSE_WEIGHT":
         delta = -round(current_target * KCAL_STEP)
-    elif goal == "GAIN_MUSCLE":
+    elif goal in {"GAIN_MUSCLE", "GAIN_WEIGHT"}:
         delta = round(current_target * KCAL_STEP)
     return max(min_kcal_for(gender), min(MAX_KCAL, current_target + delta))
 
@@ -644,7 +645,7 @@ def _previous_was_off_track(db: Session, checkin: PlanCheckin) -> bool:
     ).first()
     unfavorable = (
         (checkin.goal_snapshot == "LOSE_WEIGHT" and previous and previous.outcome_result == "ABOVE_EXPECTED_RANGE")
-        or (checkin.goal_snapshot == "GAIN_MUSCLE" and previous and previous.outcome_result == "BELOW_EXPECTED_RANGE")
+        or (checkin.goal_snapshot in {"GAIN_MUSCLE", "GAIN_WEIGHT"} and previous and previous.outcome_result == "BELOW_EXPECTED_RANGE")
     )
     return bool(previous and previous.data_quality_result == "SUFFICIENT"
                 and previous.adherence_result == "HIGH" and unfavorable)

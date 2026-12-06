@@ -34,6 +34,7 @@ const FALLBACK_ALLERGENS = [{ id: 1, name: 'Đậu phộng' }, { id: 2, name: 'H
 const GOALS = [
   { value: 'LOSE_WEIGHT', label: 'Giảm cân' },
   { value: 'MAINTAIN', label: 'Duy trì cân nặng' },
+  { value: 'GAIN_WEIGHT', label: 'Tăng cân' },
   { value: 'GAIN_MUSCLE', label: 'Tăng cơ' },
   { value: 'MEDICAL', label: 'Theo chỉ định y tế' },
 ];

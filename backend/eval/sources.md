@@ -18,4 +18,5 @@ Tra cứu và cập nhật hoàn thiện ngày 18/11/2026. Tất cả số hiệ
 
 - `LOSE_WEIGHT: Δ ≤ −0,3 kg/tuần` - thấp hơn mức an toàn 0,5-1 kg/tuần của NHLBI vì chu kỳ đánh giá ngắn (chỉ 7 ngày), cân nặng dao động tự nhiên trong ngày do nước/thức ăn có thể tới 1-2 kg, nên mốc tối thiểu hạ nhẹ để tránh phán đoán "KHÔNG ĐẠT" do nhiễu sinh lý.
 - `MAINTAIN / MEDICAL: |Δ| ≤ 0,7 kg/tuần` - biên chịu nhiễu sinh lý cho mục tiêu giữ cân hoặc bệnh lý.
+- `GAIN_WEIGHT: Δ ≥ 0,2 kg/tuần` - tăng cân lành mạnh khoảng 0,25-0,5 kg/tuần với thặng dư ~400 kcal/ngày.
 - `GAIN_MUSCLE: Δ ≥ 0,2 kg/tuần` - tốc độ tăng khối lượng cơ chậm hơn nhiều so với giảm mỡ.

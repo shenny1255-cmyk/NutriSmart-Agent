@@ -52,6 +52,8 @@ def test_muc_tieu_giu_can_dat_khi_can_nang_dao_dong_nho():
 
 def test_tang_co_can_tang_can_moi_dat():
     assert ev.decide_result(2900, 3000, "GAIN_MUSCLE", +0.4) == "ACHIEVED"
+    assert ev.decide_result(2900, 3000, "GAIN_WEIGHT", +0.4) == "ACHIEVED"
+    assert ev.decide_result(2900, 3000, "GAIN_WEIGHT", -0.4) == "PARTIAL"
     assert ev.decide_result(2900, 3000, "GAIN_MUSCLE", -0.4) == "PARTIAL"
 
 
