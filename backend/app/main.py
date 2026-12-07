@@ -31,10 +31,26 @@ def _ensure_auth_schema() -> None:
         raise
 
 
+def _ensure_medical_sources_seeded() -> None:
+    """Đồng bộ idempotent kho tài liệu y khoa nội bộ vào bảng `documents` khi khởi động."""
+    from app.database import SessionLocal
+    from app.services.source_library import seed_medical_sources
+
+    try:
+        with SessionLocal() as db:
+            inserted = seed_medical_sources(db)
+            db.commit()
+            if inserted:
+                logger.info("Đã tự động nạp %s tài liệu y khoa chuẩn vào kho nội bộ.", inserted)
+    except Exception:
+        logger.exception("Không thể đồng bộ kho tài liệu y khoa nội bộ khi khởi động.")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Bật job nền reconcile check-in và sinh phản hồi AI không đồng bộ."""
     _ensure_auth_schema()
+    _ensure_medical_sources_seeded()
     task = None
     warmup_task = None
     if settings.LLM_PROVIDER == "ollama":
