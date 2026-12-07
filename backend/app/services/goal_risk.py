@@ -102,6 +102,8 @@ def assess_goal(goal: str, current_kg: float, target_kg: float | None, weeks: in
         messages.insert(0, f"Mức {verb} {kg_week:.2f} kg/tuần ({pct_week:.1f}% cân nặng) nhanh hơn khuyến nghị; "
                            f"có thể ảnh hưởng sức khỏe. Khuyến nghị tối thiểu {rec} tuần.")
     elif level == RED:
+        if losing and "WARN_RAPID_LOSS_RISK" not in sources:
+            sources.insert(0, "WARN_RAPID_LOSS_RISK")
         messages.insert(0, f"Mức {verb} {kg_week:.2f} kg/tuần ({pct_week:.1f}% cân nặng) quá nguy hiểm; "
                            f"hệ thống không cho tạo lộ trình. Hãy chọn tối thiểu {rec} tuần.")
     return {

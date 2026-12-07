@@ -1,5 +1,6 @@
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { nutritionChart } from '../lib/nutritionChart.js';
+import SourceButton from './SourceButton.jsx';
 
 const colors = ['#3CBC92', '#FFBD43', '#9381E8', '#2DB6C2'];
 
@@ -28,7 +29,13 @@ export default function DiaryNutrition({ meals, calories, today = true }) {
 
   return (
     <section aria-label={title} className="rounded-xl bg-paper-2 p-4 shadow-hairline sm:p-5">
-      <h2 className="font-display text-xl font-bold">{title}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-bold">{title}</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <SourceButton sourceId="CALC_MACRO_VN" label={text('Nguồn khuyến nghị', 'Dietary reference', '参考摄入量')} />
+          <SourceButton sourceId="FOOD_DB_VN" label={text('Bảng thực phẩm', 'Food table', '食物成分表')} />
+        </div>
+      </div>
       <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
         <div className="relative h-32 w-32 shrink-0 rounded-full bg-paper-3"
           style={{ backgroundImage: gradient }}
