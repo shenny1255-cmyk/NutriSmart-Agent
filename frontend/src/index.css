@@ -470,3 +470,12 @@ body { background:var(--nutri-canvas) var(--nutri-image) center / cover fixed no
 /* Logo HealthyRoute: đổi màu theo chế độ sáng/tối */
 :root { --logo-bg:#185FA5; --logo-ring:#B5D4F4; --logo-arc:#ffffff; }
 :root[data-theme="dark"] { --logo-bg:#042C53; --logo-ring:#85B7EB; --logo-arc:#ffffff; }
+
+/* Blue sidebar + softer, more readable dark theme */
+:root { --color-sidebar-bg:#123f6b; --color-sidebar-ink:#e3effb; --color-sidebar-active:#2f7fcb; --color-sidebar-hover:rgba(255,255,255,.10); }
+.nutri-sidebar-footer { border-top-color:rgba(255,255,255,.18); }
+:root[data-theme="dark"] { --color-sidebar-bg:#0f2f50; --color-sidebar-active:#2f7fcb; --nutri-canvas:#14304f; --nutri-surface:#1b3b5f; --nutri-border:#38608a; --color-paper:#14304f; --color-paper-2:#1b3b5f; --color-paper-3:#25496f; --color-ink:#f1f7fd; --color-ink-2:#d3e4f6; --color-muted:#aac4de; --color-neutral:#aac4de; --color-rule:#4a7099; --color-rule-2:#38608a; --color-accent-soft:#25496f; }
+.nutri-nav-active { background:#2f7fcb; }
+.nutri-nav-caption { color:#a9c8e6; }
+.nutri-nav { scrollbar-color:#4f7fae transparent; }
+.nutri-sidebar-footer { border-top:1px solid rgba(255,255,255,.18); }
