@@ -12,6 +12,7 @@ import PreferenceTerms from '../components/PreferenceTerms.jsx';
 import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
 import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
 import TdeeReferenceModal from '../components/TdeeReferenceModal.jsx';
+import SourceButton from '../components/SourceButton.jsx';
 import { ACTIVITY_LEVELS, findActivityLevel } from '../lib/activityLevels.js';
 import { FOOD_PREFERENCE_LABELS } from '../lib/foodPreferences.js';
 import MedicalAttachmentPicker from '../components/MedicalAttachmentPicker.jsx';
@@ -457,8 +458,9 @@ export default function Profile() {
           {metricsValid && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {bmi && (
-                <span className="rounded-sm bg-accent-soft px-3 py-2 text-sm text-accent-strong">
-                  {tr("BMI dự kiến:")} <b className="[font-variant-numeric:tabular-nums]">{bmi}</b>
+                <span className="inline-flex items-center gap-2 rounded-sm bg-accent-soft px-3 py-2 text-sm text-accent-strong">
+                  <span>{tr("BMI dự kiến:")} <b className="[font-variant-numeric:tabular-nums]">{bmi}</b></span>
+                  <SourceButton sourceId="CALC_BMI_ASIA" />
                 </span>
               )}
               <span className={`rounded-sm px-3 py-2 text-sm font-medium ${liveTdee ? 'bg-accent-soft text-accent-strong' : 'bg-paper-3 text-ink-2'}`}>

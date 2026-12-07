@@ -1,31 +1,48 @@
-import { useState } from 'react';
-import { BookOpenCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { BookOpenCheck, ExternalLink } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Btn, Modal } from './ui.jsx';
 
 // Tô sáng đoạn highlight trong nội dung nguồn tài liệu nội bộ.
-function Highlighted({ text, highlight }) {
+function Highlighted({ text, highlight, markRef }) {
   const index = highlight ? text.indexOf(highlight) : -1;
   if (index < 0) return <>{text}</>;
   return (
     <>
       {text.slice(0, index)}
-      <mark className="rounded-sm bg-warning-soft px-0.5 text-ink">{highlight}</mark>
+      <mark ref={markRef} className="rounded-sm bg-warning-soft px-1 py-0.5 font-medium text-ink">
+        {highlight}
+      </mark>
       {text.slice(index + highlight.length)}
     </>
   );
 }
 
-// Nút "Xem nguồn": mở pop-up đọc tài liệu trong kho nội bộ (highlight đoạn liên quan, cho tải về .txt).
+// Nút "Xem nguồn": mở pop-up đọc tài liệu trong kho nội bộ, tô sáng + tự cuộn tới trích dẫn.
 export default function SourceButton({ sourceId, label = 'Xem nguồn', className = '' }) {
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState(null);
   const [error, setError] = useState('');
+  const markRef = useRef(null);
+
+  useEffect(() => {
+    if (!open || !source) return undefined;
+    let raf2;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        markRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [open, source]);
 
   async function show() {
     setOpen(true);
     setError('');
-    if (source?.id === sourceId) return;
+    if (source?.id === sourceId || source?.rule_code === sourceId || source?.doc_id === sourceId) return;
     try {
       setSource(await api.source(sourceId));
     } catch (e) {
@@ -34,11 +51,12 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
   }
 
   function download() {
-    const body = `${source.title}\n${source.publisher}\n${source.reference}\n\n${source.content}\n`;
+    const yearSuffix = source.year ? ` (${source.year})` : '';
+    const body = `${source.title}\n${source.publisher}${yearSuffix}\n${source.reference || ''}\n\n${source.content}\n`;
     const url = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${source.id}.txt`;
+    link.download = `${source.doc_id || source.id}.txt`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -47,15 +65,22 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
     try {
       const blob = await api.sourceOriginal(sourceId);
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a'); link.href = url; link.download = source.original_filename; link.click(); URL.revokeObjectURL(url);
-    } catch (e) { setError(e.message); }
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = source.original_filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e.message);
+    }
   }
+
   if (!sourceId) return null;
   return (
     <>
       <button type="button" onClick={show}
         className={`inline-flex items-center gap-1 text-xs font-semibold text-accent-strong underline underline-offset-2 hover:text-accent ${className}`}>
-        <BookOpenCheck size={13} />{label}
+        <BookOpenCheck size={13} aria-hidden="true" />{label}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} icon={<BookOpenCheck size={20} />} title={source?.title || 'Nguồn tài liệu'}
         footer={<>
@@ -67,15 +92,38 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
         {!error && !source && <p className="text-sm text-muted">Đang tải…</p>}
         {source && (
           <div className="space-y-3 text-sm text-ink-2">
-            <p className="text-xs text-muted">{source.publisher}</p>
-            <div className="whitespace-pre-line rounded-md bg-paper-2 p-3 leading-relaxed">
-              <Highlighted text={source.content} highlight={source.highlight} />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span className="font-medium text-ink">
+                {source.publisher}{source.year ? ` (${source.year})` : ''}
+              </span>
+              {source.doc_id && (
+                <span className="rounded-sm bg-paper-3 px-1.5 py-0.5 font-mono text-[11px] text-ink-2">{source.doc_id}</span>
+              )}
+              {source.rule_code && (
+                <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] text-accent-strong">{source.rule_code}</span>
+              )}
             </div>
-            <p className="text-xs text-muted">
-              Bản tóm tắt nội bộ của nhóm, chỉ tham khảo. {source.reference && <>Bản gốc: <a href={source.reference} target="_blank" rel="noopener noreferrer" className="underline">{source.publisher}</a></>}
-              {source.original_url && <a className="block underline" href={source.original_url} target="_blank" rel="noopener noreferrer">Nguồn của tệp tải về</a>}
-              {source.checked_at && <span className="block">Đối chiếu nguồn: {source.checked_at}</span>}
-            </p>
+            <div className="max-h-64 overflow-y-auto whitespace-pre-line rounded-md bg-paper-2 p-3 leading-relaxed">
+              <Highlighted text={source.content} highlight={source.highlight} markRef={markRef} />
+            </div>
+            <div className="space-y-1 text-xs text-muted">
+              <p>Tài liệu trích lọc trong kho nội bộ HealthyRoute (chỉ phục vụ tham khảo).</p>
+              {source.reference && (
+                <p>
+                  Tài liệu gốc:{' '}
+                  <a href={source.reference} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-accent-strong underline">
+                    {source.publisher}<ExternalLink size={11} aria-hidden="true" />
+                  </a>
+                </p>
+              )}
+              {source.original_url && (
+                <a className="block underline" href={source.original_url} target="_blank" rel="noopener noreferrer">
+                  Nguồn tệp lưu trữ gốc
+                </a>
+              )}
+              {source.checked_at && <span className="block">Đối chiếu: {source.checked_at}</span>}
+            </div>
           </div>
         )}
       </Modal>

@@ -2,6 +2,7 @@ import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useState } from 'react';
 import { BookOpen, Calculator, ExternalLink, Check } from 'lucide-react';
 import { Btn, Modal } from './ui.jsx';
+import SourceButton from './SourceButton.jsx';
 import { ACTIVITY_LEVELS, GOAL_ADJUSTMENTS, TDEE_REFERENCES, calculateEnergyEstimate, findActivityLevel } from '../lib/activityLevels.js';
 import { energyCopy } from '../lib/energyCopy.js';
 
@@ -43,18 +44,27 @@ export default function TdeeReferenceModal({ gender, age, heightCm, weightKg, ac
           {estimate.provisionalSex && <p className="rounded-sm bg-warning-soft p-3 text-xs text-ink">{c('other')}</p>}
           {!estimate.adult && <p className="rounded-sm bg-warning-soft p-3 text-xs text-ink">{c('minor')}</p>}
           <section className={stepClass}>
-            <h4 className="mb-2 font-bold text-ink">{c('rest')}</h4>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-ink">{c('rest')}</h4>
+              <SourceButton sourceId="CALC_BMR_MIFFLIN" label={tr('Xem nguồn BMR')} />
+            </div>
             <p className="mb-2 text-xs">{c('restHelp')}</p>
             <p className="break-words font-mono text-sm tabular-nums">10 × {fmt(weightKg)} + {fmt(6.25)} × {fmt(heightCm)} − 5 × {fmt(age)} {signed(estimate.coefficient)}</p>
             <p className="mt-2 font-bold text-accent-strong">= {fmt(estimate.bmr)} {unit}</p>
           </section>
           <section className={stepClass}>
-            <h4 className="mb-2 font-bold text-ink">{c('daily')}</h4>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-ink">{c('daily')}</h4>
+              <SourceButton sourceId="CALC_MACRO_VN" label={tr('Nguồn khuyến nghị')} />
+            </div>
             <p className="tabular-nums">{fmt(estimate.bmr)} × {fmt(level.multiplier)} = <b>{fmt(estimate.tdee)} {unit}</b></p>
             <p className="mt-2 text-xs">{c('activityHelp')}</p>
           </section>
           <section className={stepClass}>
-            <h4 className="mb-2 font-bold text-ink">{c(estimate.medicalReference ? 'medicalTarget' : 'target')}</h4>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-ink">{c(estimate.medicalReference ? 'medicalTarget' : 'target')}</h4>
+              <SourceButton sourceId="WARN_CALORIE_FLOOR" label={tr('Nguồn ngưỡng calo')} />
+            </div>
             <p className="tabular-nums">{fmt(estimate.tdee)} {signed(goalInfo.delta)} = <b>{fmt(estimate.unclampedTarget)} {unit}</b></p>
             <p className="mt-2 text-xs">{c('floor', fmt(estimate.floor))}</p>
             <p className="mt-2 text-xs">{c('rounding')}</p>
@@ -83,7 +93,11 @@ export default function TdeeReferenceModal({ gender, age, heightCm, weightKg, ac
           <ul className="mt-3 space-y-3 text-xs">{TDEE_REFERENCES.map((ref) => <li key={ref.id} className="rounded-sm bg-paper-3 p-3">
             <p className="font-semibold text-ink">{tr(ref.title)}</p><p className="mt-1 text-muted">{ref.journal}</p>
             <p className="my-2">{c(ref.noteKey)}</p>
-            <a href={ref.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent-strong underline underline-offset-2">{c('sourceLink')}<ExternalLink size={12} aria-hidden="true" /></a>
+            {ref.sourceId ? (
+              <SourceButton sourceId={ref.sourceId} label={tr('Xem nguồn nội bộ')} />
+            ) : (
+              <a href={ref.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent-strong underline underline-offset-2">{c('sourceLink')}<ExternalLink size={12} aria-hidden="true" /></a>
+            )}
           </li>)}</ul>
         </details>
         <p className="text-xs text-muted">{c('scope')}</p>

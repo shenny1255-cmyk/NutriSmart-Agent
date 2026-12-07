@@ -54,6 +54,7 @@ export const GOAL_ADJUSTMENTS = {
 export const TDEE_REFERENCES = [
   {
     id: 'mifflin-1990',
+    sourceId: 'CALC_BMR_MIFFLIN',
     title: 'Mifflin MD et al. (1990) - Công thức ước tính BMR (Mifflin-St Jeor)',
     journal: 'American Journal of Clinical Nutrition, 51(2):241-247',
     url: 'https://pubmed.ncbi.nlm.nih.gov/2305711/',
@@ -68,23 +69,26 @@ export const TDEE_REFERENCES = [
   },
   {
     id: 'fao-who-2004',
-    title: 'FAO / WHO / UNU (2004) - Human Energy Requirements (PAL & TDEE)',
-    journal: 'Food and Nutrition Technical Report Series No. 1',
+    sourceId: 'CALC_MACRO_VN',
+    title: 'FAO / WHO / UNU (2004) & Viện Dinh dưỡng Quốc gia (2016) - Nhu cầu năng lượng (PAL & TDEE)',
+    journal: 'Food and Nutrition Technical Report Series No. 1 / QĐ 2615/QĐ-BYT',
     url: 'https://www.fao.org/4/y5686e/y5686e07.htm',
     noteKey: 'palNote',
   },
   {
     id: 'weight-guideline',
-    title: 'AHA / ACC / TOS (2013)',
-    journal: 'Guideline for the Management of Overweight and Obesity in Adults',
-    url: 'https://www.nhlbi.nih.gov/sites/default/files/media/docs/obesity-evidence-review.pdf',
+    sourceId: 'REC_WEIGHT_LOSS_SAFE',
+    title: 'CDC / NHLBI / Bộ Y tế (QĐ 2892/QĐ-BYT)',
+    journal: 'Hướng dẫn chẩn đoán, điều trị béo phì & giảm cân an toàn',
+    url: 'https://www.cdc.gov/healthy-weight-growth/losing-weight/index.html',
     noteKey: 'deficitNote',
   },
   {
     id: 'surplus-2023',
-    title: 'Helms et al. (2023)',
-    journal: 'Sports Medicine - Open, 9:102',
-    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10620361/',
+    sourceId: 'WARN_WEIGHT_GAIN_SAFE',
+    title: 'NHS UK & Helms et al. (2019 / 2023)',
+    journal: 'Healthy ways to gain weight & Energy Surplus for Hypertrophy',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6710320/',
     noteKey: 'surplusNote',
   },
 ];
