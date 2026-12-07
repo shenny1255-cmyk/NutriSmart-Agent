@@ -275,8 +275,8 @@ body { background:var(--nutri-canvas); }
 @container workspace (max-width:26rem) { .nutri-content .grid-cols-4 { grid-template-columns:repeat(2,minmax(0,1fr)); } .nutri-content .sm\:col-span-2 { grid-column:auto; } }
 
 /* Mint Edition: decorative backdrop only, never blur text or article content. */
-:root { --nutri-canvas:#eefaf3; --nutri-surface:#ffffff; --nutri-border:#d7e8df; --color-paper:#eefaf3; --color-paper-2:#ffffff; --color-paper-3:#e3f2e9; --color-ink:#15352d; --color-ink-2:#31574a; --color-muted:#547468; --color-neutral:#547468; --color-rule:#c4ded0; --color-rule-2:#d7e8df; --color-accent:#137652; --color-accent-strong:#137652; --color-accent-soft:#d9f4e6; --color-accent-ink:#fff; --nutri-image:url('/assets/mint-background.webp'); }
-:root[data-theme="dark"] { color-scheme:dark; --nutri-canvas:#10231e; --nutri-surface:#1b342b; --nutri-border:#37594a; --color-paper:#10231e; --color-paper-2:#1b342b; --color-paper-3:#243e34; --color-ink:#eef7f1; --color-ink-2:#cee2d5; --color-muted:#adc6b8; --color-neutral:#adc6b8; --color-rule:#456657; --color-rule-2:#37594a; --color-accent:#82d9ac; --color-accent-strong:#146a4b; --color-accent-soft:#254b3b; --color-accent-ink:#fff; --color-warning:#f8c76a; --color-warning-strong:#f8c76a; --color-warning-soft:#4b3b1e; --color-danger:#ffaaa6; --color-danger-soft:#482d2d; --color-info:#a5d9ff; --color-info-soft:#233e50; --nutri-image:url('/assets/mint-background-dark.webp'); }
+:root { --nutri-canvas:#eef5fc; --nutri-surface:#ffffff; --nutri-border:#d3e3f3; --color-paper:#eef5fc; --color-paper-2:#ffffff; --color-paper-3:#e1edf9; --color-ink:#0b2a4a; --color-ink-2:#2c4f73; --color-muted:#4f6f8f; --color-neutral:#4f6f8f; --color-rule:#c2d6ea; --color-rule-2:#d3e3f3; --color-accent:#185FA5; --color-accent-strong:#185FA5; --color-accent-soft:#dcebf9; --color-accent-ink:#fff; --nutri-image:url('/assets/blue-background.webp'); }
+:root[data-theme="dark"] { color-scheme:dark; --nutri-canvas:#0b1e33; --nutri-surface:#122a45; --nutri-border:#2c4a6b; --color-paper:#0b1e33; --color-paper-2:#122a45; --color-paper-3:#1a3a5c; --color-ink:#eaf3fc; --color-ink-2:#c6dbf0; --color-muted:#9ab6d3; --color-neutral:#9ab6d3; --color-rule:#3a587a; --color-rule-2:#2c4a6b; --color-accent:#85B7EB; --color-accent-strong:#185FA5; --color-accent-soft:#1c3d63; --color-accent-ink:#fff; --color-warning:#f8c76a; --color-warning-strong:#f8c76a; --color-warning-soft:#4b3b1e; --color-danger:#ffaaa6; --color-danger-soft:#482d2d; --color-info:#a5d9ff; --color-info-soft:#233e50; --nutri-image:url('/assets/blue-background-dark.webp'); }
 body { background:var(--nutri-canvas) var(--nutri-image) center / cover fixed no-repeat; color:var(--color-ink); }
 .nutri-shell { background:transparent; }
 .nutri-shell .glass-card,.nutri-shell .nutri-card,.nutri-shell .glass-panel,.nutri-topbar,.nutri-mobile-header,.nutri-library-tools,.nutri-reading-surface,.nutri-sidebar-toggle { background:var(--nutri-surface); border-color:var(--nutri-border); color:var(--color-ink); }
@@ -464,5 +464,9 @@ body { background:var(--nutri-canvas) var(--nutri-image) center / cover fixed no
     transition: none;
   }
 }
-:root[data-theme="dark"] .text-accent-strong {color:#82d9ac!important;}
-:root[data-theme="dark"] .nutri-nav-active .text-accent-strong {color:#146a4b!important;}
+:root[data-theme="dark"] .text-accent-strong {color:#85B7EB!important;}
+:root[data-theme="dark"] .nutri-nav-active .text-accent-strong {color:#185FA5!important;}
+
+/* Logo HealthyRoute: đổi màu theo chế độ sáng/tối */
+:root { --logo-bg:#185FA5; --logo-ring:#B5D4F4; --logo-arc:#ffffff; }
+:root[data-theme="dark"] { --logo-bg:#042C53; --logo-ring:#85B7EB; --logo-arc:#ffffff; }
