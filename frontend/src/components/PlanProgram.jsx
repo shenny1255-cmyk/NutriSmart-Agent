@@ -381,7 +381,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       const goal = me.profile?.goal ?? 'MAINTAIN';
       setProfileWeight(weight === '' ? null : Number(weight));
       setProfileGoal(goal);
-      setGeneratorForm({ height_cm: height, weight_kg: weight, duration_months: 3, checkin_count: 6, target_weight_kg: '', goal_weeks: 12, accept_risk: false });
+      // Dùng sẵn cân nặng/số tuần mong muốn đã lưu trong Hồ sơ (nếu có)
+      const savedTarget = me.profile?.target_weight_kg;
+      const savedWeeks = Math.max(1, Math.min(52, Number(me.profile?.goal_weeks) || 12));
+      const savedMonths = Math.max(1, Math.min(12, Math.ceil(savedWeeks * 7 / 30)));
+      setGeneratorForm({ height_cm: height, weight_kg: weight, duration_months: savedTarget != null ? savedMonths : 3, checkin_count: savedTarget != null ? savedMonths * 2 : 6, target_weight_kg: savedTarget ?? '', goal_weeks: savedTarget != null ? savedWeeks : 12, accept_risk: false });
       setRiskResult(null);
       setRiskError('');
       setGeneratorOpen(true);

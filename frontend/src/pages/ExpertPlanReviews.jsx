@@ -258,7 +258,11 @@ export default function ExpertPlanReviews() {
               return (
                 <Card
                   key={item.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={active}
                   onClick={() => openDetail(item.id)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(item.id); } }}
                   className={`cursor-pointer space-y-2 p-4 transition-colors ${
                     active ? 'ring-2 ring-accent-strong bg-paper-2' : 'hover:bg-paper-3/60'
                   }`}
@@ -421,6 +425,34 @@ export default function ExpertPlanReviews() {
                   ))}
                 </div>
               </div>
+
+              {/* Toàn bộ lộ trình: đọc nhanh tất cả các ngày */}
+              <details className="rounded-md border border-rule-2 bg-paper-2" open>
+                <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold text-ink">
+                  {trAdmin('Toàn bộ lộ trình')} ({editDays.length} {trAdmin('ngày')})
+                </summary>
+                <ul className="max-h-[28rem] space-y-2 overflow-y-auto border-t border-rule-2 p-3">
+                  {editDays.map((d, idx) => {
+                    const total = (d.meals || []).reduce((acc, m) => acc + (Number(m.kcal) || 0), 0);
+                    return (
+                      <li key={idx} className={`rounded-sm p-3 text-sm ${activeDayIdx === idx ? 'bg-accent-soft' : 'bg-paper-3'}`}>
+                        <button type="button" onClick={() => setActiveDayIdx(idx)} className="flex w-full items-center justify-between gap-2 text-left font-bold text-ink">
+                          <span>{trAdmin('Ngày')} {d.day || idx + 1}</span>
+                          <span className="text-xs text-accent-strong">{total} kcal</span>
+                        </button>
+                        <ul className="mt-1.5 space-y-0.5 text-xs text-ink-2">
+                          {(d.meals || []).map((m, mi) => (
+                            <li key={mi}><strong>{m.type}:</strong> {m.name} · {m.kcal} kcal</li>
+                          ))}
+                          {d.exercise?.name && (
+                            <li><strong>{trAdmin('Vận động')}:</strong> {d.exercise.name} · {d.exercise.duration_min} {trAdmin('phút')} · {d.exercise.calories_kcal} kcal</li>
+                          )}
+                        </ul>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
 
               {/* Trình chỉnh sửa từng ngày */}
               {currentDay && (

@@ -86,6 +86,9 @@ class UserProfile(Base):
     )  # type: ignore
     goal: str           = Column(goal_enum, nullable=False, default="MAINTAIN")  # type: ignore
     daily_calorie_target: int | None = Column(Integer)  # type: ignore
+    # Cân nặng mong muốn + số tuần dự kiến (chỉ dùng cho mục tiêu giảm/tăng cân)
+    target_weight_kg = Column(Numeric(5, 1))
+    goal_weeks       = Column(SmallInteger)
     custom_conditions = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     custom_allergens  = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     # Sở thích luyện tập & món ăn (mã cố định)

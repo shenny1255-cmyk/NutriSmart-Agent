@@ -3,9 +3,9 @@
 
 import { useEffect, useId, useState, useRef, useCallback } from 'react';
 
-export function Card({ className = '', children }) {
+export function Card({ className = '', children, ...rest }) {
   return (
-    <div className={`nutri-card min-w-0 rounded-md bg-paper-2 shadow-hairline ${className}`}>
+    <div {...rest} className={`nutri-card min-w-0 rounded-md bg-paper-2 shadow-hairline ${className}`}>
       {children}
     </div>
   );
