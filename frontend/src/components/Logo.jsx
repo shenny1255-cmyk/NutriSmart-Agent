@@ -1,10 +1,14 @@
-// HealthyRoute shared logo — supplied brand artwork.
+// HealthyRoute shared logo: vòng lộ trình có mũi tên quanh chấm đích. Màu đổi theo chế độ sáng/tối (biến --logo-* trong index.css).
 export function LogoMark({ size = 40, className = '' }) {
   return (
-    <img src={`${import.meta.env.BASE_URL}healthyroute-logo.png`} width={size} height={size}
-      alt="" aria-hidden="true" draggable={false}
-      className={`shrink-0 rounded-xl object-contain ${className}`}
-      style={{ width: size, height: size }} />
+    <svg width={size} height={size} viewBox="0 0 128 128" aria-hidden="true" focusable="false"
+      className={`shrink-0 ${className}`} style={{ width: size, height: size }}>
+      <rect width="128" height="128" rx="28" style={{ fill: 'var(--logo-bg)' }} />
+      <circle cx="64" cy="64" r="34" fill="none" strokeWidth="8" style={{ stroke: 'var(--logo-ring)' }} />
+      <circle cx="64" cy="64" r="16" style={{ fill: 'var(--logo-ring)' }} />
+      <path d="M64 30a34 34 0 0 1 34 34" fill="none" strokeWidth="8" strokeLinecap="round" style={{ stroke: 'var(--logo-arc)' }} />
+      <path d="M92 46l8 14-15 3z" style={{ fill: 'var(--logo-arc)' }} />
+    </svg>
   );
 }
 
