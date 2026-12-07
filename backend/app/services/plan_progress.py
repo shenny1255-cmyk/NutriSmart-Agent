@@ -30,6 +30,8 @@ MEAL_TYPES = {
     "phụ": "SNACK",
 }
 LOCAL_TIMEZONE = timezone(timedelta(hours=7))
+# Bỏ bữa chính vẫn đạt ngày nếu tổng đã ăn (gồm bữa phụ) từ mức này của mục tiêu kcal.
+ENOUGH_KCAL_RATIO = 0.9
 LEGACY_DURATION_PATTERN = re.compile(
     r"(?P<value>\d+(?:[.,]\d+)?)\s*(?:phút|phut|minutes?|mins?)",
     re.IGNORECASE,
@@ -663,9 +665,19 @@ def set_meal_skipped(
     db.flush()
     result = _to_dict(progress)
     result["warning"] = (
-        "Bạn đã bỏ bữa nên hôm nay sẽ chưa hoàn thành mục tiêu ngày." if skipped else None
+        "Bạn đã bỏ bữa. Ngày hôm nay chỉ được tính hoàn thành nếu bữa phụ bù đủ năng lượng." if skipped else None
     )
     return result
+
+
+def day_goal_met(day: dict, checked: list[str], eaten_kcal: float, target_kcal: float) -> bool:
+    """Vận động bắt buộc; ăn đủ 3 bữa chính, hoặc tổng năng lượng đã ăn đạt ngưỡng. Bữa phụ không bắt buộc."""
+    if day.get("exercise") and "exercise" not in checked:
+        return False
+    mains = [f"meal:{i}" for i in range(min(3, len(day.get("meals") or [])))]
+    if mains and all(key in checked for key in mains):
+        return True
+    return target_kcal > 0 and eaten_kcal >= target_kcal * ENOUGH_KCAL_RATIO
 
 
 def complete_progress(
@@ -685,9 +697,14 @@ def complete_progress(
     progress.completed_at = datetime.now(timezone.utc)  # type: ignore
     progress.updated_at = datetime.now(timezone.utc)  # type: ignore
     db.flush()
+    plan, _, _, day, _ = _context(db, user, plan_id, progress_date, today or today_vn())
+    eaten = sum(float(row[0] or 0) for row in db.query(MealLog.calories_kcal).filter(
+        MealLog.user_id == user.id, MealLog.log_date == progress_date).all())  # type: ignore
+    target = float(plan.daily_kcal_target or sum(float(m.get("kcal") or 0) for m in (day.get("meals") or [])[:3]))
     return {
         **result,
         "status": "COMPLETED",
+        "goal_met": day_goal_met(day, result["checked_items"], eaten, target),
     }
 
 

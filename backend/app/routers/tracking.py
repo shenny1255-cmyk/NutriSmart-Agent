@@ -17,7 +17,7 @@ from app.schemas import (
 )
 from app.services.calorie import calories_burned, manual_calories_limit
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
-from app.services import plan_progress, plan_meals
+from app.services import food_library, plan_progress, plan_meals
 
 logger = logging.getLogger(__name__)
 
@@ -279,15 +279,19 @@ def them_bua_an(db: Session, user: User, payload: ManualMealIn) -> MealLogOut:
         if not food:
             if payload.calories_kcal is None:
                 raise HTTPException(400, "Món mới cần nhập số calo")
+            # Chỉ số người dùng không nhập giữ NULL (chưa biết), không ghi thành 0.
+            known = payload.model_fields_set
             food = Food(
                 name=ten,
                 calories_kcal=payload.calories_kcal,
-                protein_g=payload.protein_g,
-                carb_g=payload.carb_g,
-                fat_g=payload.fat_g,
+                protein_g=payload.protein_g if "protein_g" in known else None,
+                carb_g=payload.carb_g if "carb_g" in known else None,
+                fat_g=payload.fat_g if "fat_g" in known else None,
                 fiber_g=payload.fiber_g,
-                source="Người dùng nhập",
+                source=food_library.USER_SOURCE,
+                created_by=user.id,
             )
+            food_library.fill(food)
             db.add(food)
             db.flush()
     else:

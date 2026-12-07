@@ -5,6 +5,7 @@ import { usePageTranslation } from '../lib/pageTranslations.js';
 import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
 import { Btn, Modal } from './ui.jsx';
 import CustomPlanMeal from './CustomPlanMeal.jsx';
+import PlanIngredientRemove from './PlanIngredientRemove.jsx';
 import phoPhoto from '../assets/sample_pho.jpg';
 import chickenPhoto from '../assets/sample_chicken_rice.jpg';
 import saladPhoto from '../assets/sample_salad.jpg';
@@ -50,6 +51,8 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [scope, setScope] = useState('DAY');
+  const [customName, setCustomName] = useState('');
+  const listing = mode === 'recommended' || mode === 'manual';
 
   useEffect(() => {
     let live = true;
@@ -85,19 +88,22 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
 
   return (
     <Modal open onClose={() => { if (!busy) onClose(); }} icon={<UtensilsCrossed size={18} />} title={tr('Đổi món')}
-      footer={mode !== 'custom' && choice && !choice.reason ? (
+      footer={listing && choice && !choice.reason ? (
         <div className="flex flex-wrap justify-end gap-2">
           <Btn disabled={busy} onClick={() => setChoice(null)}>{tr('Chọn món khác')}</Btn>
           <Btn disabled={busy} variant="primary" onClick={confirm}>{tr('Xác nhận đổi món')}</Btn>
         </div>
       ) : null}
     >
-      <div className="flex gap-2" role="group">
-        <Btn aria-pressed={mode !== 'custom'} onClick={() => setMode('recommended')}>{lang === 'en' ? 'From library' : lang === 'zh' ? '从食谱库选择' : 'Đề xuất từ kho'}</Btn>
+      <div className="flex flex-wrap gap-2" role="group">
+        <Btn aria-pressed={listing} onClick={() => setMode('recommended')}>{lang === 'en' ? 'From library' : lang === 'zh' ? '从食谱库选择' : 'Đề xuất từ kho'}</Btn>
         <Btn aria-pressed={mode === 'custom'} onClick={() => setMode('custom')}>{lang === 'en' ? 'Enter your meal' : lang === 'zh' ? '自行输入餐食' : 'Tự nhập món'}</Btn>
+        <Btn aria-pressed={mode === 'remove'} onClick={() => setMode('remove')}>{lang === 'en' ? 'Remove ingredients' : lang === 'zh' ? '去掉食材' : 'Bỏ thành phần'}</Btn>
       </div>
-      {mode === 'custom' && <CustomPlanMeal planId={planId} date={date} slot={slot} onApplied={onApplied} />}
-      {mode !== 'custom' && error && (
+      {mode === 'custom' && <CustomPlanMeal planId={planId} date={date} slot={slot} onApplied={onApplied} initialName={customName} />}
+      {mode === 'remove' && <PlanIngredientRemove planId={planId} date={date} slot={slot} onApplied={onApplied}
+        onAnalyze={(name) => { setCustomName(name.slice(0, 500)); setMode('custom'); }} />}
+      {listing && error && (
         <div role="alert" className="space-y-2 rounded-md bg-danger-soft p-3 text-sm text-danger">
           <p>{error === 'Not Found'
             ? (lang === 'en' ? 'Meal options unavailable. Update and restart the backend.' : lang === 'zh' ? '餐食选项不可用。请更新并重启后端。' : 'Chưa có API lấy món. Hãy cập nhật và khởi động lại backend.')
@@ -105,8 +111,8 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
           <Btn onClick={() => { setError(''); setAttempt((n) => n + 1); }}>{tr('Tải lại danh sách món')}</Btn>
         </div>
       )}
-      {mode !== 'custom' && !data && !error && <p role="status" className="text-sm">{tr('Đang kiểm tra món phù hợp…')}</p>}
-      {mode !== 'custom' && data && (
+      {listing && !data && !error && <p role="status" className="text-sm">{tr('Đang kiểm tra món phù hợp…')}</p>}
+      {listing && data && (
         <>
           <div className="space-y-1 rounded-md bg-paper-3 p-3 text-sm">
             <p className="text-xs font-semibold text-ink-2">{tr('Món hiện tại')}</p>
@@ -148,10 +154,11 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
               {!choices?.length && <p className="text-sm text-ink-2">{tr('Không tìm thấy món thay thế phù hợp.')}</p>}
               <ul className="max-h-64 space-y-2 overflow-y-auto">
                 {choices?.map((item) => (
-                  <li key={item.token}>
+                  <li key={`${item.source_index}:${item.token}`}>
                     <button type="button" onClick={() => setChoice(item)} className="flex w-full items-start gap-2 rounded-md border border-rule-2 p-3 text-left text-sm hover:bg-paper-3">
                       <PlanMealImage name={item.meal.name} />
                       <span>
+                        {item.library && <span className="block text-xs font-semibold text-accent-strong">{lang === 'en' ? 'Your food library' : lang === 'zh' ? '您的食物库' : 'Món bạn đã thêm'}</span>}
                         <span className="block font-bold">{localizePlanText(item.meal.name, lang)} · {kcal(item.meal.kcal)}</span>
                         {item.reason ? <span className="text-xs text-danger">{tr('Món không hợp lệ')} · {tr('Xem lý do')}</span> : <PlanMealNutrition meal={item.meal} />}
                       </span>

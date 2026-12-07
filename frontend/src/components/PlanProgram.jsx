@@ -14,6 +14,7 @@ import { planDayIndex } from '../lib/planCalendar.js';
 import { localizePlanText } from '../lib/planText.js';
 import PlanDailyNutrition from './PlanDailyNutrition.jsx';
 import PlanMealSwap, { PlanMealImage, PlanMealNutrition } from './PlanMealSwap.jsx';
+import PlanSnacks from './PlanSnacks.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
 import WarningList from './WarningList.jsx';
 import SourceButton from './SourceButton.jsx';
@@ -452,7 +453,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const requiredItems = requiredPlanKeys(day);
   const totalItems = requiredItems.length;
   const requiredChecked = requiredItems.filter(key => checkedItems.includes(key)).length;
-  const isDayDone = isPlanDayComplete;
+  // Bữa phụ ghi tay; bữa phụ do lộ trình tick (meal:3) cũng nằm trong diary_snacks.
+  const snackKcalOf = (date) => (plan?.diary_snacks || []).filter((s) => s.date === date).reduce((sum, s) => sum + (Number(s.kcal) || 0), 0);
+  const energyOf = (date) => ({ snackKcal: snackKcalOf(date), targetKcal: Number(plan?.daily_kcal_target) || 0 });
+  const isDayDone = (entry, checked, date) => isPlanDayComplete(entry, checked, energyOf(date));
+  const dayDone = isDayDone(day, checkedItems, activeDate);
+  const coveredBySnacks = dayDone && requiredChecked < totalItems;
   // Người dùng được sửa món tự do (kể cả ngày tương lai), không cần duyệt lại.
   const canSwapMeal = (!progressLocked || futureDate) && plan?.status === 'ACTIVE' && plan.content?.schedule_version === 1
     && progressStatus !== 'COMPLETED' && Boolean(activeDate) && activeDate >= todayKey();
@@ -476,7 +482,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     let streak = 0;
     const sortedDates = [...periodDates].filter((d) => d <= todayKey()).sort().reverse();
     for (const d of sortedDates) {
-      if (statusByDate[d] === 'COMPLETED' || (checkedByDate[d] && isDayDone(plan?.content?.days?.[planDayIndex(plan, d)], checkedByDate[d]))) {
+      if (statusByDate[d] === 'COMPLETED' || (checkedByDate[d] && isDayDone(plan?.content?.days?.[planDayIndex(plan, d)], checkedByDate[d], d))) {
         streak += 1;
       } else if (d < todayKey()) {
         break;
@@ -501,7 +507,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     setCheckedByDate((current) => ({ ...current, [result.progress_date]: result.checked_items }));
     setDiaryByDate((current) => ({ ...current, [result.progress_date]: result.diary_items || [] }));
     setStatusByDate((current) => ({ ...current, [result.progress_date]: result.status }));
-    if (result.status === 'COMPLETED' || (result.checked_items && isDayDone(day, result.checked_items))) {
+    if (result.status === 'COMPLETED' || (result.checked_items && isDayDone(day, result.checked_items, result.progress_date))) {
       fireConfetti();
     }
   }
@@ -546,6 +552,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   }
 
   function requestComplete() {
+    if (dayDone) { runProgress('complete'); return; }
     const missing = [];
     for (let index = 0; index < (day?.meals || []).length; index += 1) {
       if (!checkedItems.includes(`meal:${index}`)) {
@@ -943,7 +950,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       <LockKeyhole size={15} />{' '}{tr("Đợt này đã khóa nên không còn nhận thay đổi.")}{' '}</p>
                   )}
 
-                  {requiredChecked === totalItems && totalItems > 0 && (
+                  {dayDone && (
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft/40 p-4 shadow-sm transition-all duration-300">
                       <div className="flex items-center gap-3">
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-strong text-xl text-white shadow-sm">
@@ -951,7 +958,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         </span>
                         <div>
                           <p className="font-display font-bold text-accent-strong">{tr("Xuất sắc! Đã hoàn thành 100% mục tiêu ngày")}</p>
-                          <p className="text-sm font-medium text-ink-2">{tr("Bạn đã hoàn thành đủ các bữa ăn và bài tập thể dục theo lộ trình hôm nay.")}</p>
+                          <p className="text-sm font-medium text-ink-2">{coveredBySnacks
+                            ? (lang === 'en' ? 'Snacks covered the energy of the meal you skipped.' : lang === 'zh' ? '加餐已补足所跳过正餐的热量。' : 'Bữa phụ đã bù đủ năng lượng cho bữa bạn bỏ.')
+                            : tr("Bạn đã hoàn thành đủ các bữa ăn và bài tập thể dục theo lộ trình hôm nay.")}</p>
                         </div>
                       </div>
                       <button
@@ -988,9 +997,6 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
                       />
                     ))}
-                    {(plan.diary_snacks || []).filter(snack => snack.date === activeDate).map(snack => (
-                      <ProgressItem key={`snack-${snack.id}`} icon={Cookie} checked disabled title={snack.name} tag="Bữa phụ · Nhật ký" trailing={`${Math.round(snack.kcal)} kcal`} fromDiary />
-                    ))}
                     {day.exercise && (() => {
                       const burnedToday = burnedByDate[activeDate] || 0;
                       const syncedFromDiary = checkedItems.includes('exercise')
@@ -1019,6 +1025,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       );
                     })()}
                   </ol>
+
+                  {activeDate && !outsidePeriod && !futureDate && (
+                    <PlanSnacks key={`${plan.id}:${activeDate}:${refreshTick}`} planId={plan.id} date={activeDate}
+                      editable={!periodLocked}
+                      onChanged={() => api.activePlan().then((updated) => { hydratePlan(updated, { preserveLocal: true }); setRefreshTick((n) => n + 1); }).catch(() => {})} />
+                  )}
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule-2 bg-paper-2 px-4 py-3 text-sm text-ink-2">
                     <span className="flex items-center gap-2">
@@ -1560,6 +1572,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
           <span className="block text-sm font-semibold uppercase tracking-wide text-ink-2">{tag}</span>
           <span className={`block text-sm ${checked ? 'font-medium text-muted line-through' : 'font-semibold text-ink'}`}>{title}</span>
           {meal && <PlanMealNutrition meal={meal} />}
+          {!!meal?.removed?.length && <span className="block text-xs text-ink-2">{tr('Đã bỏ')}: {meal.removed.join(', ')}</span>}
           {subtitle && (
             <span className="mt-0.5 block text-xs font-medium text-ink-2 [font-variant-numeric:tabular-nums]">
               {subtitle}
@@ -1575,7 +1588,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
       {meal && <div className="mx-3 mb-1"><SourceButton sourceId="meal-balanced" /></div>}
       {skipped && (
         <p role="status" className="mx-3 mb-1 rounded-sm bg-warning-soft px-3 py-1.5 text-xs font-medium text-warning-strong">
-          {tr('Bạn đã bỏ bữa này nên hôm nay sẽ chưa hoàn thành mục tiêu ngày.')}{' '}<SourceButton sourceId="skipped-meals" />
+          {tr('Bạn đã bỏ bữa này. Hôm nay chỉ tính hoàn thành nếu bữa phụ bù đủ năng lượng.')}{' '}<SourceButton sourceId="skipped-meals" />
         </p>
       )}
       {(onSwap || onSkip) && (

@@ -31,6 +31,21 @@ def _ensure_auth_schema() -> None:
         raise
 
 
+def _ensure_food_details() -> None:
+    """Bổ sung dinh dưỡng chi tiết còn thiếu cho các món cũ trong kho (chạy lại an toàn)."""
+    from app.database import SessionLocal
+    from app.services import food_library
+
+    try:
+        with SessionLocal() as db:
+            changed = food_library.backfill(db)
+            db.commit()
+            if changed:
+                logger.info("Đã bổ sung dinh dưỡng cho %s món trong kho", changed)
+    except Exception:
+        logger.exception("Không thể bổ sung dinh dưỡng cho kho món ăn")
+
+
 def _ensure_medical_sources_seeded() -> None:
     """Đồng bộ idempotent kho tài liệu y khoa nội bộ vào bảng `documents` khi khởi động."""
     from app.database import SessionLocal
@@ -51,6 +66,7 @@ async def lifespan(_: FastAPI):
     """Bật job nền reconcile check-in và sinh phản hồi AI không đồng bộ."""
     _ensure_auth_schema()
     _ensure_medical_sources_seeded()
+    _ensure_food_details()
     task = None
     warmup_task = None
     if settings.LLM_PROVIDER == "ollama":
