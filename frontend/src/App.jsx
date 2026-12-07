@@ -90,7 +90,7 @@ function NavList({ nav, onNavigate, collapsed = false, id }) {
               'hover:translate-x-0.5 active:translate-x-0 active:duration-micro',
               isActive
                 ? 'nutri-nav-active text-white font-semibold'
-                : 'text-[#b0c8be] hover:bg-white/10 hover:text-white',
+                : 'text-[#dcefe6] hover:bg-white/10 hover:text-white',
             ].join(' ')
           }
         >
@@ -161,7 +161,7 @@ function Shell() {
       onClick={() => setConfirmLogout(true)}
       aria-label="Đăng xuất"
       title={compact ? 'Đăng xuất' : undefined}
-      className={`flex min-h-11 shrink-0 items-center rounded-lg py-2.5 text-sm font-medium text-[#b0c8be] transition-colors duration-short hover:bg-white/10 hover:text-white ${compact ? 'justify-center px-2' : 'gap-3 px-3'}`}
+      className={`flex min-h-11 shrink-0 items-center rounded-lg py-2.5 text-sm font-medium text-[#dcefe6] transition-colors duration-short hover:bg-white/10 hover:text-white ${compact ? 'justify-center px-2' : 'gap-3 px-3'}`}
     >
       <LogOut size={18} className="shrink-0" />
       {!compact && <span>Đăng xuất</span>}
@@ -216,7 +216,7 @@ function Shell() {
               <button
                 onClick={() => setMobileOpen(false)}
                 aria-label="Đóng menu"
-                className="flex h-11 w-11 items-center justify-center rounded-md text-[#b0c8be] hover:bg-white/10 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-md text-[#dcefe6] hover:bg-white/10 hover:text-white"
               >
                 <X size={20} />
               </button>
@@ -236,7 +236,7 @@ function Shell() {
           {!collapsed && <p className="nutri-nav-caption">{t('Menu')}</p>}
           <NavList nav={nav} collapsed={collapsed} id="desktop-navigation" />
           <div className="nutri-sidebar-footer">
-            {role !== 'ADMIN' && <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#b0c8be] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>
+            {role !== 'ADMIN' && <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#dcefe6] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>
               <UserCircle size={19} className="shrink-0" />{!collapsed && <span>{t('Hồ sơ cá nhân')}</span>}
             </NavLink>}
             {logoutButton(collapsed)}
