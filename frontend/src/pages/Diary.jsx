@@ -259,7 +259,7 @@ function DongNhatKy({ chinh, phu, tri, nguon, onOpenDetail, onDelete, dangXoa })
   );
 }
 
-function FoodLightboxModal({ meal, open, onClose }) {
+function FoodLightboxModal({ meal, open, onClose, onSaved }) {
   const { tr, lang } = usePageTranslation();
   useEffect(() => {
     function handleKeyDown(e) {
@@ -281,7 +281,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
       <div
         role="dialog"
         aria-modal="true"
-        className="relative w-full max-w-md overflow-hidden rounded-2xl bg-paper p-0 shadow-2xl animate-modal-in border border-white/20"
+        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-paper p-0 shadow-2xl animate-modal-in border border-white/20"
       >
         <button
           type="button"
@@ -351,6 +351,7 @@ function FoodLightboxModal({ meal, open, onClose }) {
             </div>
           </div>
 
+          <IngredientEditor key={meal.id} meal={meal} onSaved={onSaved} />
           <div className="flex justify-end pt-1">
             <Btn variant="primary" size="sm" onClick={onClose} className="w-full">{tr("Đóng xem ảnh")}{' '}</Btn>
           </div>
@@ -496,6 +497,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
 
       <FoodLightboxModal
         meal={selectedMeal}
+        onSaved={() => { setSelectedMeal(null); onSaved(); }}
         open={Boolean(selectedMeal)}
         onClose={() => setSelectedMeal(null)}
       />
@@ -750,4 +752,35 @@ function CanNang({ weights, onSaved, onError }) {
       )}
     </KhungThe>
   );
+}
+
+
+function IngredientEditor({ meal, onSaved }) {
+  const [items, setItems] = useState(() => (meal.components || []).map(c => ({ name: c.name, grams: c.grams })));
+  const [names, setNames] = useState([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.ingredientNames().then(setNames).catch(e => setError(e.message)); }, []);
+  const change = (index, patch) => setItems(rows => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+  async function save() {
+    setBusy(true); setError('');
+    try { await api.updateMealIngredients(meal.id, items.map(c => ({ name: c.name, grams: Number(c.grams) }))); onSaved(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return <section className="space-y-2 border-t border-rule pt-3">
+    <h3 className="font-semibold">Nguyên liệu thực tế</h3>
+    <p className="text-xs text-muted">Chọn nguyên liệu và khối lượng phần ăn được (g). Dinh dưỡng tính lại theo dữ liệu tham chiếu.</p>
+    <datalist id={`ingredients-${meal.id}`}>{names.map(name => <option key={name} value={name} />)}</datalist>
+    {items.map((item, i) => <div key={i} className="flex gap-2">
+      <input aria-label={`Nguyên liệu ${i + 1}`} list={`ingredients-${meal.id}`} value={item.name} onChange={e => change(i, { name: e.target.value })} className="min-w-0 flex-1 rounded border border-rule bg-paper px-2 py-1" />
+      <input aria-label={`Khối lượng nguyên liệu ${i + 1} (g)`} type="number" min="0.1" max="3000" step="0.1" value={item.grams} onChange={e => change(i, { grams: e.target.value })} className="w-20 rounded border border-rule bg-paper px-2" />
+      <button aria-label={`Xóa nguyên liệu ${i + 1}`} disabled={busy} onClick={() => setItems(rows => rows.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+    </div>)}
+    {error && <Alert tone="warning">{error}</Alert>}
+    <div className="flex gap-2">
+      <Btn size="sm" disabled={busy || items.length >= 15} onClick={() => setItems(rows => [...rows, { name: '', grams: 100 }])}>Thêm nguyên liệu</Btn>
+      <Btn size="sm" disabled={busy || !items.length || items.some(c => !c.name.trim() || !(Number(c.grams) > 0))} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu & tính lại'}</Btn>
+    </div>
+  </section>;
 }

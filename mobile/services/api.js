@@ -178,6 +178,7 @@ export const api = {
     data: payload,
   }),
   activePlan: () => request('/plans/active'),
+  assessGoalRisk: (data) => request('/plans/goal-risk', {method:'POST',data}),
   generatePlan: (payload) => request('/plans/generate',{method:'POST',data:payload}),
   generatePlanStatus: (jobId) => request(`/plans/generate/${jobId}`),
   articles: (q='',page=1) => request(`/articles?page=${page}&page_size=12&q=${encodeURIComponent(q)}`),

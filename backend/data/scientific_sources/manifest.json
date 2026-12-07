@@ -1,0 +1,95 @@
+{
+  "meal-balanced": {
+    "original_filename": "meal-balanced.html",
+    "original_sha256": "974ef972bfbced33f1fcd03be6f871056c44b081f0b6f01ddcf0a9051f66f11c",
+    "archived_at": "2026-12-07"
+  },
+  "cond-diabetes": {
+    "original_filename": "cond-diabetes.html",
+    "original_sha256": "b5ce83cd959e808278252c6fa0f52fbec056f6885619d3c102ca114efc376528",
+    "archived_at": "2026-12-07"
+  },
+  "cond-hypertension": {
+    "original_filename": "dash-original-pdf.pdf",
+    "original_sha256": "a950723fa1047238ecf843723668c1bcae1f4ff4ee0722e475470211fbcc415d",
+    "archived_at": "2026-12-07",
+    "original_url": "https://www.nhlbi.nih.gov/files/docs/public/heart/new_dash.pdf"
+  },
+  "cond-lipid": {
+    "original_filename": "cond-lipid.html",
+    "original_sha256": "974ef972bfbced33f1fcd03be6f871056c44b081f0b6f01ddcf0a9051f66f11c",
+    "archived_at": "2026-12-07"
+  },
+  "cond-fatty-liver": {
+    "original_filename": "cond-fatty-liver.html",
+    "original_sha256": "aff444fc37d6e4e59166db4346e0c829175a05c5d9411c8a5577decd5dfb43fd",
+    "archived_at": "2026-12-07"
+  },
+  "cond-ckd": {
+    "original_filename": "cond-ckd.html",
+    "original_sha256": "feff9c1a525e14e3e0565ef9f54affea5f1b4cd0d8250f1eb55efd51eb04bdf8",
+    "archived_at": "2026-12-07"
+  },
+  "cond-gerd": {
+    "original_filename": "cond-gerd.html",
+    "original_sha256": "1f748bb473f8a0086db1200dbf7f2568f4572c2c639e5eb48f44184475dcff66",
+    "archived_at": "2026-12-07"
+  },
+  "cond-hypothyroid": {
+    "original_filename": "cond-hypothyroid.html",
+    "original_sha256": "8010916d741014a31e795464323f98123ac1eb312597a9aae4b4a02a663f3223",
+    "archived_at": "2026-12-07"
+  },
+  "cond-hyperthyroid": {
+    "original_filename": "cond-hyperthyroid.html",
+    "original_sha256": "39285d730fc9b4cae876269381c4607535be76ad27932819e7d63f52c6eafd3b",
+    "archived_at": "2026-12-07"
+  },
+  "cond-asthma": {
+    "original_filename": "cond-asthma.html",
+    "original_sha256": "e3d9556442b1481be33b77ba4f0a548b9036e33eb57f7fe2d11314435e3034b5",
+    "archived_at": "2026-12-07"
+  },
+  "cond-copd": {
+    "original_filename": "cond-copd.html",
+    "original_sha256": "7771bc40b9602053312283827e3cc6fdad5d38ed67f788294cb93ede02f2a361",
+    "archived_at": "2026-12-07"
+  },
+  "cond-anemia": {
+    "original_filename": "cond-anemia.html",
+    "original_sha256": "5019275ab22f59d75f660ae142f75a8e63d346669a77c07748c96dc9442d54cd",
+    "archived_at": "2026-12-07"
+  },
+  "cond-anxiety": {
+    "original_filename": "cond-anxiety.html",
+    "original_sha256": "e9a6df7214aab8489f48430f1c755236e3b109127b30b6d593febb314d71499a",
+    "archived_at": "2026-12-07"
+  },
+  "weight-gain-rate": {
+    "original_filename": "weight-gain-rate.html",
+    "original_sha256": "cce6e62120e1fac9ff18af34001de6243637769fec641b4348c00271010899b9",
+    "archived_at": "2026-12-07"
+  },
+  "dash-original-pdf": {
+    "original_filename": "dash-original-pdf.pdf",
+    "original_sha256": "a950723fa1047238ecf843723668c1bcae1f4ff4ee0722e475470211fbcc415d",
+    "archived_at": "2026-12-07"
+  },
+  "cond-obesity": {
+    "original_filename": "cond-obesity.pdf",
+    "original_sha256": "1aa2da96cfd7cfb940738e60b10231c5003920439fa6269e5e36bfa9f5eaa8ce",
+    "archived_at": "2026-12-07",
+    "original_url": "https://www.nhlbi.nih.gov/files/docs/guidelines/ob_gdlns.pdf"
+  },
+  "cond-gout": {
+    "original_filename": "cond-gout.pdf",
+    "original_sha256": "dba80f92a213689e13f2cd957fc4f80e7e0fdd1f39adde6b1171d276362208f3",
+    "archived_at": "2026-12-07",
+    "original_url": "https://www.wsh.nhs.uk/CMS-Documents/Patient-leaflets/NutritionandDieteticService/6753-1-Gout-and-diet.pdf"
+  },
+  "bmi-classification": {
+    "original_filename": "bmi-classification.html",
+    "original_sha256": "f7a9fc4d770749543dad7375e1706455f543d555a7a0ebdeb4bdeb9c6f69cb10",
+    "archived_at": "2026-12-07"
+  }
+}

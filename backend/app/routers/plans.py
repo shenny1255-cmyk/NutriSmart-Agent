@@ -122,7 +122,7 @@ def _visible_plan_or_404(db: Session, user: User) -> NutritionPlan:
             db.query(NutritionPlan)
             .filter(
                 NutritionPlan.user_id == user.id,
-                NutritionPlan.status == "COMPLETED",  # type: ignore
+                NutritionPlan.status.in_(["PENDING_EXPERT_REVIEW", "COMPLETED"]),  # type: ignore
             )
             .order_by(NutritionPlan.version.desc())  # type: ignore
             .first()
@@ -168,6 +168,15 @@ def active_plan(
     plan = _visible_plan_or_404(db, user)
 
     res = plan_generator.plan_to_dict(db, plan, user)
+    from app.models import MealLog
+    snacks = db.query(MealLog).filter(MealLog.user_id == user.id, MealLog.meal_type == 'SNACK', MealLog.log_date >= plan.start_date, MealLog.log_date <= plan.end_date).order_by(MealLog.logged_at).all()
+    res['diary_snacks'] = [{'id': row.id, 'date': row.log_date.isoformat(), 'name': row.item_name_snapshot or 'Bữa phụ', 'kcal': float(row.calories_kcal)} for row in snacks]
+    if plan.status == "PENDING_EXPERT_REVIEW":
+        res.update(blocked=False, pending_review=True, content=None, meta=None, current_checkin=None, program=None, daily_progress=[], program_days=[], program_checkins=[], exercise_targets=[])
+        safety = guardrails.active_plan_safety_status(db, user, plan)
+        if not safety['allowed']:
+            res.update(blocked=True, block_reason_code=safety['reason_code'], block_message=safety['message'], content=None, warnings=safety['reasons'])
+        return res
     res["days_elapsed"] = (plan_progress.today_vn() - plan.start_date).days  # type: ignore
     safety = (
         guardrails.active_plan_safety_status(db, user, plan)
@@ -310,6 +319,7 @@ def finish_current_program(
     user: User = Depends(get_current_user),
 ):
     """Kết thúc sớm/hết đợt: bắt buộc nhập cân nặng hiện tại để đối chiếu mục tiêu."""
+    db.query(User.id).filter(User.id == user.id).with_for_update().one()
     series = (
         db.query(PlanCheckinSeries)
         .filter(PlanCheckinSeries.user_id == user.id, PlanCheckinSeries.status == "ACTIVE")  # type: ignore
@@ -466,6 +476,7 @@ def request_duration_change(
     user: User = Depends(get_current_user),
 ):
     """Rút ngắn/kéo dài thời gian (không đổi mục tiêu): nhập lại cân nặng, Expert duyệt lại, vẫn chạy lộ trình cũ."""
+    db.query(User.id).filter(User.id == user.id).with_for_update().one()
     series = (
         db.query(PlanCheckinSeries)
         .filter(PlanCheckinSeries.user_id == user.id, PlanCheckinSeries.status == "ACTIVE")  # type: ignore
@@ -477,7 +488,7 @@ def request_duration_change(
     try:
         risk = plan_change.evaluate_request(series, payload.current_weight_kg, payload.remaining_weeks,
                                             payload.accept_risk,
-                                            float(user.profile.height_cm) if user.profile and user.profile.height_cm else None)
+                                            float(metric.height_cm) if (metric := body_metrics.latest_body_metric(db, user.id)) and metric.height_cm else None)
     except (plan_change.ChangeError, goal_risk.GoalRiskError) as exc:
         raise HTTPException(422, str(exc)) from exc
     plan_change.submit_request(series, payload.current_weight_kg, payload.remaining_weeks, risk)
@@ -598,6 +609,9 @@ def generate_plan(
                 "Vui lòng kiểm tra hoặc cập nhật số đo tại Hồ sơ.",
             )
 
+    goal_now = str(user.profile.goal) if user.profile and user.profile.goal else "MAINTAIN"
+    if goal_now in {"LOSE_WEIGHT", "GAIN_WEIGHT", "GAIN_MUSCLE"} and (payload.target_weight_kg is None or payload.goal_weeks is None):
+        raise HTTPException(422, "Cần nhập cân nặng mục tiêu và thời gian mục tiêu (số tuần).")
     risk_level = None
     if payload.target_weight_kg is not None or payload.goal_weeks is not None:
         goal_now = str(user.profile.goal) if user.profile and user.profile.goal else "MAINTAIN"
@@ -671,10 +685,11 @@ def _save_generation_metrics(
         height_cm=payload.height_cm,
         weight_kg=payload.weight_kg,
     )
-    info.daily_calorie_target = target  # type: ignore
+    # Chỉ Expert duyệt mới áp dụng mục tiêu calo của bản nháp.
     db.commit()
     profile_snapshot = dict(gather_context(db, user).get("profile") or {})
     profile_snapshot.update({
+        "daily_calorie_target": target,
         "height_cm": payload.height_cm,
         "weight_kg": payload.weight_kg,
         "bmi": round(payload.weight_kg / ((payload.height_cm / 100) ** 2), 2),

@@ -7,7 +7,7 @@ def test_plan_log_uses_saved_nutrients_and_does_not_double_quantity():
     log = SimpleNamespace(item_name_snapshot=name, quantity=2, source_type="PLAN")
     planned = [{"name": name, "nutrition": {"protein_g": 30, "carb_g": 50, "fat_g": 12, "fiber_g": 4}}]
     assert meal_log_nutrition(log, (None, None, None), planned) == {
-        "protein_g": 30, "carb_g": 50, "fat_g": 12, "fiber_g": 4, "nutrition_partial": [],
+        "protein_g": 30, "carb_g": 50, "fat_g": 12, "fiber_g": 4, "nutrition_partial": [], "components": [],
     }
 
 

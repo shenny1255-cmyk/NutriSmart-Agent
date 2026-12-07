@@ -230,7 +230,7 @@ def test_hitl_hai_cap_need_more_info_duyet_sua_kiem_tra_va_kich_hoat(monkeypatch
         draft_id = st_job["plan_id"]
 
         # User chưa thấy plan ACTIVE, nhưng /plans/medical-status báo có pending_expert_plan
-        assert client.get("/api/v1/plans/active", headers=hu).status_code == 404
+        assert client.get("/api/v1/plans/active", headers=hu).json()["pending_review"] is True
         med_st = client.get("/api/v1/plans/medical-status", headers=hu).json()
         assert med_st["pending_expert_plan"]["id"] == draft_id
 

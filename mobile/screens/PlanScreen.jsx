@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, Alert, ActivityIndicator,
+  RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, Alert, ActivityIndicator, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -73,6 +73,8 @@ export default function PlanScreen({ navigation }) {
   const [selectedDate, setSelectedDate] = useState(localToday());
   const [months,setMonths]=useState(3);
   const [count,setCount]=useState(6);
+  const [targetWeight,setTargetWeight]=useState('');
+  const [goalWeeks,setGoalWeeks]=useState('12');
   const [busy,setBusy]=useState(false);
   const [jobId,setJobId]=useState(null);
   async function startProgram(){
@@ -80,10 +82,22 @@ export default function PlanScreen({ navigation }) {
     const execute=async()=>{setBusy(true);setErrorMessage('');try{
       const me=await api.me();const p=me.profile||{};
       if(!p.height_cm||!p.weight_kg)throw new Error('Vui lòng cập nhật hồ sơ sức khỏe trước.');
+      const needsTarget=['LOSE_WEIGHT','GAIN_WEIGHT','GAIN_MUSCLE'].includes(p.goal);
+      const target=Number(targetWeight.replace(',', '.'));const weeks=Number(goalWeeks);
+      let accepted=false;
+      if(needsTarget){
+        if(!Number.isFinite(target)||target<20||target>300||!Number.isInteger(weeks)||weeks<1||weeks>52)throw new Error('Cần nhập cân nặng mục tiêu 20–300 kg và thời gian 1–52 tuần.');
+        const risk=await api.assessGoalRisk({current_weight_kg:Number(p.weight_kg),target_weight_kg:target,goal_weeks:weeks,height_cm:Number(p.height_cm)});
+        if(risk.blocked)throw new Error((risk.messages||[]).join(' ')||'Mục tiêu vượt ngưỡng an toàn.');
+        if(risk.requires_acceptance){
+          accepted=await new Promise(resolve=>Alert.alert('Rủi ro mục tiêu',(risk.messages||[]).join(' '),[{text:'Hủy',style:'cancel',onPress:()=>resolve(false)},{text:'Tôi chấp nhận rủi ro',onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));
+          if(!accepted)return;
+        }
+      }
       const replacing=plan?.status==='ACTIVE';
-      const j=await api.generatePlan({height_cm:Number(p.height_cm),weight_kg:Number(p.weight_kg),duration_months:months,checkin_count:count,confirm_recreate:replacing,expected_active_plan_id:replacing?plan.id:null});setJobId(j.job_id);
+      const j=await api.generatePlan({height_cm:Number(p.height_cm),weight_kg:Number(p.weight_kg),duration_months:months,checkin_count:count,target_weight_kg:needsTarget?target:undefined,goal_weeks:needsTarget?weeks:undefined,accept_risk:accepted,confirm_recreate:replacing,expected_active_plan_id:replacing?plan.id:null});setJobId(j.job_id);
     }catch(e){setErrorMessage(e.userMessage||e.message)}finally{setBusy(false)}};
-    if(plan?.status==='ACTIVE')Alert.alert('Tạo lộ trình mới','Lộ trình đang chạy sẽ được thay thế.',[{text:'Hủy',style:'cancel'},{text:'Xác nhận',onPress:execute}]);else await execute();
+    if(plan?.status==='ACTIVE')Alert.alert('Tạo lộ trình mới','Lộ trình hiện tại tiếp tục chạy. Bản nháp chỉ thay thế sau khi Expert phê duyệt.',[{text:'Hủy',style:'cancel'},{text:'Xác nhận',onPress:execute}]);else await execute();
   }
   React.useEffect(()=>{if(!jobId)return;let cancelled=false;let timer;const poll=async()=>{try{const job=await api.generatePlanStatus(jobId);if(cancelled)return;if(job.status==='DONE'){setJobId(null);fetchPlan();}else if(job.status==='FAILED'){setErrorMessage(job.error_message||job.error||'Không thể tạo lộ trình.');setJobId(null);}else timer=setTimeout(poll,3500);}catch(e){if(!cancelled){setErrorMessage(e.userMessage||e.message);setJobId(null);}}};poll();return()=>{cancelled=true;clearTimeout(timer)}},[jobId]);
 
@@ -189,6 +203,10 @@ export default function PlanScreen({ navigation }) {
           <Text style={styles.progressHint}>{t('Số đợt Check-in')} ({months}–{Math.floor(months*30/7)})</Text>
           <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><TouchableOpacity onPress={()=>setCount(n=>Math.max(months,n-1))}><Text style={styles.sectionTitle}>−</Text></TouchableOpacity><Text style={styles.sectionTitle}>{count} đợt</Text><TouchableOpacity onPress={()=>setCount(n=>Math.min(Math.floor(months*30/7),n+1))}><Text style={styles.sectionTitle}>+</Text></TouchableOpacity></View>
           <Text style={styles.progressHint}>Mỗi đợt {Math.floor(months*30/count)}{months*30%count?'–'+Math.ceil(months*30/count):''} ngày (7–30 ngày).</Text>
+          <Text style={styles.progressHint}>Mục tiêu cân nặng (bắt buộc với giảm cân, tăng cân hoặc tăng cơ)</Text>
+          <TextInput accessibilityLabel="Cân nặng mục tiêu (kg)" keyboardType="decimal-pad" value={targetWeight} onChangeText={setTargetWeight} placeholder="Cân nặng mục tiêu (kg)" placeholderTextColor={Theme.colors.textMuted} style={{color:Theme.colors.text,borderWidth:1,borderColor:Theme.colors.border,borderRadius:10,padding:10}} />
+          <TextInput accessibilityLabel="Thời gian mục tiêu (tuần)" keyboardType="number-pad" value={goalWeeks} onChangeText={setGoalWeeks} placeholder="Thời gian mục tiêu (tuần)" placeholderTextColor={Theme.colors.textMuted} style={{color:Theme.colors.text,borderWidth:1,borderColor:Theme.colors.border,borderRadius:10,padding:10}} />
+          <Text style={styles.progressHint}>Mọi lộ trình AI đều chờ Expert duyệt trước khi áp dụng.</Text>
           <TouchableOpacity disabled={busy||!!jobId} onPress={startProgram} style={{padding:14,borderRadius:12,backgroundColor:Theme.colors.accentStrong,alignItems:'center'}}>{busy||jobId?<ActivityIndicator color="#FFFFFF"/>:<Text style={{color:'#FFFFFF',fontWeight:'800'}}>{t('Tạo lộ trình mới')}</Text>}</TouchableOpacity>
           {errorMessage?<Text style={{color:Theme.colors.danger}}>{errorMessage}</Text>:null}
         </View>
@@ -201,7 +219,8 @@ export default function PlanScreen({ navigation }) {
           <ErrorState message={`${errorMessage} Đang hiển thị dữ liệu đã tải trước đó.`} onRetry={fetchPlan} />
         ) : null}
 
-        {plan ? (
+        {plan?.pending_review ? <EmptyState title="Lộ trình đang chờ Expert duyệt" message="AI đã tạo bản nháp. Kéo xuống để kiểm tra trạng thái; lịch check-in chỉ mở sau khi được duyệt." /> : null}
+        {plan && !plan.pending_review ? (
           <>
             <View style={styles.targetCard}>
               <View style={styles.targetHeader}>
@@ -289,6 +308,8 @@ export default function PlanScreen({ navigation }) {
                       </View>
                     );
                   })}
+
+                  {(plan.diary_snacks||[]).filter(item=>item.date===selected?.date).map(item=><View key={`snack-${item.id}`} style={styles.scheduleRow}><CheckCircle2 size={21} color={Theme.colors.accentStrong} /><View style={styles.scheduleContent}><Text style={styles.mealType}>Bữa phụ · Nhật ký</Text><Text style={styles.mealName}>{item.name}</Text></View><Text style={styles.mealKcal}>{Math.round(item.kcal)} kcal</Text></View>)}
 
                   {day?.exercise ? (
                     <View style={styles.exerciseRow}>

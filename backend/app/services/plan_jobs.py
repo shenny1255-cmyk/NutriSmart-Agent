@@ -317,41 +317,42 @@ def _run(job_id: str) -> None:
                     _fail_job(job, "FINAL_PERIOD", "Chương trình đã đến Đợt cuối; không thể áp dụng thêm điều chỉnh.")
                     return
 
+                sanitized = dict(sanitized)
+                if expected_directive_id:
+                    sanitized['medical_directive_id'] = expected_directive_id
+                sanitized['program_config'] = {
+                    'adjustment_checkin_id': str(checkin.id),
+                    'expected_active_plan_id': str(actual_active_id),
+                    'expected_recommendation': job.expected_recommendation,
+                    'expected_proposed_kcal': job.expected_proposed_kcal,
+                }
                 plan = plan_generator.persist_generated_plan(
-                    db,
-                    user,
-                    content=sanitized,
-                    target=target_kcal,
-                    goal=str(user.profile.goal),
-                    parent_plan_id=actual_active_id,
-                    start_date=plan_checkin.period_start(series, checkin.period_number + 1) if getattr(series, "period_days", None) else None,
-                    end_date=series.planned_end_date if getattr(series, "period_days", None) else None,
-                    record_weight=True,
+                    db, user, content=sanitized, target=target_kcal,
+                    goal=str(user.profile.goal), parent_plan_id=actual_active_id,
+                    status='PENDING_EXPERT_REVIEW',
+                    end_date=series.planned_end_date, record_weight=True,
                 )
                 db.flush()
-                now = datetime.now(timezone.utc)
-                checkin.adjusted_plan_id = plan.id  # type: ignore
-                checkin.adjustment_applied_at = now  # type: ignore
-                checkin.decision = "APPLY_ADJUSTMENT"  # type: ignore
-                checkin.decision_at = now  # type: ignore
-                next_period = plan_checkin.create_next_period(db, user, checkin, plan)
                 db.commit()
                 with _lock:
-                    job.status = "DONE"
+                    job.status = 'DONE'
                     job.plan_id = plan.id
-                    job.plan_status = "ACTIVE"
-                    job.next_checkin_id = next_period.id if next_period else None
+                    job.plan_status = 'PENDING_EXPERT_REVIEW'
             else:
-                under_medical = plan_access.is_under_medical_control(db, user)
-                target_plan_status = "PENDING_EXPERT_REVIEW" if under_medical else "ACTIVE"
-                if under_medical and isinstance(sanitized, dict):
-                    sanitized = dict(sanitized)
+                target_plan_status = "PENDING_EXPERT_REVIEW"
+                sanitized = dict(sanitized)
+                if expected_directive_id:
                     sanitized["medical_directive_id"] = expected_directive_id
-                    sanitized["program_config"] = {
-                        "duration_months": job.duration_months,
-                        "checkin_count": job.checkin_count,
-                        "baseline_weight_kg": job.baseline_weight_kg,
-                    }
+                sanitized["program_config"] = {
+                    "duration_months": job.duration_months,
+                    "expected_active_plan_id": str(actual_active_id) if actual_active_id else None,
+                    "checkin_count": job.checkin_count,
+                    "baseline_weight_kg": job.baseline_weight_kg,
+                    "target_weight_kg": job.target_weight_kg,
+                    "goal_weeks": job.goal_weeks,
+                    "goal_risk_level": job.goal_risk_level,
+                    "risk_accepted": job.risk_accepted,
+                }
                 end_date = today + timedelta(days=job.duration_months * 30 - 1) if job.checkin_count is not None else plan_checkin.program_end_date(today, job.duration_months)
                 plan = plan_generator.persist_generated_plan(
                     db,
@@ -365,20 +366,6 @@ def _run(job_id: str) -> None:
                     record_weight=(job.profile_data is None),
                 )
                 db.flush()
-                if not under_medical:
-                    plan_checkin.start_new_series(
-                        db,
-                        user,
-                        plan,
-                        today=today,
-                        duration_months=job.duration_months,
-                        checkin_count=job.checkin_count,
-                        baseline_weight_kg=job.baseline_weight_kg,
-                        target_weight_kg=job.target_weight_kg,
-                        goal_weeks=job.goal_weeks,
-                        goal_risk_level=job.goal_risk_level,
-                        risk_accepted=job.risk_accepted,
-                    )
                 db.commit()
                 with _lock:
                     job.status = "DONE"

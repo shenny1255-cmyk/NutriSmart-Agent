@@ -18,3 +18,14 @@ def period_lengths(series) -> list[int]:
 
 def period_start(series, number):
     return series.started_at + timedelta(days=sum(period_lengths(series)[:number - 1]))
+
+
+def resize_remaining_periods(lengths, completed_count, elapsed_days, remaining_days):
+    """Giữ kỳ đã chốt; chia phần còn lại thành kỳ 7–30 ngày, khoảng 14 ngày/kỳ."""
+    prefix = list(lengths[:completed_count])
+    current_elapsed = max(0, elapsed_days - sum(prefix))
+    count = max(1, round(remaining_days / 14))
+    base, extra = divmod(remaining_days, count)
+    tail = [base + (i < extra) for i in range(count)]
+    tail[0] += current_elapsed
+    return prefix + tail

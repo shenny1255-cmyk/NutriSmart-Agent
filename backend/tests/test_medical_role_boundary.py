@@ -8,7 +8,6 @@ from app.routers import expert
 
 @pytest.mark.parametrize('method,path', [
     ('POST', '/api/v1/expert/documents'),
-    ('PATCH', '/api/v1/expert/chat-flags/x/resolve'),
     ('GET', '/api/v1/expert/medical-reviews'),
     ('POST', '/api/v1/plans/generate'),
     ('DELETE', '/api/v1/admin/audit'),

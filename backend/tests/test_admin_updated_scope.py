@@ -17,8 +17,6 @@ def test_admin_new_scope_allowed(method,path):
 
 
 @pytest.mark.parametrize('method,path', [
-    ('PATCH','/api/v1/expert/documents/00000000-0000-0000-0000-000000000001/review'),
-    ('PATCH','/api/v1/expert/chat-flags/00000000-0000-0000-0000-000000000001/resolve'),
     ('GET','/api/v1/expert/medical-reviews'),('GET','/api/v1/medical/documents'),
     ('POST','/api/v1/expert/documents'),('DELETE','/api/v1/admin/audit'),
 ])

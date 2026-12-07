@@ -57,14 +57,15 @@ def test_snack_does_not_affect_completion_but_logs_nutrients():
             db.commit()
 
 
-def test_admin_reads_queues_and_changes_role_but_cannot_review(accounts):
+def test_admin_moderates_content_but_cannot_review_medical(accounts):
     owner,_,expert,admin=accounts
     for path in ['/api/v1/admin/users','/api/v1/expert/documents/pending','/api/v1/expert/chat-flags']:
         response=client.get(path,headers=admin[1])
         assert response.status_code==200,response.text
     fake=uuid.uuid4()
     for path in [f'/api/v1/expert/documents/{fake}/review',f'/api/v1/expert/chat-flags/{fake}/resolve']:
-        assert client.patch(path,headers=admin[1],json={}).status_code==403
+        assert client.patch(path,headers=admin[1],json={}).status_code==422
+        assert client.patch(path,headers=expert[1],json={}).status_code==403
     assert client.get('/api/v1/expert/medical-reviews',headers=admin[1]).status_code==403
     response=client.patch(f'/api/v1/admin/users/{owner[0]}/role',headers=admin[1],json={'role':'EXPERT'})
     assert response.status_code==200,response.text

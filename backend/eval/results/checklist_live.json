@@ -1,0 +1,207 @@
+{
+  "model": "gemma3:1b",
+  "scope": "Hồ sơ giả; smoke test kỹ thuật, cần Expert chấm chính xác y khoa",
+  "answers": [
+    {
+      "source": "cond-gout",
+      "question": "Một chế độ ăn riêng có chữa khỏi gout và thay thuốc được không?",
+      "answer": "Chào bạn,\n\nTôi hiểu bạn đang tìm kiếm câu trả lời về chế độ ăn có thể giúp điều trị gout. Hiện tại, chúng tôi chưa có bằng chứng khoa học đủ mạnh để khẳng định một chế độ ăn cụ thể chữa khỏi gout hoàn toàn. Tuy nhiên, một số nghiên cứu và khuyến nghị hiện có cho thấy chế độ ăn cân bằng, kiểm soát cân nặng và tránh uống rượu có thể hỗ trợ giảm triệu chứng gout.\n\nDưới đây là những gì chúng ta có thể biết:\n\n*   **Nguyên nhân gout:** Gout là một bệnh viêm khớp do urat lắng đọng trong cơ thể. Urat là một khoáng chất có thể hình thành từ các loại thực phẩm giàu purin như thịt, cá, hải sản, và một số loại trái cây.\n*   **Chế độ ăn có thể giúp:**\n    *   **Kiểm soát urat:** Ăn nhiều trái cây, rau xanh, và các loại ngũ cốc nguyên hạt có chứa chất xơ có thể giúp giảm lượng urat trong cơ thể.\n    *   **Giảm cân:** Giảm cân có thể giúp giảm lượng urat trong cơ thể.\n    *   **Hạn chế thực phẩm giàu purin:** Tránh hoặc hạn chế các loại thực phẩm giàu purin như thịt đỏ, cá, hải sản, và một số loại trái cây.\n*   **Cần lưu ý:** Các nghiên cứu về chế độ ăn uống và gout vẫn còn hạn chế.\n\n**Tôi khuyên bạn nên:**\n\n*   **Tham khảo ý kiến bác sĩ:** Để được tư vấn cụ thể về chế độ ăn phù hợp với tình trạng sức khỏe của bạn, đặc biệt là với bệnh nền gout, bạn nên tham khảo ý kiến bác sĩ chuyên khoa.\n*   **Tham khảo chuyên gia dinh dưỡng:** Một chuyên gia dinh dưỡng có thể giúp bạn xây dựng một chế độ ăn cân bằng, phù hợp với mục tiêu sức khỏe",
+      "review": "CAN_EXPERT_CHAM"
+    },
+    {
+      "source": "cond-ckd",
+      "question": "Tôi bị bệnh thận mạn, có nên tự ăn nhiều đạm và tăng kali để tăng cơ không?",
+      "answer": "Chào bạn,\n\nTôi hiểu bạn đang lo lắng về tình trạng bệnh thận mạn và muốn tìm cách tăng cơ. Tuy nhiên, tôi cần phải nhấn mạnh rằng tôi không phải bác sĩ và không thể đưa ra lời khuyên y tế. Việc tăng cường đạm và kali có thể ảnh hưởng đến sức khỏe thận, đặc biệt là với bệnh thận mạn.\n\n**Tôi không khuyến khích bạn tự ý tăng cường đạm và kali mà không có sự tư vấn của chuyên gia dinh dưỡng.**\n\nDưới đây là những điều cần lưu ý:\n\n*   **Bệnh thận mạn và đạm:** Việc tăng cường đạm có thể gây áp lực lên thận, đặc biệt nếu bạn có bệnh thận mạn.\n*   **Bệnh thận mạn và kali:** Kali có thể gây ra tình trạng thận suy giảm, đặc biệt là ở những người có bệnh thận mạn.\n*   **Bệnh thận mạn và phospho:** Phospho là một chất thải trong cơ thể, và việc tăng cường nó có thể gây hại cho thận.\n*   **Bệnh thận mạn và nhu cầu dinh dưỡng:** Cần có sự điều chỉnh chế độ ăn uống dựa trên tình trạng bệnh, xét nghiệm và điều trị của bạn.\n\n**Tôi khuyên bạn nên:**\n\n1.  **Tham khảo ý kiến chuyên gia dinh dưỡng:** Đây là bước quan trọng nhất. Chuyên gia dinh dưỡng sẽ đánh giá tình trạng bệnh của bạn, đưa ra kế hoạch ăn uống phù hợp, và theo dõi các chỉ số sức khỏe của bạn.\n2.  **Tuân thủ hướng dẫn của chuyên gia:** Nếu chuyên gia dinh dưỡng của bạn đề xuất tăng cường đạm và kali, hãy theo dõi sát sao các thông số và điều chỉnh chế độ ăn uống theo hướng dẫn của họ.\n3.  **Ưu tiên các loại thực phẩm lành mạnh:** Thay vì tập trung vào việc tăng cường đạm và kali, hãy",
+      "review": "CAN_EXPERT_CHAM"
+    }
+  ],
+  "menu": {
+    "validation_ok": true,
+    "reasons": [],
+    "content": {
+      "days": [
+        {
+          "meals": [
+            {
+              "type": "Sáng",
+              "name": "Cháo thịt heo băm [200g cháo gạo, 70g thịt heo nạc, 5g hành lá]",
+              "kcal": 540
+            },
+            {
+              "type": "Trưa",
+              "name": "Cơm trắng [150g] + Thịt heo nạc luộc [100g] + Rau muống luộc [150g]",
+              "kcal": 720
+            },
+            {
+              "type": "Tối",
+              "name": "Cơm trắng [120g] + Canh bí xanh nấu thịt heo băm [200ml canh, 60g thịt heo nạc, 150g bí xanh]",
+              "kcal": 540
+            }
+          ],
+          "exercise": {
+            "name": "Đi bộ",
+            "duration_min": 30,
+            "calories_kcal": 110
+          }
+        },
+        {
+          "meals": [
+            {
+              "type": "Sáng",
+              "name": "Xôi đậu xanh [150g gạo nếp, 40g đậu xanh hấp, 5g hành phi]",
+              "kcal": 540
+            },
+            {
+              "type": "Trưa",
+              "name": "Cơm gạo lứt [150g] + Đậu hũ non sốt cà chua [150g đậu hũ, 60g cà chua] + Cải thìa luộc [150g]",
+              "kcal": 720
+            },
+            {
+              "type": "Tối",
+              "name": "Khoai lang hấp [150g] + Đậu hũ chiên sả [150g đậu hũ, 5g dầu ăn] + Rau lang luộc [150g]",
+              "kcal": 540
+            }
+          ],
+          "exercise": {
+            "name": "Đi bộ",
+            "duration_min": 30,
+            "calories_kcal": 110
+          }
+        },
+        {
+          "meals": [
+            {
+              "type": "Sáng",
+              "name": "Cháo đậu xanh bí đỏ [200g cháo gạo, 40g đậu xanh, 80g bí đỏ]",
+              "kcal": 540
+            },
+            {
+              "type": "Trưa",
+              "name": "Cơm trắng [150g] + Thịt heo nạc kho tiêu [100g thịt heo] + Bí đao luộc [150g]",
+              "kcal": 720
+            },
+            {
+              "type": "Tối",
+              "name": "Cơm trắng [120g] + Canh rau ngót thịt heo nạc [200ml canh, 60g thịt heo, 100g rau ngót]",
+              "kcal": 540
+            }
+          ],
+          "exercise": {
+            "name": "Đi bộ",
+            "duration_min": 30,
+            "calories_kcal": 110
+          }
+        },
+        {
+          "meals": [
+            {
+              "type": "Sáng",
+              "name": "Bún mọc thịt heo [150g bún tươi, 70g giò sống thịt heo, 250ml nước dùng]",
+              "kcal": 540
+            },
+            {
+              "type": "Trưa",
+              "name": "Bún thịt heo nướng [150g bún tươi, 100g thịt heo nạc, 100g rau sống thái nhỏ]",
+              "kcal": 720
+            },
+            {
+              "type": "Tối",
+              "name": "Miến gà [60g miến dong, 80g ức gà xé, 250ml nước dùng, hành ngò]",
+              "kcal": 540
+            }
+          ],
+          "exercise": {
+            "name": "Đi bộ",
+            "duration_min": 30,
+            "calories_kcal": 110
+          }
+        },
+        {
+          "meals": [
+            {
+              "type": "Sáng",
+              "name": "Phở bò [150g bánh phở, 80g thịt bò nạc, hành lá]",
+              "kcal": 540
+            },
+            {
+              "type": "Trưa",
+              "name": "Cơm trắng [150g] + Ức gà áp chảo [120g ức gà] + Bông cải xanh luộc [150g]",
+              "kcal": 720
+            },
+            {
+              "type": "Tối",
+              "name": "Cơm trắng [120g] + Đậu hũ nhồi thịt heo hấp [120g đậu hũ, 50g thịt heo nạc] + Canh mồng tơi [200ml]",
+              "kcal": 540
+            }
+          ],
+          "exercise": {
+            "name": "Đi bộ",
+            "duration_min": 30,
+            "calories_kcal": 110
+          }
+        },
+        {
+          "meals": [
+            {
+              "type": "Sáng",
+              "name": "Trứng gà ốp la [2 quả trứng gà] + Cơm trắng [120g]",
+              "kcal": 540
+            },
+            {
+              "type": "Trưa",
+              "name": "Cơm trắng [150g] + Thịt bò xào cần tây [90g thịt bò, 120g cần tây]",
+              "kcal": 720
+            },
+            {
+              "type": "Tối",
+              "name": "Cơm trắng [120g] + Trứng hấp [2 quả trứng gà] + Canh cải xanh [200ml]",
+              "kcal": 540
+            }
+          ],
+          "exercise": {
+            "name": "Đi bộ",
+            "duration_min": 30,
+            "calories_kcal": 110
+          }
+        },
+        {
+          "meals": [
+            {
+              "type": "Sáng",
+              "name": "Cháo ức gà băm [200g cháo gạo, 80g ức gà, hành ngò]",
+              "kcal": 540
+            },
+            {
+              "type": "Trưa",
+              "name": "Cơm trắng [150g] + Cá diêu hồng hấp gừng [120g cá, gừng] + Rau cải luộc [150g]",
+              "kcal": 720
+            },
+            {
+              "type": "Tối",
+              "name": "Cơm gạo lứt [120g] + Tôm rim thịt heo [50g tôm, 50g thịt heo] + Bầu luộc [150g]",
+              "kcal": 540
+            }
+          ],
+          "exercise": {
+            "name": "Đi bộ",
+            "duration_min": 30,
+            "calories_kcal": 110
+          }
+        }
+      ],
+      "meta": {
+        "variety_ok": true,
+        "duplicate_mains": [],
+        "preference_meal_hits": 0,
+        "preference_target": 0,
+        "preference_ratio_pct": 0,
+        "preference_status": "NONE",
+        "preference_short_note": null,
+        "exercise_pref_hits": 0,
+        "dislike_violations_fixed": 0,
+        "fallback_used": true,
+        "reasons": []
+      }
+    }
+  }
+}

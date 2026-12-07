@@ -341,7 +341,7 @@ def test_them_di_ung_khi_ai_dang_chay_thi_job_failed(monkeypatch):
         r = client.post(
             "/api/v1/plans/generate",
             headers={"Authorization": f"Bearer {tok}"},
-            json={"height_cm": 155.0, "weight_kg": 55.0, "duration_months": 3},
+            json={"height_cm": 155.0, "weight_kg": 55.0, "duration_months": 3, "target_weight_kg": 52, "goal_weeks": 12},
         )
         assert r.status_code == 202, r.text
         job_id = r.json()["job_id"]
@@ -579,7 +579,7 @@ def test_lo_trinh_khong_an_toan_chan_moi_duong_va_tao_lai_duoc(monkeypatch):
                 "height_cm": 155.0,
                 "weight_kg": 54.5,
                 "duration_months": 3,
-                "confirm_recreate": True,
+                "confirm_recreate": True, "target_weight_kg": 52, "goal_weeks": 12,
                 "expected_active_plan_id": str(plan.id),
             },
         )

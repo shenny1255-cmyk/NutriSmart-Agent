@@ -91,6 +91,13 @@ def admin_tok(db):
     _cleanup_user(db, u)
 
 
+
+@pytest.fixture
+def expert_tok(db):
+    u, t = _make_user(db, "EXPERT")
+    yield u, t
+    _cleanup_user(db, u)
+
 @pytest.fixture
 def sample_docs(db, admin_tok):
     from app.models import DocCategory, Document
@@ -290,7 +297,7 @@ def test_expert_update_approved_document_category(db, admin_tok, sample_docs):
 
 
 @pytestmark_db
-def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, sample_docs, monkeypatch):
+def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, expert_tok, sample_docs, monkeypatch):
     from app.routers import expert as expert_router
     monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: None)
 
@@ -301,7 +308,7 @@ def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, sampl
 
     res_up = client.post(
         "/api/v1/expert/documents/upload",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {expert_tok[1]}"},
         data={
             "title": "Dinh dưỡng hợp lý 2026",
             "source_name": "Viện Dinh Dưỡng Quốc Gia",
@@ -340,8 +347,8 @@ def test_upload_bai_bao_co_source_va_doc_chi_tiet_trong_app(db, admin_tok, sampl
 
 
 @pytestmark_db
-def test_crawl_endpoints_bi_vo_hieu_hoa(db, admin_tok):
-    _, token = admin_tok
+def test_crawl_endpoints_bi_vo_hieu_hoa(db, expert_tok):
+    _, token = expert_tok
     client = _client()
     r1 = client.post(
         "/api/v1/expert/documents/crawl",

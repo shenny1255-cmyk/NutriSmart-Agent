@@ -872,7 +872,7 @@ def test_schema_migration_va_ensure_auth_schema_giong_het():
 
     migrations_dir = Path(__file__).resolve().parents[2] / "db" / "migrations"
     sql_files = sorted(migrations_dir.glob("*.sql"))
-    pre_files = [f for f in sql_files if not f.name.startswith("42_")]
+    pre_files = [f for f in sql_files if f.name < "42_"]
 
     tag = uuid.uuid4().hex[:8]
     db_mig = f"tmp_schema_mig_{tag}"

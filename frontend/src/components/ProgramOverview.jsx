@@ -49,6 +49,7 @@ export default function ProgramOverview({
 }) {
   const { tr, trf } = usePageTranslation();
   const [showAll, setShowAll] = useState(false);
+  const [printError, setPrintError] = useState(false);
   const detailRef = useRef(null);
   const range = programRange(plan);
   if (!range) return null;
@@ -119,11 +120,12 @@ export default function ProgramOverview({
         </button>
         <button
           type="button"
-          onClick={() => exportProgramPdf(plan, range, tr('Lộ trình dinh dưỡng'))}
+          onClick={() => setPrintError(!exportProgramPdf(plan, range, tr('Lộ trình dinh dưỡng')))}
           className="flex min-h-10 items-center gap-2 rounded-md border border-rule-2 px-3 text-sm font-semibold text-accent-strong hover:bg-accent-soft"
         >
           <FileDown size={15} aria-hidden="true" />{tr('Xuất PDF toàn bộ lộ trình')}
         </button>
+        {printError && <p role="alert" className="text-sm text-warning-strong">{tr('Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên của trang này rồi chọn Lưu dưới dạng PDF.')}</p>}
         <div className={showAll ? 'max-h-[65vh] space-y-4 overflow-y-auto p-1' : 'space-y-4'}>
           {visiblePeriods.map((period) => (
             <article key={period.number} className="space-y-2">

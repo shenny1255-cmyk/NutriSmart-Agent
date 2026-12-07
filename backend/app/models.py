@@ -450,6 +450,7 @@ class MessageCitation(Base):
 
 
 class ChatMessageFlag(Base):
+    hide_ai_answer = Column(Boolean, nullable=False, default=False, server_default="false")
     """Gắn cờ kiểm duyệt câu trả lời AI Chat bởi người dùng để chuyên gia đính chính (HITL)."""
     __tablename__ = "chat_message_flags"
     id           = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -565,6 +566,8 @@ class MealLog(Base):
     source_progress_id = Column(UUID(as_uuid=True), ForeignKey("plan_daily_progress.id", ondelete="SET NULL"))
     source_item_key: str | None = Column(String(30))  # type: ignore
     item_name_snapshot: str | None = Column(String(200))  # type: ignore
+    components = Column(JSONB)
+    nutrition_snapshot = Column(JSONB)
 
 
 class VisionFeedback(Base):

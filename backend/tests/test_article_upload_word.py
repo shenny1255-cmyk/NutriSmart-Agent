@@ -257,7 +257,15 @@ def test_dang_file_md_roi_doc_lai_giu_nguyen_bang_va_so_lieu(media_dir, expert, 
                  files={"file": ("a.md", md.encode("utf-8"), "text/markdown")})
     assert res.status_code == 201, res.text
     doc_id = res.json()["id"]
-    assert c.patch(f"/api/v1/expert/documents/{doc_id}/review", json={"status": "APPROVED"}).status_code == 200
+    from app.deps import get_current_user
+    from app.main import app
+    actor = app.dependency_overrides[get_current_user]()
+    previous_role = actor.role
+    actor.role = 'ADMIN'
+    try:
+        assert c.patch(f"/api/v1/expert/documents/{doc_id}/review", json={"status": "APPROVED"}).status_code == 200
+    finally:
+        actor.role = previous_role
     assert c.get(f"/api/v1/articles/{doc_id}").json()["content"] == md
 
 
@@ -324,7 +332,15 @@ def test_bai_co_anh_bat_buoc_ghi_nguon_anh_va_hien_o_trang_doc(media_dir, expert
     })
     assert res.status_code == 201, res.text
     doc_id = res.json()["id"]
-    assert c.patch(f"/api/v1/expert/documents/{doc_id}/review", json={"status": "APPROVED"}).status_code == 200
+    from app.deps import get_current_user
+    from app.main import app
+    actor = app.dependency_overrides[get_current_user]()
+    previous_role = actor.role
+    actor.role = 'ADMIN'
+    try:
+        assert c.patch(f"/api/v1/expert/documents/{doc_id}/review", json={"status": "APPROVED"}).status_code == 200
+    finally:
+        actor.role = previous_role
 
     detail = c.get(f"/api/v1/articles/{doc_id}").json()
     assert detail["cover_image_url"] == cover

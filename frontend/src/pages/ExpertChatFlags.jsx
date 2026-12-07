@@ -37,6 +37,7 @@ const GOAL_LABELS = {
 
 export default function ExpertChatFlags() {
   const { trAdmin, adminLocale } = useAdminTranslation();
+  const isAdmin = localStorage.getItem('role') === 'ADMIN';
   const [statusTab, setStatusTab] = useState('PENDING');
   const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -59,6 +60,7 @@ export default function ExpertChatFlags() {
         list.forEach((r) => {
           nextDrafts[r.id] = {
             reply: r.expert_reply || '',
+            hideAi: r.hide_ai_answer ?? true,
             note: r.expert_note || '',
             ragQuestion: '',
             // Mặc định không tự gửi vào RAG để chuyên gia chủ động cân nhắc khi cần lưu kho tri thức
@@ -104,6 +106,7 @@ export default function ExpertChatFlags() {
     try {
       const res = await api.resolveExpertChatFlag(flagId, {
         action,
+        hide_ai_answer: action === 'RESOLVE' && Boolean(draft.hideAi),
         expert_reply: action === 'RESOLVE' ? draft.reply.trim() : null,
         expert_note: draft.note?.trim() || null,
         add_to_rag: Boolean(draft.addToRag),
@@ -297,7 +300,7 @@ export default function ExpertChatFlags() {
                 </div>
               </div>
 
-              {selectedItem.status === 'PENDING' ? (
+              {selectedItem.status === 'PENDING' && isAdmin ? (
                 <div className="space-y-3 border-t border-paper-3 pt-3">
                   <div>
                     <label className="mb-1 block text-sm font-semibold text-ink">
@@ -342,6 +345,7 @@ export default function ExpertChatFlags() {
                     </div>
                   )}
 
+                  <label className="flex gap-2 text-sm"><input type="checkbox" checked={Boolean(selectedDraft.hideAi)} onChange={e => updateDraft(selectedItem.id, {hideAi: e.target.checked})} />Ẩn câu trả lời AI gốc trên giao diện người dùng</label>
                   <div className="flex flex-wrap justify-end gap-2 pt-1">
                     <Btn
                       type="button"

@@ -43,6 +43,13 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
     URL.revokeObjectURL(url);
   }
 
+  async function downloadOriginal() {
+    try {
+      const blob = await api.sourceOriginal(sourceId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.href = url; link.download = source.original_filename; link.click(); URL.revokeObjectURL(url);
+    } catch (e) { setError(e.message); }
+  }
   if (!sourceId) return null;
   return (
     <>
@@ -52,7 +59,8 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
       </button>
       <Modal open={open} onClose={() => setOpen(false)} icon={<BookOpenCheck size={20} />} title={source?.title || 'Nguồn tài liệu'}
         footer={<>
-          {source && <Btn variant="ghost" size="md" onClick={download}>Tải về</Btn>}
+          {source && <Btn variant="ghost" size="md" onClick={download}>Tải tóm tắt</Btn>}
+          {source?.original_filename && <Btn variant="ghost" onClick={downloadOriginal}>Tải bản gốc</Btn>}
           <Btn variant="primary" size="md" onClick={() => setOpen(false)}>Đóng</Btn>
         </>}>
         {error && <p className="text-sm text-danger">{error}</p>}
@@ -64,7 +72,9 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
               <Highlighted text={source.content} highlight={source.highlight} />
             </div>
             <p className="text-xs text-muted">
-              Bản tóm tắt nội bộ của nhóm, chỉ tham khảo. Bản gốc: {source.reference}
+              Bản tóm tắt nội bộ của nhóm, chỉ tham khảo. {source.reference && <>Bản gốc: <a href={source.reference} target="_blank" rel="noopener noreferrer" className="underline">{source.publisher}</a></>}
+              {source.original_url && <a className="block underline" href={source.original_url} target="_blank" rel="noopener noreferrer">Nguồn của tệp tải về</a>}
+              {source.checked_at && <span className="block">Đối chiếu nguồn: {source.checked_at}</span>}
             </p>
           </div>
         )}

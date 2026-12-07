@@ -143,6 +143,7 @@ def _flags_by_message(db: Session, message_ids: list[int]) -> dict[int, ChatFlag
                 status=str(f.status),
                 reason=str(f.reason),
                 user_note=f.user_note,  # type: ignore[arg-type]
+                hide_ai_answer=bool(f.hide_ai_answer),
                 expert_reply=f.expert_reply,  # type: ignore[arg-type]
                 created_at=f.created_at,  # type: ignore[arg-type]
                 resolved_at=f.resolved_at,  # type: ignore[arg-type]
@@ -176,8 +177,8 @@ def history(
     flags = _flags_by_message(db, msg_ids)
     return [
         ChatMessageOut(
-            id=int(m.id), role=str(m.role), content=str(m.content), created_at=m.created_at,  # type: ignore
-            citations=cites.get(int(m.id), []),  # type: ignore
+            id=int(m.id), role=str(m.role), content="Câu trả lời AI này đã được Admin ẩn sau kiểm duyệt." if flags.get(int(m.id)) and flags[int(m.id)].hide_ai_answer else str(m.content), created_at=m.created_at,  # type: ignore
+            citations=[] if flags.get(int(m.id)) and flags[int(m.id)].hide_ai_answer else cites.get(int(m.id), []),  # type: ignore
             flag=flags.get(int(m.id)),  # type: ignore
         )
         for m in msgs
@@ -282,7 +283,9 @@ def send_message(
     recent.reverse()   # cũ -> mới
 
     messages = [{"role": "system", "content": system_prompt}]
-    messages += [{"role": m.role, "content": m.content} for m in recent]
+    moderation = _flags_by_message(db, [int(m.id) for m in recent])
+    messages += [{"role": m.role, "content": m.content} for m in recent
+                 if not (moderation.get(int(m.id)) and moderation[int(m.id)].hide_ai_answer)]
     # Reinforce selected language on the current turn without changing stored user text.
     if messages[-1]["role"] == "user":
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + language_instruction(payload.language)}
@@ -368,7 +371,9 @@ def stream_message(
     recent.reverse()
 
     messages = [{"role": "system", "content": system_prompt}]
-    messages += [{"role": m.role, "content": m.content} for m in recent]
+    moderation = _flags_by_message(db, [int(m.id) for m in recent])
+    messages += [{"role": m.role, "content": m.content} for m in recent
+                 if not (moderation.get(int(m.id)) and moderation[int(m.id)].hide_ai_answer)]
     # Reinforce selected language on the current turn without changing stored user text.
     if messages[-1]["role"] == "user":
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + language_instruction(payload.language)}

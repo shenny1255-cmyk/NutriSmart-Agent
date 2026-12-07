@@ -199,6 +199,8 @@ def log_meal(
             quantity=payload.quantity,
             calories_kcal=total_calories,
             log_date=log_date,
+            components=final_components,
+            nutrition_snapshot={key: getattr(payload, key, None) * payload.quantity if getattr(payload, key, None) is not None else None for key in ("protein_g", "carb_g", "fat_g", "fiber_g")} if final_components else None,
             source_type="VISION",
             item_name_snapshot=payload.food_name,
         )

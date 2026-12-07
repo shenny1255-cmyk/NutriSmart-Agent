@@ -48,6 +48,7 @@ router = APIRouter(prefix="/expert", tags=["expert"])
 
 expert_only = Depends(require_role("EXPERT"))
 expert_reader = Depends(require_role("EXPERT", "ADMIN"))
+moderator_only = Depends(require_role("ADMIN"))
 
 
 @router.get("/vision-feedback", response_model=list[VisionFeedbackReviewOut])
@@ -110,11 +111,11 @@ def update_few_shot(
 
 
 @router.get("/documents/pending", response_model=list[DocumentOut])
-def pending_documents(db: Session = Depends(get_db), _: User = expert_reader):
+def pending_documents(status: str = Query("PENDING", pattern="^(PENDING|REJECTED|APPROVED)$"), db: Session = Depends(get_db), _: User = expert_reader):
     """Tài liệu đang chờ duyệt."""
     return (
         db.query(Document)
-        .filter(Document.status == "PENDING", Document.deleted_at.is_(None))  # type: ignore
+        .filter(Document.status == status, Document.deleted_at.is_(None))  # type: ignore
         .order_by(Document.created_at)
         .all()
     )
@@ -155,7 +156,7 @@ def review_document(
     doc_id: UUID, payload: DocumentReviewIn,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    actor: User = expert_only,
+    actor: User = moderator_only,
 ):
     """Duyệt hoặc từ chối tài liệu. Duyệt xong mới đưa vào RAG (indexing)."""
     doc = db.query(Document).filter(Document.id == doc_id).first()  # type: ignore
@@ -187,7 +188,7 @@ def update_document_category(
     doc_id: UUID,
     payload: DocumentCategoryUpdateIn,
     db: Session = Depends(get_db),
-    actor: User = expert_only,
+    actor: User = moderator_only,
 ):
     """Cập nhật hoặc gỡ danh mục cho tài liệu bất kỳ (kể cả đã duyệt)."""
     doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).first()  # type: ignore
@@ -629,6 +630,7 @@ def list_chat_flags(
                 reason=str(flag.reason),
                 user_note=_anonymize_text(flag.user_note, owner_name),  # type: ignore[arg-type]
                 status=str(flag.status),
+                hide_ai_answer=bool(flag.hide_ai_answer),
                 expert_reply=flag.expert_reply,  # type: ignore[arg-type]
                 expert_note=flag.expert_note,  # type: ignore[arg-type]
                 add_to_rag=bool(flag.add_to_rag),
@@ -645,7 +647,7 @@ def resolve_chat_flag(
     flag_id: UUID,
     payload: ExpertChatFlagResolveIn,
     db: Session = Depends(get_db),
-    actor: User = expert_only,
+    actor: User = moderator_only,
 ):
     """Chuyên gia đính chính (RESOLVE -> lưu & index RAG từ rag_question phi định danh) hoặc bỏ qua (DISMISS)."""
     row = (
@@ -678,6 +680,7 @@ def resolve_chat_flag(
                 "Vui lòng nhập câu hỏi tổng quát phi định danh (rag_question) để lưu vào kho tri thức RAG.",
             )
 
+        flag.hide_ai_answer = payload.hide_ai_answer
         flag.status = "RESOLVED"  # type: ignore
         flag.expert_reply = reply_clean  # type: ignore
         flag.expert_note = note_clean  # type: ignore
@@ -717,6 +720,7 @@ def resolve_chat_flag(
             db, actor.id, "RESOLVE", "chat_message_flags", str(flag.id),
             after={
                 "status": "RESOLVED",
+                "hide_ai_answer": flag.hide_ai_answer,
                 "add_to_rag": bool(payload.add_to_rag),
                 "document_id": str(doc_id) if doc_id else None,
                 "document_status": "PENDING" if doc_id else None,
@@ -725,6 +729,7 @@ def resolve_chat_flag(
         db.commit()
         db.refresh(flag)
     else:
+        flag.hide_ai_answer = False
         flag.status = "DISMISSED"  # type: ignore
         flag.expert_note = note_clean  # type: ignore
         flag.add_to_rag = False  # type: ignore
@@ -742,6 +747,7 @@ def resolve_chat_flag(
         status=str(flag.status),
         expert_reply=flag.expert_reply,  # type: ignore[arg-type]
         expert_note=flag.expert_note,  # type: ignore[arg-type]
+        hide_ai_answer=bool(flag.hide_ai_answer),
         add_to_rag=bool(flag.add_to_rag),
         document_id=doc_id,  # type: ignore[arg-type]
         document_status="PENDING" if doc_id else None,
@@ -1240,7 +1246,7 @@ def list_expert_plan_reviews(
 
     out: list[ExpertPlanReviewListOut] = []
     for plan, owner in rows:
-        has_med_consent = consent.has_consent(db, owner.id, "MEDICAL_REVIEW")
+        has_med_consent = not plan_access.is_under_medical_control(db, owner) or consent.has_consent(db, owner.id, "MEDICAL_REVIEW")
         content = plan.content if isinstance(plan.content, dict) else {}
         days = content.get("days") if isinstance(content.get("days"), list) else []
         out.append(
@@ -1272,7 +1278,7 @@ def get_expert_plan_review_detail(
     plan = db.query(NutritionPlan).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
     if plan is None:
         raise HTTPException(404, "Không tìm thấy lộ trình cần duyệt.")
-    if not consent.has_consent(db, plan.user_id, "MEDICAL_REVIEW"):
+    if plan.content.get("medical_directive_id") and not consent.has_consent(db, plan.user_id, "MEDICAL_REVIEW"):
         raise HTTPException(
             403,
             "Người dùng chưa cấp hoặc đã rút đồng ý cho phép chuyên gia xem hồ sơ y tế (MEDICAL_REVIEW).",
@@ -1322,7 +1328,7 @@ def update_expert_plan_review(
         raise HTTPException(404, "Không tìm thấy lộ trình.")
     if str(plan.status) != "PENDING_EXPERT_REVIEW":
         raise HTTPException(409, "Chỉ có thể chỉnh sửa lộ trình đang chờ duyệt cấp 2.")
-    if not consent.has_consent(db, owner.id, "MEDICAL_REVIEW"):
+    if plan_access.is_under_medical_control(db, owner) and not consent.has_consent(db, owner.id, "MEDICAL_REVIEW"):
         raise HTTPException(403, "Người dùng đã rút đồng ý MEDICAL_REVIEW.")
 
     content = dict(plan.content or {}) if isinstance(plan.content, dict) else {}
@@ -1405,12 +1411,25 @@ def approve_expert_plan_review(
         )
 
     directive = plan_access.valid_active_directive(db, owner.id)
-    if not medical_documents.matches_directive(plan.content, directive):
+    if plan_access.is_under_medical_control(db, owner) and not medical_documents.matches_directive(plan.content, directive):
         raise HTTPException(409, "Lộ trình không khớp phiên bản chỉ định đã duyệt. Cần tạo lại bản nháp.")
     val = _validate_draft_plan(db, owner, plan.content, int(plan.daily_kcal_target))
     if not val["ok"]:
         msg = "; ".join(r["message"] for r in val["reasons"][:4]) or "Lộ trình chưa đạt kiểm tra an toàn của Backend."
         raise HTTPException(422, f"Lộ trình chưa đạt kiểm tra an toàn Backend: {msg}")
+
+    cfg = (plan.content or {}).get('program_config') or {}
+    active = db.query(NutritionPlan).filter(NutritionPlan.user_id == owner.id, NutritionPlan.status == 'ACTIVE').first()
+    if 'expected_active_plan_id' in cfg and str(active.id if active else None) != str(cfg['expected_active_plan_id']):
+        raise HTTPException(409, 'Lộ trình đang chạy đã thay đổi. Cần tạo lại bản nháp.')
+    adjustment = None
+    if cfg.get('adjustment_checkin_id'):
+        adjustment = db.query(PlanCheckin).filter(PlanCheckin.id == UUID(cfg['adjustment_checkin_id']), PlanCheckin.user_id == owner.id).with_for_update().first()
+        if not adjustment or adjustment.status != 'COMPLETED' or adjustment.decision is not None or adjustment.recommendation != cfg.get('expected_recommendation') or adjustment.proposed_kcal_target != cfg.get('expected_proposed_kcal'):
+            raise HTTPException(409, 'Kỳ check-in đã thay đổi. Cần tạo lại bản nháp điều chỉnh.')
+        series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == adjustment.series_id).with_for_update().one()
+        if series.status != 'ACTIVE' or adjustment.period_number >= len(plan_checkin.period_lengths(series)):
+            raise HTTPException(409, 'Chương trình đã kết thúc hoặc đến kỳ cuối.')
 
     today = date.today()
     now = datetime.now(timezone.utc)
@@ -1427,6 +1446,8 @@ def approve_expert_plan_review(
     for old_p in old_actives:
         old_p.status = "REVISED"  # type: ignore[assignment]
         old_p.end_date = max(old_p.start_date, today - timedelta(days=1))  # type: ignore[assignment]
+    # Gỡ ACTIVE cũ trước: PostgreSQL kiểm tra unique index ngay trong từng UPDATE.
+    db.flush()
 
     span_days = max(6, (plan.end_date - plan.start_date).days) if (plan.start_date and plan.end_date) else 29
     plan.status = "ACTIVE"  # type: ignore[assignment]
@@ -1442,15 +1463,28 @@ def approve_expert_plan_review(
     db.flush()
     cfg = (plan.content or {}).get("program_config") if isinstance(plan.content, dict) else None
     cfg = cfg if isinstance(cfg, dict) else {}
-    plan_checkin.start_new_series(
-        db,
-        owner,
-        plan,
-        today=today,
-        duration_months=int(cfg.get("duration_months") or 3),
-        checkin_count=cfg.get("checkin_count"),
-        baseline_weight_kg=cfg.get("baseline_weight_kg"),
-    )
+    if adjustment is not None:
+        plan.start_date = plan_checkin.period_start(series, adjustment.period_number + 1) if series.period_days else today
+        plan.end_date = series.planned_end_date
+        adjustment.adjusted_plan_id = plan.id
+        adjustment.adjustment_applied_at = now
+        adjustment.decision = 'APPLY_ADJUSTMENT'
+        adjustment.decision_at = now
+        plan_checkin.create_next_period(db, owner, adjustment, plan, today=today)
+    else:
+        plan_checkin.start_new_series(
+            db,
+            owner,
+            plan,
+            today=today,
+            duration_months=int(cfg.get("duration_months") or 3),
+            checkin_count=cfg.get("checkin_count"),
+            baseline_weight_kg=cfg.get("baseline_weight_kg"),
+            target_weight_kg=cfg.get("target_weight_kg"),
+            goal_weeks=cfg.get("goal_weeks"),
+            goal_risk_level=cfg.get("goal_risk_level"),
+            risk_accepted=bool(cfg.get("risk_accepted")),
+        )
     write_audit(
         db,
         actor.id,
@@ -1522,7 +1556,7 @@ def translate_pending_document_title(
 ):
     """Local machine translation of pending titles for authorized reviewers. Original retained."""
     from app.services.article_translation import translate_article
-    doc = db.query(Document).filter(Document.id == doc_id, Document.status == "PENDING", Document.deleted_at.is_(None)).first()
+    doc = db.query(Document).filter(Document.id == doc_id, Document.status == status, Document.deleted_at.is_(None)).first()
     if doc is None:
         raise HTTPException(404, "Document not found")
     title = doc.title
@@ -1569,6 +1603,9 @@ def list_duration_requests(
 
 
 def _pending_series_or_404(db: Session, series_id: UUID) -> PlanCheckinSeries:
+    meta = db.query(PlanCheckinSeries.user_id).filter(PlanCheckinSeries.id == series_id).first()
+    if meta is not None:
+        db.query(User.id).filter(User.id == meta[0]).with_for_update().one()
     series = db.query(PlanCheckinSeries).filter(PlanCheckinSeries.id == series_id).with_for_update().first()  # type: ignore
     if series is None:
         raise HTTPException(404, "Không tìm thấy yêu cầu.")
@@ -1582,8 +1619,10 @@ def approve_duration_request(
 ):
     from app.services import plan_change
     series = _pending_series_or_404(db, series_id)
+    if series.user_id == actor.id:
+        raise HTTPException(403, 'EXPERT không được tự xử lý yêu cầu đổi thời gian của mình.')
     try:
-        plan_change.approve(series, actor.id, payload.note)
+        plan_change.approve(series, actor.id, payload.note, db=db)
     except plan_change.ChangeError as exc:
         raise HTTPException(409, str(exc)) from exc
     write_audit(db, actor.id, "APPROVE_DURATION_CHANGE", "plan_checkin_series", str(series.id),
@@ -1599,6 +1638,8 @@ def reject_duration_request(
 ):
     from app.services import plan_change
     series = _pending_series_or_404(db, series_id)
+    if series.user_id == actor.id:
+        raise HTTPException(403, 'EXPERT không được tự xử lý yêu cầu đổi thời gian của mình.')
     try:
         plan_change.reject(series, actor.id, payload.note or "")
     except plan_change.ChangeError as exc:
