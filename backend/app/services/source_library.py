@@ -76,3 +76,75 @@ def list_sources() -> list[dict]:
 
 from app.services.scientific_evidence import supplement
 supplement(SOURCES)
+
+
+def seed_medical_sources(db, pending_demo: int = 0) -> int:
+    """Đồng bộ idempotent kho 23 tài liệu y khoa chuẩn vào bảng `documents`.
+
+    Chạy an toàn nhiều lần: chưa có thì thêm (`status='APPROVED'`), đã có thì cập nhật
+    nội dung/tiêu đề khi catalog thay đổi mà không tạo trùng lặp.
+    """
+    from datetime import datetime, timezone
+    from app.models import Document
+
+    unique_rows: list[dict] = []
+    seen: set[str] = set()
+    for src in SOURCES.values():
+        if src.get("review_status") != "DOI_CHIEU_NGUON_GOC":
+            continue
+        key = src.get("doc_id") or src["id"]
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_rows.append(src)
+
+    pending_cutoff = max(0, len(unique_rows) - max(0, pending_demo))
+    now = datetime.now(timezone.utc)
+    inserted = 0
+
+    for idx, source in enumerate(unique_rows):
+        doc_key = source.get("doc_id") or source["id"]
+        marker = f"Kho nguồn nội bộ HealthyRoute [{doc_key}]"
+        legacy_marker = f"Kho nguồn nội bộ NutriSmart [{source['id']}]"
+        existing = (
+            db.query(Document)
+            .filter(
+                Document.source_name.in_([marker, legacy_marker]),
+                Document.deleted_at.is_(None),
+            )
+            .first()
+        )
+        year_part = f" ({source['year']})" if source.get("year") else ""
+        rule_part = f"\nMã quy tắc: {source['rule_code']}" if source.get("rule_code") else ""
+        raw_text = (
+            f"{source['content']}\n\n"
+            f"Nguồn: {source['publisher']}{year_part}{rule_part}\n"
+            f"Tham khảo: {source['reference']}\n"
+            f"Đối chiếu: {source['checked_at']}"
+        )
+        ref_url = source.get("reference") or ""
+
+        if existing is not None:
+            if existing.title != source["title"]:
+                existing.title = source["title"]
+            if existing.source_url != ref_url:
+                existing.source_url = ref_url
+            if existing.raw_text != raw_text:
+                existing.raw_text = raw_text
+            continue
+
+        status = "PENDING" if idx >= pending_cutoff else "APPROVED"
+        db.add(
+            Document(
+                title=source["title"],
+                source_name=marker,
+                source_url=ref_url,
+                status=status,
+                approved_at=now if status == "APPROVED" else None,
+                raw_text=raw_text,
+            )
+        )
+        inserted += 1
+
+    db.flush()
+    return inserted
