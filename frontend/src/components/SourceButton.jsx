@@ -50,30 +50,7 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
     }
   }
 
-  function download() {
-    const yearSuffix = source.year ? ` (${source.year})` : '';
-    const body = `${source.title}\n${source.publisher}${yearSuffix}\n${source.reference || ''}\n\n${source.content}\n`;
-    const url = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${source.doc_id || source.id}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  async function downloadOriginal() {
-    try {
-      const blob = await api.sourceOriginal(sourceId);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = source.original_filename;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      setError(e.message);
-    }
-  }
+  const directUrl = source?.reference || source?.original_url || '';
 
   if (!sourceId) return null;
   return (
@@ -84,8 +61,12 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
       </button>
       <Modal open={open} onClose={() => setOpen(false)} icon={<BookOpenCheck size={20} />} title={source?.title || 'Nguồn tài liệu'}
         footer={<>
-          {source && <Btn variant="ghost" size="md" onClick={download}>Tải tóm tắt</Btn>}
-          {source?.original_filename && <Btn variant="ghost" onClick={downloadOriginal}>Tải bản gốc</Btn>}
+          {directUrl && (
+            <a href={directUrl} target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-rule-2 bg-paper px-4 py-2 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent-soft">
+              Xem trực tiếp tài liệu<ExternalLink size={14} aria-hidden="true" />
+            </a>
+          )}
           <Btn variant="primary" size="md" onClick={() => setOpen(false)}>Đóng</Btn>
         </>}>
         {error && <p className="text-sm text-danger">{error}</p>}

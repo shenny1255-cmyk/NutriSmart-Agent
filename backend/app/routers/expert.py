@@ -1149,14 +1149,15 @@ def _validate_draft_plan(
     dislikes = food_preferences.normalize_valid_codes(getattr(info, "food_dislikes", None))
     days = (content or {}).get("days") if isinstance(content, dict) else []
     if dislikes and isinstance(days, list):
-        violations = food_preferences.find_dislike_violations(days, dislikes)
-        for v in violations:
-            reasons_list.append({
-                "level": "DANGER",
-                "code": "FOOD_DISLIKE_VIOLATION",
-                "message": f"Ngày {v['day']}: món '{v['meal']}' thuộc nhóm Không ăn ({v['label']}).",
-                "context": f"Ngày {v['day']}",
-            })
+        for day_idx, day in enumerate(days, start=1):
+            for _meal_idx, meal_name, matched_codes in food_preferences.check_day_dislike_violations(day, dislikes):
+                labels = ", ".join(food_preferences.FOOD_PREFERENCE_LABELS.get(c, c) for c in matched_codes)
+                reasons_list.append({
+                    "level": "DANGER",
+                    "code": "FOOD_DISLIKE_VIOLATION",
+                    "message": f"Ngày {day_idx}: món '{meal_name}' thuộc nhóm Không ăn ({labels}).",
+                    "context": f"Ngày {day_idx}",
+                })
 
     warnings = guardrails.check_plan(content or {}, gp)
     return {
