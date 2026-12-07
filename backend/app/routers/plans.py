@@ -302,7 +302,7 @@ def assess_goal_risk(
     user: User = Depends(get_current_user),
 ):
     """Gợi ý số tuần hợp lý + phân tầng cảnh báo (xanh/vàng/đỏ) cho mục tiêu cân nặng."""
-    goal = str(user.profile.goal) if user.profile and user.profile.goal else "MAINTAIN"
+    goal = payload.goal or (str(user.profile.goal) if user.profile and user.profile.goal else "MAINTAIN")
     try:
         result = goal_risk.assess_goal(goal, payload.current_weight_kg, payload.target_weight_kg,
                                        payload.goal_weeks, payload.height_cm)

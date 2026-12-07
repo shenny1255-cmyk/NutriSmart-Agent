@@ -436,6 +436,8 @@ class ProfileOut(BaseModel):
     activity_level: int | None = None
     goal: str | None = None
     daily_calorie_target: int | None = None
+    target_weight_kg: float | None = None
+    goal_weeks: int | None = None
     conditions: list[ItemOut] = []
     allergens: list[ItemOut] = []
     custom_conditions: list[str] = []
@@ -474,6 +476,9 @@ class UserProfileUpdateIn(BaseModel):
     weight_kg: float | None = Field(default=None, ge=20, le=300)
     activity_level: int | None = Field(default=None, ge=1, le=5)
     goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "GAIN_WEIGHT", "MEDICAL"] | None = None
+    # Cân nặng mong muốn (gửi null để xóa)
+    target_weight_kg: float | None = Field(default=None, ge=20, le=300, allow_inf_nan=False)
+    goal_weeks: int | None = Field(default=None, ge=1, le=52)
     condition_ids: list[int] | None = None
     allergen_ids: list[int] | None = None
     custom_conditions: list[CustomHealthTerm] | None = Field(default=None, max_length=10)
@@ -553,6 +558,8 @@ class GoalRiskIn(BaseModel):
     target_weight_kg: float | None = Field(default=None, ge=20, le=300, allow_inf_nan=False)
     goal_weeks: int = Field(ge=1, le=52)
     height_cm: float | None = Field(default=None, gt=50, lt=250, allow_inf_nan=False)
+    # Mục tiêu đang chọn trong form (chưa lưu); bỏ trống thì dùng mục tiêu đã lưu
+    goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "GAIN_WEIGHT", "MEDICAL"] | None = None
 
 
 class ProgramFinishIn(BaseModel):

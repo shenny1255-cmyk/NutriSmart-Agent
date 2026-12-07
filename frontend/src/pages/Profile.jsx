@@ -57,7 +57,7 @@ export default function Profile() {
   const [form, setForm] = useState({
     email: '', role: '', full_name: '',
     gender: 'MALE', birth_date: '', height_cm: '', weight_kg: '',
-    activity_level: 3, goal: 'MAINTAIN',
+    activity_level: 3, goal: 'MAINTAIN', target_weight_kg: '', goal_weeks: 12,
     condition_ids: [], allergen_ids: [],
     custom_conditions: [], custom_allergens: [],
     food_preferences: [], food_dislikes: [], custom_exercise_preferences: [],
@@ -106,6 +106,8 @@ export default function Profile() {
         weight_kg: p?.weight_kg ?? '',
         activity_level: p?.activity_level ?? 3,
         goal: p?.goal || 'MAINTAIN',
+        target_weight_kg: p?.target_weight_kg ?? '',
+        goal_weeks: p?.goal_weeks ?? 12,
         condition_ids: (p?.conditions || []).map((c) => c.id),
         allergen_ids: (p?.allergens || []).map((a) => a.id),
         custom_conditions: p?.custom_conditions || [],
@@ -141,6 +143,31 @@ export default function Profile() {
   const heightValid = form.height_cm !== '' && Number.isFinite(heightNumber) && heightNumber > 50 && heightNumber < 250;
   const weightValid = form.weight_kg !== '' && Number.isFinite(weightNumber) && weightNumber >= 20 && weightNumber <= 300;
   const metricsValid = heightValid && weightValid && areBodyMetricsPlausible(heightNumber, weightNumber);
+  // Cân nặng mong muốn (giảm/tăng cân): đánh giá mức hợp lý theo thời gian dự kiến, cảnh báo cam/đỏ
+  const goalUsesTarget = form.role === 'USER' && ['LOSE_WEIGHT', 'GAIN_WEIGHT', 'GAIN_MUSCLE'].includes(form.goal);
+  const targetNumber = Number(form.target_weight_kg);
+  const weeksNumber = Number(form.goal_weeks);
+  const hasTarget = goalUsesTarget && form.target_weight_kg !== '' && targetNumber >= 20 && targetNumber <= 300;
+  const [targetRisk, setTargetRisk] = useState(null);
+  const [targetRiskError, setTargetRiskError] = useState('');
+  useEffect(() => {
+    if (!hasTarget || !weightValid || !(weeksNumber >= 1 && weeksNumber <= 52)) {
+      setTargetRisk(null);
+      setTargetRiskError('');
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api.goalRisk({
+        current_weight_kg: weightNumber, target_weight_kg: targetNumber, goal_weeks: weeksNumber, goal: form.goal,
+        ...(heightValid ? { height_cm: heightNumber } : {}),
+      })
+        .then((res) => { if (!cancelled) { setTargetRisk(res); setTargetRiskError(''); } })
+        .catch((e) => { if (!cancelled) { setTargetRisk(null); setTargetRiskError(e.message || 'Không kiểm tra được mục tiêu cân nặng.'); } });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [hasTarget, weightValid, weightNumber, targetNumber, weeksNumber, form.goal, heightValid, heightNumber]);
+  const targetBlocked = hasTarget && (Boolean(targetRiskError) || Boolean(targetRisk?.blocked));
   // Chỉ hiển thị BMI khi cả hai số đo đều hợp lệ.
   const bmi = metricsValid
     ? bodyMetricsBmi(heightNumber, weightNumber).toFixed(1)
@@ -217,6 +244,14 @@ export default function Profile() {
       setErr('Chiều cao hoặc cân nặng chưa hợp lệ. Vui lòng kiểm tra lại.');
       return false;
     }
+    if (goalUsesTarget && form.target_weight_kg !== '' && !hasTarget) {
+      setErr('Cân nặng mong muốn phải từ 20 đến 300 kg.');
+      return false;
+    }
+    if (targetBlocked) {
+      setErr(targetRiskError || 'Cân nặng mong muốn ở mức đỏ (không an toàn hoặc không khả thi). Hãy tăng số tuần hoặc điều chỉnh cân nặng mong muốn.');
+      return false;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -228,6 +263,8 @@ export default function Profile() {
         weight_kg: weightNumber,
         activity_level: Number(form.activity_level),
         goal: form.goal,
+        target_weight_kg: hasTarget ? targetNumber : null,
+        goal_weeks: hasTarget ? weeksNumber : null,
         condition_ids: form.condition_ids,
         allergen_ids: form.allergen_ids,
         exercise_preferences: form.exercise_preferences,
@@ -509,6 +546,42 @@ export default function Profile() {
             </FieldGroup>
           </div>
 
+          {goalUsesTarget && (
+            <div className="mt-4 space-y-3 rounded-lg border border-rule-2 p-4 text-sm">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FieldGroup label={tr("Cân nặng mong muốn (kg)")}>
+                  <TextInput type="number" inputMode="decimal" min="20" max="300" step="0.1" value={form.target_weight_kg}
+                    onChange={(e) => set('target_weight_kg', e.target.value)}
+                    placeholder={form.goal === 'LOSE_WEIGHT' ? tr("Thấp hơn cân nặng hiện tại") : tr("Cao hơn cân nặng hiện tại")}
+                    className="w-full" />
+                </FieldGroup>
+                <FieldGroup label={tr("Thời gian mong muốn (tuần)")}>
+                  <TextInput type="number" inputMode="numeric" min="1" max="52" step="1" value={form.goal_weeks}
+                    onChange={(e) => set('goal_weeks', e.target.value)} className="w-full" />
+                </FieldGroup>
+              </div>
+              {targetRiskError && <p className="rounded-sm bg-danger-soft p-3 text-danger" role="alert">{targetRiskError}</p>}
+              {targetRisk && (
+                <div aria-live="polite" className={`space-y-2 rounded-sm p-3 ${targetRisk.level === 'RED' ? 'bg-danger-soft text-danger' : targetRisk.level === 'YELLOW' ? 'bg-warning-soft text-warning-strong' : 'bg-accent-soft text-ink'}`}>
+                  <p>
+                    <strong>{tr("Gợi ý hệ thống:")}</strong>{' '}{tr("tối thiểu")}{' '}{targetRisk.recommended_weeks}{' '}{tr("tuần")}{' '}({targetRisk.weekly_rate_kg} kg/{tr("tuần")}).{' '}
+                    {targetRisk.level === 'GREEN' && tr("Mức độ phù hợp.")}
+                    {weeksNumber < targetRisk.recommended_weeks && (
+                      <button type="button" className="ml-1 font-semibold underline" onClick={() => set('goal_weeks', targetRisk.recommended_weeks)}>{tr("Dùng gợi ý")}</button>
+                    )}
+                  </p>
+                  {targetRisk.messages.map((message) => <p key={message}>{message}</p>)}
+                  {targetRisk.level !== 'GREEN' && (
+                    <p className="flex flex-wrap gap-3">{targetRisk.sources.map((id) => <SourceButton key={id} sourceId={id} />)}</p>
+                  )}
+                  {targetRisk.level === 'YELLOW' && <p className="font-semibold">{tr("Mức cam: mục tiêu khó hoặc có thể ảnh hưởng sức khỏe. Bạn vẫn lưu được, nhưng cần xác nhận rủi ro khi tạo lộ trình.")}</p>}
+                  {targetRisk.level === 'RED' && <p className="font-semibold">{tr("Mức đỏ: ảnh hưởng sức khỏe quá nhiều hoặc không khả thi nên không thể lưu. Hãy tăng số tuần hoặc điều chỉnh cân nặng mong muốn.")}</p>}
+                </div>
+              )}
+              <p className="text-xs text-muted">{tr("Không bắt buộc. Cân nặng này sẽ được dùng sẵn khi bạn tạo lộ trình mới.")}</p>
+            </div>
+          )}
+
           {form.role === 'USER' && form.goal === 'MEDICAL' && <div className="mt-4 space-y-3 rounded-lg bg-accent-soft p-4 text-sm">
             <p>{mt('profileDocuments')}</p>
             <Btn type="button" disabled={saving} onClick={()=>setAttachmentOpen(true)}>{mt('attach')} ({medicalFiles.length})</Btn>
@@ -634,7 +707,7 @@ export default function Profile() {
           <Btn type="button" variant="subtle" className="min-w-24 text-base" onClick={() => requestLeave(-1)}>
             {tr("Huỷ")}
           </Btn>
-          <Btn type="submit" variant="primary" className="text-base" disabled={saving || !fullNameValid || !birthDateValid || !metricsValid}>
+          <Btn type="submit" variant="primary" className="text-base" disabled={saving || !fullNameValid || !birthDateValid || !metricsValid || targetBlocked}>
             {savedRecently ? <Check size={16} /> : <Save size={16} />}
             {saving ? tr('Đang lưu…') : savedRecently ? tr('Đã lưu') : tr('Lưu thay đổi')}
           </Btn>
@@ -649,7 +722,7 @@ export default function Profile() {
         footer={<>
           <Btn variant="ghost" onClick={() => setPendingTarget(null)} disabled={saving}>{tr("Ở lại")}</Btn>
           <Btn variant="danger-subtle" onClick={discardAndLeave} disabled={saving}>{tr("Bỏ thay đổi")}</Btn>
-          <Btn variant="primary" onClick={saveAndLeave} disabled={saving || !fullNameValid || !birthDateValid || !metricsValid}>
+          <Btn variant="primary" onClick={saveAndLeave} disabled={saving || !fullNameValid || !birthDateValid || !metricsValid || targetBlocked}>
             {saving ? tr('Đang lưu…') : tr('Lưu và rời đi')}
           </Btn>
         </>}>

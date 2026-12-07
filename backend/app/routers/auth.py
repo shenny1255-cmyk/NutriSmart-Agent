@@ -23,6 +23,7 @@ from app.security import (
     create_pin_verified_token, decode_pin_verified_token,
 )
 from app.services.calorie import resolve_calorie_target
+from app.services import goal_risk
 from app.services.email import send_pin_email
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services.activity_levels import get_activity_level
@@ -411,6 +412,26 @@ def update_me(
         if val is not None:
             setattr(info, field, val)
             changed_profile = True
+
+    # Cân nặng mong muốn: chỉ áp dụng cho mục tiêu giảm/tăng cân; đổi sang mục tiêu khác thì xóa
+    fields_set = payload.model_fields_set
+    if "target_weight_kg" in fields_set:
+        info.target_weight_kg = payload.target_weight_kg  # type: ignore
+    if "goal_weeks" in fields_set:
+        info.goal_weeks = payload.goal_weeks  # type: ignore
+    if str(info.goal) not in goal_risk.LOSS_GOALS | goal_risk.GAIN_GOALS:
+        info.target_weight_kg = None  # type: ignore
+        info.goal_weeks = None  # type: ignore
+    elif info.target_weight_kg is not None and info.goal_weeks is not None and metric and metric.weight_kg is not None:
+        try:
+            risk = goal_risk.assess_goal(
+                str(info.goal), float(metric.weight_kg), float(info.target_weight_kg), int(info.goal_weeks),
+                float(metric.height_cm) if metric.height_cm is not None else None,
+            )
+        except goal_risk.GoalRiskError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if risk["blocked"]:
+            raise HTTPException(422, "Mục tiêu cân nặng không an toàn hoặc không khả thi (mức đỏ). " + " ".join(risk["messages"]))
 
     # Cập nhật bệnh nền + dị ứng nếu có gửi lên
     if payload.condition_ids is not None:
