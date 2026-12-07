@@ -527,6 +527,8 @@ class Food(Base):
     fat_g: float     = Column(Numeric(6, 2), default=0)  # type: ignore
     fiber_g         = Column(Numeric(6, 2), nullable=True)
     source: str      = Column(String(100), default="AI Gemini")  # type: ignore
+    components       = Column(JSONB)
+    created_by       = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
 
 
 

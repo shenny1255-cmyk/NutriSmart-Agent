@@ -36,6 +36,7 @@ from app.services import (
     plan_jobs,
     plan_meals,
     custom_plan_meal,
+    plan_snacks,
     llm,
     plan_progress,
     goal_risk,
@@ -62,7 +63,7 @@ class DurationChangeIn(BaseModel):
 
 
 class MealSwapIn(BaseModel):
-    source_index: int = Field(ge=0, le=359)
+    source_index: int = Field(ge=-1, le=359)  # -1: món trong kho của người dùng
     scope: Literal["DAY", "ALL"] = "DAY"
     current_token: str = Field(pattern=r"^[0-9a-f]{64}$")
     candidate_token: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -70,6 +71,12 @@ class MealSwapIn(BaseModel):
 
 class CustomMealAnalyzeIn(BaseModel):
     name: str = Field(min_length=3, max_length=500)
+
+
+class IngredientRemoveIn(BaseModel):
+    current_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    removed: list[int] = Field(min_length=1, max_length=40)
+    scope: Literal["DAY", "ALL"] = "DAY"
 
 
 class CustomMealSaveIn(BaseModel):
@@ -434,6 +441,48 @@ def save_custom_meal(plan_id: UUID, progress_date: date, slot: int, payload: Cus
                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     def action():
         result = custom_plan_meal.save(db, user, plan_id, progress_date, slot, payload.analysis_token, payload.grams)
+        db.commit()
+        return result
+    return _progress_call(db, action)
+
+
+@router.get("/{plan_id}/days/{progress_date}/meals/{slot}/ingredients")
+def meal_ingredients(plan_id: UUID, progress_date: date, slot: int,
+                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _progress_call(db, lambda: plan_meals.ingredient_view(db, user, plan_id, progress_date, slot))
+
+
+@router.put("/{plan_id}/days/{progress_date}/meals/{slot}/ingredients")
+def remove_meal_ingredients(plan_id: UUID, progress_date: date, slot: int, payload: IngredientRemoveIn,
+                            db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    def action():
+        result = plan_meals.remove_ingredients(db, user, plan_id, progress_date, slot,
+                                               payload.current_token, payload.removed, payload.scope)
+        db.commit()
+        return result
+    return _progress_call(db, action)
+
+
+@router.get("/{plan_id}/days/{progress_date}/snacks")
+def day_snacks(plan_id: UUID, progress_date: date,
+               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _progress_call(db, lambda: plan_snacks.view(db, user, plan_id, progress_date))
+
+
+@router.post("/{plan_id}/days/{progress_date}/snacks/analyze")
+def analyze_snack(plan_id: UUID, progress_date: date, payload: CustomMealAnalyzeIn,
+                  db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    try:
+        return _progress_call(db, lambda: custom_plan_meal.analyze_snack(db, user, plan_id, progress_date, payload.name.strip()))
+    except llm.LLMError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@router.put("/{plan_id}/days/{progress_date}/snacks/custom")
+def save_snack(plan_id: UUID, progress_date: date, payload: CustomMealSaveIn,
+               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    def action():
+        result = custom_plan_meal.save_snack(db, user, plan_id, progress_date, payload.analysis_token, payload.grams)
         db.commit()
         return result
     return _progress_call(db, action)

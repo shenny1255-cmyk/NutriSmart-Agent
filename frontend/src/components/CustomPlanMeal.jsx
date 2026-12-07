@@ -4,11 +4,11 @@ import { usePageTranslation } from '../lib/pageTranslations.js';
 import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
 import { Btn } from './ui.jsx';
 
-export default function CustomPlanMeal({ planId, date, slot, onApplied }) {
+export default function CustomPlanMeal({ planId, date, slot, onApplied, initialName = '', analyzeMeal, saveMeal, saveLabel }) {
   const { lang } = usePageTranslation();
   const i = lang === 'en' ? 1 : lang === 'zh' ? 2 : 0;
   const t = (...values) => values[i];
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [analysis, setAnalysis] = useState(null);
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -16,7 +16,7 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied }) {
   async function analyze() {
     setBusy(true); setError(''); setAnalysis(null);
     try {
-      const result = await api.analyzeCustomPlanMeal(planId, date, slot, name.trim());
+      const result = await (analyzeMeal ? analyzeMeal(name.trim()) : api.analyzeCustomPlanMeal(planId, date, slot, name.trim()));
       setAnalysis(result); setItems(result.components);
     } catch (failure) {
       setError(failure.status === 404
@@ -27,14 +27,14 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied }) {
   async function save() {
     setBusy(true); setError('');
     try {
-      const result = await api.saveCustomPlanMeal(planId, date, slot, {
-        analysis_token: analysis.analysis_token, grams: items.map((item) => item.grams),
-      });
+      const body = { analysis_token: analysis.analysis_token, grams: items.map((item) => (item.removed ? 0 : item.grams)) };
+      const result = await (saveMeal ? saveMeal(body) : api.saveCustomPlanMeal(planId, date, slot, body));
       onApplied(result);
     } catch (failure) { setError(localizePlanWarning(failure.message, lang)); }
     finally { setBusy(false); }
   }
-  const total = (key) => items.some(c => c.per_100g[key] == null) ? '—' : items.reduce((sum, c) => sum + c.per_100g[key] * c.grams / 100, 0).toFixed(1);
+  const kept = items.filter((c) => !c.removed);
+  const total = (key) => kept.some(c => c.per_100g[key] == null) ? '—' : kept.reduce((sum, c) => sum + c.per_100g[key] * c.grams / 100, 0).toFixed(1);
   return (
     <section className="space-y-3">
       <label className="block text-sm font-bold">
@@ -51,20 +51,25 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied }) {
         <>
           <p className="text-xs text-ink-2">{t('AI ước tính thành phần. Hãy kiểm tra rồi kéo thanh để chỉnh gram.', 'AI estimates ingredients. Review them and adjust the gram sliders.', 'AI 估算食材。请核对并拖动滑块调整克数。')}</p>
           {items.map((item, index) => (
-            <label key={index} className="block rounded-md bg-paper-3 p-3 text-sm">
-              <span className="flex justify-between gap-2"><span>{localizePlanText(item.name, lang)}</span><strong>{item.grams} g</strong></span>
-              <input type="range" min="1" max="3000" step="1" value={item.grams} disabled={busy}
+            <div key={index} className={`rounded-md bg-paper-3 p-3 text-sm ${item.removed ? 'opacity-60' : ''}`}>
+              <span className="flex justify-between gap-2"><span className={item.removed ? 'line-through' : ''}>{localizePlanText(item.name, lang)}</span><strong>{item.removed ? 0 : item.grams} g</strong></span>
+              <input type="range" min="1" max="3000" step="1" value={item.grams} disabled={busy || item.removed}
+                aria-label={`${item.name} (g)`}
                 className="mt-2 w-full accent-green-700"
                 onChange={(event) => setItems(items.map((c, n) => n === index ? { ...c, grams: Number(event.target.value) } : c))} />
               <span className="text-xs text-ink-2">{item.source === 'FCT'
                 ? t('Bảng thành phần thực phẩm', 'Food composition table', '食物成分表')
                 : t('AI ước tính', 'AI estimate', 'AI 估算')}</span>
-            </label>
+              <button type="button" disabled={busy} className="ml-3 min-h-9 text-xs font-semibold text-accent-strong underline"
+                onClick={() => setItems(items.map((c, n) => n === index ? { ...c, removed: !c.removed } : c))}>
+                {item.removed ? t('Thêm lại', 'Add back', '恢复') : t('Bỏ thành phần', 'Leave out', '去掉')}
+              </button>
+            </div>
           ))}
           <p className="rounded-md bg-accent-soft p-3 text-sm font-bold">
             {total('energy_kcal')} kcal · Protein {total('protein_g')} g · Carb {total('carb_g')} g · {t('Chất béo', 'Fat', '脂肪')} {total('fat_g')} g · {t('Chất xơ', 'Fiber', '膳食纤维')} {total('fiber_g')} g
           </p>
-          <Btn variant="primary" disabled={busy} onClick={save}>{t('Xác nhận thay món', 'Confirm meal replacement', '确认替换餐食')}</Btn>
+          <Btn variant="primary" disabled={busy || !kept.length} onClick={save}>{saveLabel || t('Xác nhận thay món', 'Confirm meal replacement', '确认替换餐食')}</Btn>
         </>
       )}
     </section>

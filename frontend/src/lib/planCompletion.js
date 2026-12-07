@@ -6,7 +6,19 @@ export function requiredPlanKeys(day) {
   ];
 }
 
-export function isPlanDayComplete(day, checked = []) {
+// Bỏ bữa chính vẫn đạt ngày nếu tổng đã ăn (gồm bữa phụ) từ 90% mục tiêu kcal; khớp với backend.
+export const ENOUGH_KCAL_RATIO = 0.9;
+
+export function eatenKcal(day, checked = [], snackKcal = 0) {
+  return (day?.meals || []).slice(0, 3).reduce((sum, meal, index) => (
+    checked.includes(`meal:${index}`) ? sum + (Number(meal.kcal) || 0) : sum
+  ), snackKcal);
+}
+
+export function isPlanDayComplete(day, checked = [], { snackKcal = 0, targetKcal = 0 } = {}) {
   const required = requiredPlanKeys(day);
-  return required.length > 0 && required.every(key => checked.includes(key));
+  if (!required.length) return false;
+  if (required.every(key => checked.includes(key))) return true;
+  if (day.exercise && !checked.includes('exercise')) return false;
+  return targetKcal > 0 && eatenKcal(day, checked, snackKcal) >= targetKcal * ENOUGH_KCAL_RATIO;
 }
