@@ -8,9 +8,9 @@
       "title": "Công thức ước tính chuyển hóa cơ bản (Mifflin-St Jeor) — A new predictive equation for resting energy expenditure in healthy individuals",
       "publisher": "Mifflin MD, St Jeor ST et al. – American Journal of Clinical Nutrition",
       "year": "1990",
-      "reference": "https://pubmed.ncbi.nlm.nih.gov/2305711/",
+      "reference": "",
       "highlight": "Phương trình Mifflin-St Jeor ước tính chuyển hóa cơ bản (BMR) chính xác hơn cho người trưởng thành khỏe mạnh dựa trên cân nặng, chiều cao, tuổi và giới tính.",
-      "content": "Phương trình Mifflin-St Jeor ước tính chuyển hóa cơ bản (BMR) chính xác hơn cho người trưởng thành khỏe mạnh dựa trên cân nặng, chiều cao, tuổi và giới tính.\n- Nam: BMR = (10 × cân nặng kg) + (6.25 × chiều cao cm) - (5 × tuổi) + 5\n- Nữ: BMR = (10 × cân nặng kg) + (6.25 × chiều cao cm) - (5 × tuổi) - 161\nTổng năng lượng tiêu hao hàng ngày (TDEE) được tính bằng cách nhân BMR với hệ số hoạt động thể lực tương ứng."
+      "content": "Phương trình Mifflin-St Jeor ước tính chuyển hóa cơ bản (BMR) chính xác hơn cho người trưởng thành khỏe mạnh dựa trên cân nặng, chiều cao, tuổi và giới tính.\n\nThông số và công thức áp dụng:\n- Nam giới: BMR = (10 × cân nặng kg) + (6.25 × chiều cao cm) - (5 × tuổi) + 5 (kcal/ngày).\n- Nữ giới: BMR = (10 × cân nặng kg) + (6.25 × chiều cao cm) - (5 × tuổi) - 161 (kcal/ngày).\n- Tổng tiêu hao năng lượng ngày (TDEE) = BMR × Hệ số mức độ vận động thể lực (PAL từ 1.2 ở người ít vận động đến 1.9 ở người lao động/tập luyện cường độ rất nặng).\n\nNguyên tắc áp dụng thực tế:\n- Nghiên cứu đối chiếu của Frankenfield (2005) ghi nhận phương trình Mifflin-St Jeor dự đoán mức tiêu hao năng lượng lúc nghỉ sát thực tế hơn các công thức cũ ở cả người bình thường lẫn người thừa cân, béo phì.\n- Trong HealthyRoute, BMR và TDEE được tính làm cơ sở thiết kế thâm hụt (giảm cân) hoặc thặng dư (tăng cân) năng lượng cá nhân hóa.\n\nLưu ý an toàn:\n- Giá trị BMR/TDEE là ước tính thống kê cho người trưởng thành; người có bệnh lý nội tiết (suy giáp, cường giáp), mang thai hoặc vận động viên chuyên nghiệp cần hiệu chỉnh theo đánh giá của bác sĩ hoặc chuyên viên dinh dưỡng."
     },
     {
       "doc_id": "DOC_BMI_BYT_2022",
@@ -20,9 +20,9 @@
       "title": "Hướng dẫn chẩn đoán và điều trị bệnh béo phì (Quyết định số 2892/QĐ-BYT)",
       "publisher": "Bộ Y tế Việt Nam",
       "year": "2022",
-      "reference": "https://viendinhduongtphcm.org/Media/Tin-tuc-su-kien/4.%20BO%20Y%20TE%20-%20H%C6%AF%E1%BB%9ANG%20D%E1%BA%AAN%20%C4%90I%E1%BB%80U%20TR%E1%BB%8A%20B%C3%89O%20PH%C3%8C%202022.pdf",
+      "reference": "",
       "highlight": "Ngưỡng phân loại BMI áp dụng cho người trưởng thành Châu Á: Gầy (< 18.5), Bình thường (18.5 - 22.9), Thừa cân (23.0 - 24.9), Béo phì độ I (25.0 - 29.9), Béo phì độ II (>= 30.0).",
-      "content": "Ngưỡng phân loại BMI áp dụng cho người trưởng thành Châu Á: Gầy (< 18.5), Bình thường (18.5 - 22.9), Thừa cân (23.0 - 24.9), Béo phì độ I (25.0 - 29.9), Béo phì độ II (>= 30.0).\nNguyên tắc giảm cân an toàn là tạo mức thâm hụt năng lượng hợp lý kết hợp vận động thể lực và thay đổi hành vi bền vững, tránh các chế độ ăn kiêng cực đoan."
+      "content": "Ngưỡng phân loại BMI áp dụng cho người trưởng thành Châu Á: Gầy (< 18.5), Bình thường (18.5 - 22.9), Thừa cân (23.0 - 24.9), Béo phì độ I (25.0 - 29.9), Béo phì độ II (>= 30.0).\n\nNgưỡng đánh giá bổ sung theo hướng dẫn Bộ Y tế:\n- Công thức: BMI = Cân nặng (kg) / [Chiều cao (m)]².\n- Với người Châu Á và Việt Nam, nguy cơ tim mạch và rối loạn chuyển hóa tăng sớm hơn so với người phương Tây dù ở cùng chỉ số BMI, nên mốc thừa cân bắt đầu từ 23.0 kg/m² thay vì 25.0 kg/m².\n- Khuyến nghị theo dõi kèm vòng eo (nam < 90 cm, nữ < 80 cm) để đánh giá mỡ nội tạng.\n\nNguyên tắc áp dụng thực tế:\n- Nguyên tắc giảm cân an toàn là tạo mức thâm hụt năng lượng hợp lý kết hợp vận động thể lực và thay đổi hành vi bền vững, tránh các chế độ ăn kiêng cực đoan.\n- Không đặt cân nặng mục tiêu đẩy chỉ số BMI xuống dưới 18.5 kg/m² (nguy cơ suy dinh dưỡng, mất cơ).\n\nLưu ý an toàn:\n- BMI là công cụ sàng lọc ban đầu, không phản ánh trực tiếp tỷ lệ cơ – mỡ ở vận động viên có khối cơ lớn hoặc người bị phù dịch do bệnh lý thận, tim mạch."
     },
     {
       "doc_id": "DOC_RDA_VN_2016",
@@ -32,33 +32,33 @@
       "title": "Nhu cầu dinh dưỡng khuyến nghị cho người Việt Nam (Quyết định số 2615/QĐ-BYT)",
       "publisher": "Bộ Y tế – Viện Dinh dưỡng Quốc gia",
       "year": "2016",
-      "reference": "https://tranbinhduong.com/wp-content/uploads/2024/09/NIN_Vietamese-RDAs-2016.pdf",
+      "reference": "",
       "highlight": "Nhu cầu năng lượng và tỷ lệ các chất sinh năng lượng (Protein, Lipid, Glucid) được xây dựng theo độ tuổi, giới tính và mức độ hoạt động thể lực của người Việt Nam.",
-      "content": "Nhu cầu năng lượng và tỷ lệ các chất sinh năng lượng (Protein, Lipid, Glucid) được xây dựng theo độ tuổi, giới tính và mức độ hoạt động thể lực của người Việt Nam.\nTỷ lệ cân đối tham chiếu cho người trưởng thành: Protein chiếm 13% - 20%, Lipid chiếm 20% - 25%, và Glucid chiếm 55% - 65% tổng năng lượng khẩu phần."
+      "content": "Nhu cầu năng lượng và tỷ lệ các chất sinh năng lượng (Protein, Lipid, Glucid) được xây dựng theo độ tuổi, giới tính và mức độ hoạt động thể lực của người Việt Nam.\n\nNgưỡng tham chiếu cho người trưởng thành Việt Nam:\n- Tỷ lệ các chất sinh năng lượng cân đối: Protein (chất đạm) chiếm 13% - 20% tổng năng lượng; Lipid (chất béo) chiếm 20% - 25% (không quá 30%); Glucid (chất bột đường) chiếm 55% - 65% tổng năng lượng khẩu phần.\n- Nhu cầu chất xơ khuyến nghị khoảng 20 - 25 g/ngày để hỗ trợ tiêu hóa, kiểm soát đường huyết và cholesterol.\n- Nhu cầu nước tham chiếu khoảng 35 - 40 ml/kg cân nặng/ngày (tương đương 1.5 - 2.5 lít/ngày tùy thời tiết và mức vận động).\n\nNguyên tắc áp dụng thực tế:\n- Đa dạng hóa bữa ăn với tối thiểu 15 loại thực phẩm mỗi ngày; cân đối đạm động vật (thịt nạc, cá, trứng, sữa) và đạm thực vật (đậu đỗ, mè, lạc).\n- Ưu tiên chất bột đường phức hợp (gạo ít xát trắng, khoai, ngô, yến mạch) thay cho đường đơn.\n\nLưu ý an toàn:\n- Tỷ lệ macro trên dùng cho người trưởng thành khỏe mạnh; người bệnh thận mạn, đái tháo đường hoặc tăng mỡ máu cần điều chỉnh tỷ lệ đạm – đường – béo theo chỉ định chuyên môn."
     },
     {
       "doc_id": "DOC_WEIGHT_LOSS_CDC",
       "rule_code": "REC_WEIGHT_LOSS_SAFE",
       "alias_ids": ["weight-loss-rate", "cond-obesity"],
       "topics": ["Béo phì", "LOSE_WEIGHT"],
-      "title": "Steps for Losing Weight & Aim for a Healthy Weight",
+      "title": "Steps for Losing Weight & Aim for a Healthy Weight (Hướng dẫn kiểm soát cân nặng an toàn)",
       "publisher": "Centers for Disease Control and Prevention (CDC) & NHLBI/NIH",
       "year": "2024",
-      "reference": "https://www.cdc.gov/healthy-weight-growth/losing-weight/index.html",
+      "reference": "",
       "highlight": "Tốc độ giảm cân an toàn và bền vững được khuyến nghị là từ 0.45 kg đến 0.9 kg mỗi tuần (tương đương 1 - 2 pounds/tuần).",
-      "content": "Tốc độ giảm cân an toàn và bền vững được khuyến nghị là từ 0.45 kg đến 0.9 kg mỗi tuần (tương đương 1 - 2 pounds/tuần).\nNhững người giảm cân ở mức độ ổn định có khả năng duy trì cân nặng lâu dài cao hơn so với việc ép cân trong thời gian quá ngắn."
+      "content": "Tốc độ giảm cân an toàn và bền vững được khuyến nghị là từ 0.45 kg đến 0.9 kg mỗi tuần (tương đương 1 - 2 pounds/tuần).\n\nNgưỡng và cơ sở sinh lý:\n- Để giảm 0.45 kg mỡ cơ thể, cần tích lũy mức thâm hụt khoảng 3.500 kcal, tương đương thâm hụt khoảng 500 kcal/ngày so với mức duy trì (TDEE).\n- Trong HealthyRoute, tốc độ <= 0.5 kg/tuần được xếp mức Xanh (khuyến nghị), 0.5 - 1.0 kg/tuần là mức Vàng (cảnh báo thận trọng), và vượt > 1.0 kg/tuần thuộc mức Đỏ cần kéo dài số tuần.\n\nNguyên tắc áp dụng thực tế:\n- Những người giảm cân ở mức độ ổn định có khả năng duy trì cân nặng lâu dài cao hơn so với việc ép cân trong thời gian quá ngắn.\n- Kết hợp điều chỉnh khẩu phần ăn giàu đạm, nhiều rau xanh với ít nhất 150 phút hoạt động thể lực cường độ trung bình mỗi tuần để giữ khối cơ.\n\nLưu ý an toàn:\n- Giảm cân quá nhanh khiến cơ thể phản ứng giảm chuyển hóa cơ bản, tăng cảm giác đói bù và dễ tái tăng cân; không tự đặt mục tiêu ép cân cấp tốc."
     },
     {
       "doc_id": "DOC_CALORIE_HARVARD",
       "rule_code": "WARN_CALORIE_FLOOR",
       "alias_ids": ["min-energy-intake"],
       "topics": ["MIN_KCAL"],
-      "title": "Calorie deficit explained: Is it a safe, sustainable approach to weight loss?",
+      "title": "Calorie deficit explained: Ngưỡng năng lượng tối thiểu an toàn khi giảm cân",
       "publisher": "Harvard Health Publishing (Harvard Medical School)",
       "year": "2024",
-      "reference": "https://www.harvardhealth.org/weight-loss/calorie-deficit-explained-is-it-a-safe-sustainable-approach-to-weight-loss",
+      "reference": "",
       "highlight": "Không nên tiêu thụ dưới 1.200 kcal/ngày đối với nữ và dưới 1.500 kcal/ngày đối với nam nếu không có sự giám sát trực tiếp của bác sĩ.",
-      "content": "Không nên tiêu thụ dưới 1.200 kcal/ngày đối với nữ và dưới 1.500 kcal/ngày đối với nam nếu không có sự giám sát trực tiếp của bác sĩ.\nMức thâm hụt năng lượng an toàn phổ biến là khoảng 500 kcal/ngày so với mức duy trì (TDEE) để giảm khoảng 0.45 kg mỗi tuần mà vẫn đảm bảo đủ vi chất dinh dưỡng."
+      "content": "Không nên tiêu thụ dưới 1.200 kcal/ngày đối với nữ và dưới 1.500 kcal/ngày đối với nam nếu không có sự giám sát trực tiếp của bác sĩ.\n\nNgưỡng và ý nghĩa lâm sàng:\n- Ngưỡng 1.200 kcal/ngày (nữ) và 1.500 kcal/ngày (nam) được xem là mức sàn tối thiểu để cơ thể nạp đủ các axit amin thiết yếu, vitamin nhóm B, sắt, canxi và khoáng chất hàng ngày.\n- Mức thâm hụt năng lượng an toàn phổ biến là khoảng 500 kcal/ngày so với mức duy trì (TDEE) để giảm khoảng 0.45 kg mỗi tuần mà vẫn đảm bảo đủ vi chất dinh dưỡng.\n\nNguyên tắc áp dụng thực tế:\n- Nếu tính toán (TDEE - 500 kcal) thấp hơn sàn an toàn, HealthyRoute tự động nâng mục tiêu lên tối thiểu bằng ngưỡng sàn và bật cảnh báo cho người dùng.\n- Ưu tiên thực phẩm giàu mật độ dinh dưỡng (thịt nạc, cá, rau lá xanh, trái cây ít ngọt) thay vì cắt bỏ hoàn toàn một nhóm chất.\n\nLưu ý an toàn:\n- Ăn dưới mức sàn kéo dài gây mệt mỏi, chóng mặt, rụng tóc, suy giảm miễn dịch, rối loạn kinh nguyệt ở nữ và dị hóa khối cơ."
     },
     {
       "doc_id": "DOC_VLCD_NIDDK",
@@ -66,23 +66,23 @@
       "alias_ids": [],
       "topics": ["LOSE_WEIGHT", "RAPID_LOSS"],
       "title": "Dieting & Gallstones / Risk of symptomatic gallstones after a very-low-calorie diet",
-      "publisher": "NIDDK (National Institutes of Health) & Johansson et al. (PMC)",
+      "publisher": "NIDDK (National Institutes of Health) & Johansson et al.",
       "year": "2014 / 2024",
-      "reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3921672/",
+      "reference": "",
       "highlight": "Giảm cân quá nhanh hoặc áp dụng chế độ ăn cực ít năng lượng (< 800 kcal/ngày) làm tăng gấp 3.4 lần nguy cơ hình thành sỏi mật, gây mất khối cơ và rối loạn chuyển hóa.",
-      "content": "Giảm cân quá nhanh hoặc áp dụng chế độ ăn cực ít năng lượng (< 800 kcal/ngày) làm tăng gấp 3.4 lần nguy cơ hình thành sỏi mật, gây mất khối cơ và rối loạn chuyển hóa.\nViệc cắt giảm calo đột ngột cũng dễ dẫn đến suy nhược, rụng tóc, rối loạn điện giải và hiệu ứng tăng cân dội ngược (yo-yo)."
+      "content": "Giảm cân quá nhanh hoặc áp dụng chế độ ăn cực ít năng lượng (< 800 kcal/ngày) làm tăng gấp 3.4 lần nguy cơ hình thành sỏi mật, gây mất khối cơ và rối loạn chuyển hóa.\n\nCơ chế bệnh sinh và nguy cơ:\n- Khi nạp năng lượng quá thấp hoặc giảm > 1.0–1.5 kg/tuần, gan tăng tiết cholesterol vào dịch mật đồng thời túi mật co bóp kém, làm dịch mật ứ trệ và kết tinh thành sỏi.\n- Việc cắt giảm calo đột ngột cũng dễ dẫn đến suy nhược, rụng tóc, rối loạn điện giải và hiệu ứng tăng cân dội ngược (yo-yo).\n- Ở người có nguy cơ bệnh Gút, giảm cân quá nhanh làm tăng phân hủy mô cơ và thể ceton, gây tăng acid uric máu và kích phát cơn gút cấp.\n\nNguyên tắc áp dụng thực tế:\n- HealthyRoute áp dụng ngưỡng chặn Đỏ đối với các mục tiêu giảm cân quá nhanh (> 1.0 kg/tuần hoặc > 1% cân nặng/tuần) và yêu cầu kéo dài thời gian thực hiện.\n\nLưu ý an toàn:\n- Chế độ ăn rất ít calo (VLCD) chỉ được áp dụng ngắn hạn trong bệnh viện với chỉ định và theo dõi sát của bác sĩ chuyên khoa."
     },
     {
       "doc_id": "DOC_WEIGHT_GAIN_NHS",
       "rule_code": "WARN_WEIGHT_GAIN_SAFE",
       "alias_ids": ["weight-gain-rate"],
       "topics": ["GAIN_WEIGHT", "GAIN_MUSCLE"],
-      "title": "Healthy ways to gain weight & Energy Surplus for Hypertrophy",
-      "publisher": "National Health Service (NHS UK) & Slater et al. (PMC)",
+      "title": "Healthy ways to gain weight & Energy Surplus for Hypertrophy (Hướng dẫn tăng cân lành mạnh)",
+      "publisher": "National Health Service (NHS UK) & Slater et al.",
       "year": "2019 / 2024",
-      "reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6710320/",
+      "reference": "",
       "highlight": "Tăng cân lành mạnh nên thực hiện bằng mức thặng dư năng lượng từ 300 đến 500 kcal/ngày để tối ưu phát triển cơ bắp và tránh tích tụ mỡ nội tạng quá mức.",
-      "content": "Tăng cân lành mạnh nên thực hiện bằng mức thặng dư năng lượng từ 300 đến 500 kcal/ngày để tối ưu phát triển cơ bắp và tránh tích tụ mỡ nội tạng quá mức.\nNạp năng lượng dư thừa quá lớn trong thời gian ngắn có thể làm tăng nhanh tỷ lệ mỡ cơ thể và tăng nguy cơ rối loạn chuyển hóa."
+      "content": "Tăng cân lành mạnh nên thực hiện bằng mức thặng dư năng lượng từ 300 đến 500 kcal/ngày để tối ưu phát triển cơ bắp và tránh tích tụ mỡ nội tạng quá mức.\n\nNgưỡng và tốc độ tham chiếu:\n- Mức thặng dư 300 - 500 kcal/ngày hỗ trợ tốc độ tăng cân sinh lý khoảng 0.25 - 0.5 kg/tuần tùy thể trạng và cường độ tập kháng lực.\n- Nạp năng lượng dư thừa quá lớn trong thời gian ngắn có thể làm tăng nhanh tỷ lệ mỡ cơ thể và tăng nguy cơ rối loạn chuyển hóa.\n\nNguyên tắc áp dụng thực tế:\n- Chia thành 3 bữa chính đầy đủ kết hợp 1–2 bữa phụ giàu dinh dưỡng (sữa chua, các loại hạt, bơ, sinh tố, trứng, thịt nạc) thay vì uống nước ngọt hay ăn đồ chiên rán nhiều đường, nhiều dầu mỡ.\n- Đảm bảo đủ đạm chất lượng cao (1.2 - 1.6 g/kg cân nặng nếu kết hợp tập sức mạnh) để kích thích tổng hợp cơ.\n\nLưu ý an toàn:\n- Người gầy lâu năm do sụt cân bất thường, cường giáp hoặc bệnh lý tiêu hóa kém hấp thu cần được bác sĩ kiểm tra nguyên nhân trước khi tăng năng lượng ăn vào."
     },
     {
       "doc_id": "DOC_FCT_VN_2007",
@@ -92,21 +92,21 @@
       "title": "Bảng thành phần thực phẩm Việt Nam (Vietnamese Food Composition Table)",
       "publisher": "Viện Dinh dưỡng Quốc gia – Bộ Y tế / FAO",
       "year": "2007",
-      "reference": "https://www.fao.org/fileadmin/templates/food_composition/documents/pdf/VTN_FCT_2007.pdf",
+      "reference": "",
       "highlight": "Giá trị năng lượng, chất đạm, chất béo, bột đường, chất xơ và vi khoáng được tham chiếu trên 100g phần ăn được của thực phẩm Việt Nam.",
-      "content": "Giá trị năng lượng, chất đạm, chất béo, bột đường, chất xơ và vi khoáng được tham chiếu trên 100g phần ăn được của thực phẩm Việt Nam.\nTài liệu là cơ sở chuẩn hóa cho việc tính toán khẩu phần ăn, phân tích dinh dưỡng món ăn và xây dựng thực đơn cho người Việt."
+      "content": "Giá trị năng lượng, chất đạm, chất béo, bột đường, chất xơ và vi khoáng được tham chiếu trên 100g phần ăn được của thực phẩm Việt Nam.\n\nCấu trúc và chuẩn quy đổi:\n- Mỗi mục thực phẩm quy chuẩn theo 100g phần ăn được (đã loại bỏ xương, vỏ, hạt không ăn được) và hệ số thải bỏ tương ứng của nguyên liệu thô.\n- Các chỉ số cốt lõi gồm: Năng lượng (kcal), Nước (g), Đạm (Protein, g), Béo (Lipid, g), Bột đường (Glucid, g), Chất xơ (Fiber, g) và các khoáng chất Canxi, Sắt, Natri, Kali.\n\nNguyên tắc áp dụng thực tế:\n- Tài liệu là cơ sở chuẩn hóa cho việc tính toán khẩu phần ăn, phân tích dinh dưỡng món ăn và xây dựng thực đơn cho người Việt.\n- Khi người dùng thay đổi khối lượng nguyên liệu hoặc bỏ bớt một thành phần trong món ăn, HealthyRoute quy đổi theo tỷ lệ gram trên 100g tham chiếu để cập nhật chính xác tổng kcal và macro.\n\nLưu ý an toàn:\n- Món ăn chế biến tại quán có thể dao động lượng dầu mỡ, đường và nước mắm so với công thức tiêu chuẩn; khi ghi nhật ký nên điều chỉnh khẩu phần sát thực tế."
     },
     {
       "doc_id": "DOC_WHO_DIET_394",
       "rule_code": "PLAN_HEALTHY_DIET",
       "alias_ids": ["meal-balanced"],
       "topics": ["MAINTAIN", "MEDICAL", "Bệnh mạch vành", "Rối loạn lipid máu"],
-      "title": "Healthy Diet Fact Sheet (No. 394)",
+      "title": "Healthy Diet Fact Sheet (No. 394) — Nguyên tắc chế độ ăn lành mạnh",
       "publisher": "Tổ chức Y tế Thế giới (WHO)",
       "year": "2020",
-      "reference": "https://www.who.int/news-room/fact-sheets/detail/healthy-diet",
+      "reference": "",
       "highlight": "Chế độ ăn lành mạnh khuyến nghị tối thiểu 400g rau củ quả mỗi ngày, đường tự do dưới 10% tổng năng lượng, chất béo bão hòa dưới 10% và lượng muối dưới 5g/ngày.",
-      "content": "Chế độ ăn lành mạnh khuyến nghị tối thiểu 400g rau củ quả mỗi ngày, đường tự do dưới 10% tổng năng lượng, chất béo bão hòa dưới 10% và lượng muối dưới 5g/ngày.\nChất béo chuyển hóa (trans fat) công nghiệp nên giữ ở mức dưới 1% tổng năng lượng nạp vào."
+      "content": "Chế độ ăn lành mạnh khuyến nghị tối thiểu 400g rau củ quả mỗi ngày, đường tự do dưới 10% tổng năng lượng, chất béo bão hòa dưới 10% và lượng muối dưới 5g/ngày.\n\nChỉ tiêu cụ thể theo WHO:\n- Rau xanh và trái cây tươi: ít nhất 400g/ngày (khoảng 5 khẩu phần), không tính khoai tây, khoai lang hay sắn.\n- Chất béo tổng: dưới 30% tổng năng lượng; trong đó chất béo bão hòa dưới 10% và chất béo chuyển hóa (trans fat) công nghiệp nên giữ ở mức dưới 1% tổng năng lượng nạp vào.\n- Đường tự do (đường tinh luyện, mật ong, siro, nước ép đóng chai): dưới 10% tổng năng lượng, lý tưởng dưới 5% để bảo vệ răng và chuyển hóa.\n- Muối ăn (Natri clorua): dưới 5g/ngày (tương đương dưới 2.000 mg natri).\n\nNguyên tắc áp dụng thực tế:\n- Ưu tiên phương pháp hấp, luộc, áp chảo ít dầu thay cho chiên ngập dầu; bổ sung cá béo, các loại hạt và ngũ cốc nguyên cám.\n\nLưu ý an toàn:\n- Đây là khuyến nghị dinh dưỡng cộng đồng chung; người đang điều trị bệnh mạn tính hoặc có chỉ định ăn kiêng đặc biệt cần tuân thủ phác đồ riêng của bác sĩ."
     },
     {
       "doc_id": "DOC_DIABETES_ADA_BYT",
@@ -116,9 +116,9 @@
       "title": "Hướng dẫn chẩn đoán và điều trị đái tháo đường típ 2 (QĐ 5481/QĐ-BYT) & ADA Nutrition Therapy Consensus Report",
       "publisher": "Bộ Y tế Việt Nam & Hiệp hội Đái tháo đường Hoa Kỳ (ADA)",
       "year": "2019 / 2020",
-      "reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7011201/",
+      "reference": "",
       "highlight": "Người bệnh đái tháo đường cần hạn chế tối đa đường thêm vào, tinh bột tinh chế và nước ngọt; ưu tiên rau không chứa tinh bột, ngũ cốc nguyên hạt và thực phẩm có chỉ số đường huyết (GI) thấp.",
-      "content": "Người bệnh đái tháo đường cần hạn chế tối đa đường thêm vào, tinh bột tinh chế và nước ngọt; ưu tiên rau không chứa tinh bột, ngũ cốc nguyên hạt và thực phẩm có chỉ số đường huyết (GI) thấp.\nViệc phân bổ hợp lý lượng carbohydrate giữa các bữa ăn giúp ổn định đường huyết sau ăn."
+      "content": "Người bệnh đái tháo đường cần hạn chế tối đa đường thêm vào, tinh bột tinh chế và nước ngọt; ưu tiên rau không chứa tinh bột, ngũ cốc nguyên hạt và thực phẩm có chỉ số đường huyết (GI) thấp.\n\nMục tiêu và cấu trúc bữa ăn:\n- Việc phân bổ hợp lý lượng carbohydrate giữa các bữa ăn giúp ổn định đường huyết sau ăn.\n- Áp dụng mô hình đĩa ăn cân đối: 1/2 đĩa là rau xanh không chứa tinh bột, 1/4 là nguồn đạm nạc (cá, ức gà, đậu phụ, thịt nạc) và 1/4 là tinh bột GI thấp (gạo lứt, yến mạch, bánh mì nguyên cám, khoai luộc lượng vừa phải).\n\nNguyên tắc áp dụng thực tế:\n- Nên ăn chất xơ (rau luộc/canh rau) và đạm trước khi ăn cơm/tinh bột để làm chậm hấp thu glucose.\n- Tránh nước ngọt có ga, trà sữa, bánh kẹo, nước ép trái cây lọc bỏ xác và trái cây sấy tẩm đường.\n\nLưu ý an toàn:\n- Người đang tiêm insulin hoặc dùng thuốc hạ đường huyết (sulfonylurea) không được tự ý bỏ bữa chính hay tập nặng lúc đói để phòng nguy cơ hạ đường huyết cấp tính."
     },
     {
       "doc_id": "DOC_HTN_DASH_BYT",
@@ -128,21 +128,21 @@
       "title": "Hướng dẫn chẩn đoán và điều trị tăng huyết áp (QĐ 3192/QĐ-BYT) & Chế độ ăn DASH (NHLBI/NIH)",
       "publisher": "Bộ Y tế Việt Nam & NHLBI/NIH",
       "year": "2010 / 2024",
-      "reference": "https://www.nhlbi.nih.gov/files/docs/public/heart/new_dash.pdf",
+      "reference": "",
       "highlight": "Người bệnh tăng huyết áp cần giảm lượng muối ăn xuống dưới 5g/ngày (dưới 2.000 mg natri, tối ưu 1.500 mg theo chế độ DASH), hạn chế nước chấm mặn và thực phẩm chế biến sẵn.",
-      "content": "Người bệnh tăng huyết áp cần giảm lượng muối ăn xuống dưới 5g/ngày (dưới 2.000 mg natri, tối ưu 1.500 mg theo chế độ DASH), hạn chế nước chấm mặn và thực phẩm chế biến sẵn.\nKhuyến khích tăng cường rau xanh, trái cây tươi giàu Kali, Canxi và Magie."
+      "content": "Người bệnh tăng huyết áp cần giảm lượng muối ăn xuống dưới 5g/ngày (dưới 2.000 mg natri, tối ưu 1.500 mg theo chế độ DASH), hạn chế nước chấm mặn và thực phẩm chế biến sẵn.\n\nNgưỡng natri và khoáng chất theo DASH:\n- Giới hạn natri dưới 2.000 mg/ngày (nhỏ hơn 1 thìa cà phê muối gạt cho cả phần nêm nấu lẫn nước chấm); mức 1.500 mg/ngày giúp hạ huyết áp rõ rệt hơn.\n- Khuyến khích tăng cường rau xanh, trái cây tươi giàu Kali, Canxi và Magie (chuối, cam, rau dền, cải bó xôi, sữa ít béo, các loại đậu) để cân bằng điện giải thành mạch.\n\nNguyên tắc áp dụng thực tế:\n- Hạn chế dưa muối, cà muối, mắm tép, xúc xích, giò chả, mì ăn liền, thịt xông khói và các loại sốt kho đậm.\n- Thay thế muối bằng gia vị tự nhiên (hành, tỏi, gừng, tiêu, chanh, rau thơm) để giữ hương vị món ăn.\n\nLưu ý an toàn:\n- Nếu tăng huyết áp kèm bệnh thận mạn hoặc đang dùng thuốc lợi tiểu giữ kali/ức chế men chuyển, việc tăng thực phẩm giàu Kali cần được bác sĩ điều trị xét duyệt."
     },
     {
       "doc_id": "DOC_CVD_AHA_2021",
       "rule_code": "DISEASE_CVD_LIPID",
       "alias_ids": ["cond-lipid"],
       "topics": ["Rối loạn lipid máu", "Bệnh mạch vành"],
-      "title": "2021 Dietary Guidance to Improve Cardiovascular Health",
+      "title": "2021 Dietary Guidance to Improve Cardiovascular Health (Dinh dưỡng cho Tim mạch & Mỡ máu)",
       "publisher": "Hiệp hội Tim mạch Hoa Kỳ (AHA) – Circulation",
       "year": "2021",
-      "reference": "https://pubmed.ncbi.nlm.nih.gov/34724806/",
+      "reference": "",
       "highlight": "Để bảo vệ sức khỏe tim mạch và kiểm soát mỡ máu, cần hạn chế mỡ động vật, nội tạng, chất béo bão hòa, chất béo chuyển hóa (trans fat) và tăng cường cá cùng dầu thực vật lỏng.",
-      "content": "Để bảo vệ sức khỏe tim mạch và kiểm soát mỡ máu, cần hạn chế mỡ động vật, nội tạng, chất béo bão hòa, chất béo chuyển hóa (trans fat) và tăng cường cá cùng dầu thực vật lỏng.\nƯu tiên nguồn đạm từ thực vật, cá và thịt gia cầm bỏ da thay cho thịt đỏ chế biến sẵn."
+      "content": "Để bảo vệ sức khỏe tim mạch và kiểm soát mỡ máu, cần hạn chế mỡ động vật, nội tạng, chất béo bão hòa, chất béo chuyển hóa (trans fat) và tăng cường cá cùng dầu thực vật lỏng.\n\nChỉ số chất béo và protein bảo vệ tim:\n- Ưu tiên nguồn đạm từ thực vật, cá và thịt gia cầm bỏ da thay cho thịt đỏ chế biến sẵn.\n- Khuyến khích ăn cá (đặc biệt cá giàu omega-3 như cá hồi, cá thu, cá trích, cá basa hấp) tối thiểu 2 bữa/tuần.\n- Dùng dầu thực vật không bão hòa (dầu ô liu, dầu đậu nành, dầu hướng dương, dầu mè) thay cho mỡ lợn, bơ động vật, dầu cọ hay dầu dừa.\n\nNguyên tắc áp dụng thực tế:\n- Hạn chế óc, lòng, gan, mề, da gà/vịt, bơ sữa nguyên kem, đồ chiên đi chiên lại nhiều lần và bánh công nghiệp chứa shortening.\n- Tăng chất xơ hòa tan từ yến mạch, đậu đỗ, táo, cà rốt giúp hỗ trợ giảm cholesterol LDL.\n\nLưu ý an toàn:\n- Chế độ ăn lành mạnh hỗ trợ kiểm soát lipid máu và huyết áp nhưng không thay thế thuốc hạ mỡ máu hay thuốc chống kết tập tiểu cầu đã được bác sĩ kê đơn."
     },
     {
       "doc_id": "DOC_GOUT_ACR_2020",
@@ -152,9 +152,9 @@
       "title": "2020 American College of Rheumatology Guideline for the Management of Gout",
       "publisher": "American College of Rheumatology (ACR)",
       "year": "2020",
-      "reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10563586/",
+      "reference": "",
       "highlight": "Người bệnh Gút cần hạn chế thực phẩm giàu purin (nội tạng động vật, thịt đỏ, hải sản có vỏ), rượu bia, đồ uống chứa fructose và đặc biệt tránh giảm cân đột ngột vì dễ kích phát cơn gút cấp.",
-      "content": "Người bệnh Gút cần hạn chế thực phẩm giàu purin (nội tạng động vật, thịt đỏ, hải sản có vỏ), rượu bia, đồ uống chứa fructose và đặc biệt tránh giảm cân đột ngột vì dễ kích phát cơn gút cấp.\nUống đủ nước và duy trì cân nặng hợp lý ở tốc độ an toàn giúp hỗ trợ đào thải acid uric."
+      "content": "Người bệnh Gút cần hạn chế thực phẩm giàu purin (nội tạng động vật, thịt đỏ, hải sản có vỏ), rượu bia, đồ uống chứa fructose và đặc biệt tránh giảm cân đột ngột vì dễ kích phát cơn gút cấp.\n\nNguyên tắc kiểm soát purin và chuyển hóa:\n- Tránh tuyệt đối nội tạng (gan, thận, tim, óc), tiết canh, thịt thú rừng, nước hầm xương đặc và các loại cá trích, cá cơm, sò, nghêu, hàu, tôm cua khi đang tăng acid uric.\n- Không dùng bia rượu (ethanol ức chế thải trừ urat qua thận và làm tăng sản xuất purin) và hạn chế nước ngọt có siro fructose cao.\n- Uống đủ nước và duy trì cân nặng hợp lý ở tốc độ an toàn giúp hỗ trợ đào thải acid uric.\n\nNguyên tắc áp dụng thực tế:\n- Nguồn đạm an toàn hơn cho người Gút gồm: trứng, sữa và sữa chua ít béo, đậu phụ, thịt trắng gia cầm lượng vừa phải.\n- Uống đủ 2.0 - 2.5 lít nước/ngày nếu không có chống chỉ định suy tim hay suy thận.\n\nLưu ý an toàn:\n- Dinh dưỡng hỗ trợ dự phòng đợt cấp nhưng không thay thế thuốc hạ acid uric (như allopurinol, febuxostat) do bác sĩ chỉ định."
     },
     {
       "doc_id": "DOC_CKD_KDIGO_2024",
@@ -164,9 +164,9 @@
       "title": "KDIGO 2024 Clinical Practice Guideline for the Evaluation and Management of Chronic Kidney Disease",
       "publisher": "Kidney Disease: Improving Global Outcomes (KDIGO)",
       "year": "2024",
-      "reference": "https://kdigo.org/wp-content/uploads/2024/03/KDIGO-2024-CKD-Guideline.pdf",
+      "reference": "",
       "highlight": "Người bệnh thận mạn (chưa lọc máu) cần kiểm soát lượng muối dưới 5g/ngày, giới hạn lượng đạm ở mức không quá 0.8 g/kg cân nặng/ngày và theo dõi chặt chẽ lượng Kali, Phốt pho nạp vào.",
-      "content": "Người bệnh thận mạn (chưa lọc máu) cần kiểm soát lượng muối dưới 5g/ngày, giới hạn lượng đạm ở mức không quá 0.8 g/kg cân nặng/ngày và theo dõi chặt chẽ lượng Kali, Phốt pho nạp vào.\nCần tránh các chế độ ăn giàu đạm (high-protein) cực đoan gây quá tải chức năng lọc của thận."
+      "content": "Người bệnh thận mạn (chưa lọc máu) cần kiểm soát lượng muối dưới 5g/ngày, giới hạn lượng đạm ở mức không quá 0.8 g/kg cân nặng/ngày và theo dõi chặt chẽ lượng Kali, Phốt pho nạp vào.\n\nNgưỡng kiểm soát theo giai đoạn:\n- Ở bệnh nhân CKD giai đoạn 3–5 chưa lọc máu, khuyến nghị duy trì lượng đạm quanh mức 0.8 g/kg cân nặng lý tưởng/ngày.\n- Cần tránh các chế độ ăn giàu đạm (high-protein) cực đoan gây quá tải chức năng lọc của thận.\n- Kiểm soát natri (< 2.000 mg/ngày), hạn chế thực phẩm giàu phốt pho vô cơ (phụ gia đồ hộp, nước ngọt có ga sẫm màu, thịt chế biến) và theo dõi kali máu.\n\nNguyên tắc áp dụng thực tế:\n- Có thể chần/luộc bỏ nước đầu đối với một số loại rau củ nhiều kali nếu bác sĩ yêu cầu kiêng kali.\n- Ưu tiên đạm giá trị sinh học cao nhưng đúng khẩu phần cho phép.\n\nLưu ý an toàn:\n- Người đã chạy thận nhân tạo hoặc lọc màng bụng có nhu cầu đạm và dịch khác hoàn toàn với giai đoạn bảo tồn; bắt buộc phải được bác sĩ thận học và chuyên gia dinh dưỡng phê duyệt thực đơn riêng."
     },
     {
       "doc_id": "DOC_ALLERGY_FAOWHO_2024",
@@ -176,9 +176,9 @@
       "title": "Priority Food Allergens (FAO/WHO) & Food Allergies Big 9 (FDA)",
       "publisher": "FAO/WHO & US FDA",
       "year": "2024",
-      "reference": "https://openknowledge.fao.org/bitstreams/2e4a8aff-d4d8-40ea-bbf4-45031bb4a963/download",
+      "reference": "",
       "highlight": "Cần đặc biệt lưu ý 9 nhóm thực phẩm gây dị ứng phổ biến (sữa, trứng, cá, giáp xác, hạt cây, đậu phộng, lúa mì, đậu nành, mè) và các chất gây dị ứng ẩn trong gia vị như nước mắm, nước tương, dầu hào.",
-      "content": "Cần đặc biệt lưu ý 9 nhóm thực phẩm gây dị ứng phổ biến (sữa, trứng, cá, giáp xác, hạt cây, đậu phộng, lúa mì, đậu nành, mè) và các chất gây dị ứng ẩn trong gia vị như nước mắm, nước tương, dầu hào.\nNgười có tiền sử dị ứng cần kiểm tra kỹ bảng thành phần nguyên liệu trước khi sử dụng món ăn."
+      "content": "Cần đặc biệt lưu ý 9 nhóm thực phẩm gây dị ứng phổ biến (sữa, trứng, cá, giáp xác, hạt cây, đậu phộng, lúa mì, đậu nành, mè) và các chất gây dị ứng ẩn trong gia vị như nước mắm, nước tương, dầu hào.\n\nCác nhóm dị nguyên và dị ứng ẩn thường gặp trong ẩm thực Việt:\n- 9 nhóm ưu tiên (Big 9): Sữa bò, Trứng, Cá, Hải sản có vỏ/giáp xác (tôm, cua, ghẹ, mực, sò), Đậu phộng (lạc), Các loại hạt cây (hạt điều, óc chó, hạnh nhân), Lúa mì/Gluten, Đậu nành và Mè (vừng).\n- Dị ứng ẩn trong gia vị và nước dùng: Nước mắm & mắm tôm/mắm ruốc chứa đạm cá hoặc tôm; dầu hào chứa chiết xuất hàu/nhuyễn thể; nước tương, tương bần, sa tế chứa đậu nành, lúa mì hoặc lạc; mắm nêm/bún riêu có thể chứa cua đồng, mắm ruốc.\n\nNguyên tắc áp dụng thực tế:\n- Người có tiền sử dị ứng cần kiểm tra kỹ bảng thành phần nguyên liệu trước khi sử dụng món ăn.\n- HealthyRoute áp dụng bộ lọc nguyên liệu mở rộng để loại trừ món có khả năng chứa dị nguyên trực tiếp lẫn gia vị ẩn khi lập thực đơn và cảnh báo khi ghi nhật ký.\n\nLưu ý an toàn:\n- Người từng bị sốc phản vệ hoặc dị ứng nặng cần kiêng tuyệt đối kể cả vết nhiễm chéo trong chế biến và luôn mang thuốc xử trí cấp cứu theo dặn dò của bác sĩ."
     }
   ]
 }

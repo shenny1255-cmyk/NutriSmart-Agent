@@ -1,8 +1,9 @@
 """Kho tài liệu nội bộ cho nút "Xem nguồn" (không cào web ngoài)."""
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from app.deps import get_current_user
-from app.models import User
+from app.deps import get_current_user, get_db
+from app.models import Document, User
 from app.services import source_library
 
 router = APIRouter(prefix="/sources", tags=["sources"])
@@ -14,11 +15,29 @@ def list_sources(_: User = Depends(get_current_user)):
 
 
 @router.get("/{source_id}")
-def get_source(source_id: str, _: User = Depends(get_current_user)):
+def get_source(
+    source_id: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
     source = source_library.get_source(source_id)
     if source is None:
         raise HTTPException(404, "Không tìm thấy nguồn tài liệu")
-    return source
+    doc_key = source.get("doc_id") or source["id"]
+    markers = [
+        f"Kho nguồn nội bộ HealthyRoute [{doc_key}]",
+        f"Kho nguồn nội bộ NutriSmart [{source['id']}]",
+    ]
+    doc = (
+        db.query(Document.id)
+        .filter(
+            Document.source_name.in_(markers),
+            Document.status == "APPROVED",
+            Document.deleted_at.is_(None),
+        )
+        .first()
+    )
+    return {**source, "article_id": str(doc.id) if doc else None}
 
 
 @router.get('/{source_id}/original')

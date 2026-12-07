@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpenCheck, ExternalLink } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { BookOpenCheck } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Btn, Modal } from './ui.jsx';
 
@@ -18,8 +19,10 @@ function Highlighted({ text, highlight, markRef }) {
   );
 }
 
-// Nút "Xem nguồn": mở pop-up đọc tài liệu trong kho nội bộ, tô sáng + tự cuộn tới trích dẫn.
+// Nút "Xem nguồn": mở pop-up đọc tài liệu trong kho nội bộ, tô sáng + tự cuộn tới trích dẫn
+// và trỏ thẳng sang bài viết tương ứng trong Kho bài viết (không dẫn link ngoài).
 export default function SourceButton({ sourceId, label = 'Xem nguồn', className = '' }) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState(null);
   const [error, setError] = useState('');
@@ -50,7 +53,11 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
     }
   }
 
-  const directUrl = source?.reference || source?.original_url || '';
+  function openInArticles() {
+    if (!source?.article_id) return;
+    setOpen(false);
+    navigate(`/articles/${source.article_id}`);
+  }
 
   if (!sourceId) return null;
   return (
@@ -61,11 +68,10 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
       </button>
       <Modal open={open} onClose={() => setOpen(false)} icon={<BookOpenCheck size={20} />} title={source?.title || 'Nguồn tài liệu'}
         footer={<>
-          {directUrl && (
-            <a href={directUrl} target="_blank" rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-rule-2 bg-paper px-4 py-2 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent-soft">
-              Xem trực tiếp tài liệu<ExternalLink size={14} aria-hidden="true" />
-            </a>
+          {source?.article_id && (
+            <Btn variant="secondary" size="md" onClick={openInArticles}>
+              Xem trong Kho bài viết
+            </Btn>
           )}
           <Btn variant="primary" size="md" onClick={() => setOpen(false)}>Đóng</Btn>
         </>}>
@@ -89,20 +95,6 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
             </div>
             <div className="space-y-1 text-xs text-muted">
               <p>Tài liệu trích lọc trong kho nội bộ HealthyRoute (chỉ phục vụ tham khảo).</p>
-              {source.reference && (
-                <p>
-                  Tài liệu gốc:{' '}
-                  <a href={source.reference} target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-accent-strong underline">
-                    {source.publisher}<ExternalLink size={11} aria-hidden="true" />
-                  </a>
-                </p>
-              )}
-              {source.original_url && (
-                <a className="block underline" href={source.original_url} target="_blank" rel="noopener noreferrer">
-                  Nguồn tệp lưu trữ gốc
-                </a>
-              )}
               {source.checked_at && <span className="block">Đối chiếu: {source.checked_at}</span>}
             </div>
           </div>

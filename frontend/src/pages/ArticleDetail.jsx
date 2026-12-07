@@ -174,7 +174,7 @@ export default function ArticleDetail() {
 
               <section className="space-y-1 rounded-md bg-paper-3 px-4 py-3.5 font-body text-sm leading-relaxed">
                 <p className="text-ink-2"><strong>{tr('Nguồn')}:</strong>{' '}
-                  {/^https?:\/\//i.test(article.source_url || "") ? <a className="break-all text-accent-strong underline" href={article.source_url} target="_blank" rel="noopener noreferrer">{article.source_url}</a> : tr('Chưa rõ nguồn')}
+                  {/^https?:\/\//i.test(article.source_url || "") ? <a className="break-all text-accent-strong underline" href={article.source_url} target="_blank" rel="noopener noreferrer">{article.source_url}</a> : (article.display_source || tr('Kho nguồn nội bộ HealthyRoute'))}
                 </p>
               </section>
 
