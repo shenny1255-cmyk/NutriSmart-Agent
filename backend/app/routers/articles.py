@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.deps import get_db, get_current_user
 from app.models import User, Document, DocCategory
+from app.services import source_library
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.schemas import ArticleOut, ArticleDetailOut, ArticleCategoryOut, ArticleListOut
 
@@ -85,6 +86,8 @@ def media_fields(doc: Document) -> dict:
 def display_source(source_name: str | None, source_url: str | None) -> str | None:
     """Tên nguồn để hiển thị: ưu tiên source_name; bài cũ chỉ có URL thì lấy tên miền."""
     ten = (source_name or "").strip()
+    if trich_dan := source_library.citation(ten):
+        return trich_dan["author"] or trich_dan["title"]  # không hiện mã tài liệu nội bộ
     if ten:
         return ten
     if not source_url:
@@ -207,14 +210,20 @@ def get_article_detail(
         if cat:
             category = {"id": cat.id, "name": cat.name, "slug": cat.slug}
 
+    content = noi_dung_hien_thi(doc.raw_text, doc.source_url)  # type: ignore
+    citation = source_library.citation(doc.source_name)  # type: ignore
+    if citation:
+        content = source_library.strip_internal_footer(content)
+
     return ArticleDetailOut(
         id=doc.id,  # type: ignore
         title=doc.title,  # type: ignore
         **media_fields(doc),
-        content=noi_dung_hien_thi(doc.raw_text, doc.source_url),  # type: ignore
+        content=content,
         source_name=doc.source_name,  # type: ignore
         source_url=doc.source_url,  # type: ignore
         display_source=display_source(doc.source_name, doc.source_url),  # type: ignore
+        source_citation=citation,
         category=category,  # type: ignore
         approved_at=doc.approved_at,  # type: ignore
         created_at=doc.created_at,  # type: ignore

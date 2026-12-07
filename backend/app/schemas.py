@@ -1225,6 +1225,7 @@ class ArticleOut(BaseModel):
 
 
 class ArticleDetailOut(ArticleOut):
+    source_citation: dict | None = None  # tiêu đề, mục, tác giả, năm của nguồn nội bộ
     """Một bài viết đầy đủ để người dùng đọc ngay trong ứng dụng."""
     content: str
     created_at: datetime | None = None
