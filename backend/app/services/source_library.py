@@ -6,6 +6,8 @@ Chuyên viên cần đối chiếu bản gốc (field `reference`) trước khi 
 """
 from __future__ import annotations
 
+import re
+
 SOURCES: dict[str, dict] = {}
 
 _CITATION_KEYWORDS = (
@@ -59,6 +61,33 @@ def get_source(source_id: str) -> dict | None:
         if src.get("doc_id") == upper or src.get("rule_code") == upper:
             return src
     return None
+
+
+_MARKER = re.compile(r"^Kho nguồn nội bộ (?:HealthyRoute|NutriSmart) \[([^\]]+)\]$")
+_SECTION = re.compile(r",\s*(mục\s+[\w.]+)$", re.IGNORECASE)
+# Với các viện thuộc NIH, phần sau dấu "–" là tên chuyên mục của trang, không phải tác giả.
+_NIH_PAGE = re.compile(r"^((?:NIDDK|NHLBI|NIMH) \(National Institutes of Health\)) – (.+)$")
+
+
+def citation(source_name: str | None) -> dict | None:
+    """Trích dẫn đọc được (tiêu đề, mục, tác giả, năm) cho bài lấy từ kho nguồn nội bộ."""
+    match = _MARKER.match((source_name or "").strip())
+    source = get_source(match[1]) if match else None
+    if source is None:
+        return None
+    author = str(source.get("publisher") or "").strip()
+    section = source.get("section")
+    if found := _SECTION.search(author):
+        author, section = author[:found.start()], section or found[1].capitalize()
+    elif found := _NIH_PAGE.match(author):
+        author, section = found[1], section or found[2]
+    return {"title": source["title"], "section": section or None, "author": author or None,
+            "year": source.get("year") or None}
+
+
+def strip_internal_footer(text: str) -> str:
+    """Bỏ dòng xuất xứ/mã quy tắc trong thân bài vì khối "Nguồn" đã hiển thị đầy đủ."""
+    return re.sub(r"(?m)^(?:Xuất xứ tài liệu|Mã quy tắc):[^\n]*(?:\n|$)", "", text or "")
 
 
 def list_sources() -> list[dict]:

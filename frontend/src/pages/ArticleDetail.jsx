@@ -173,9 +173,17 @@ export default function ArticleDetail() {
                 : <p className="text-base italic text-muted">{tr("Bài viết này chưa có nội dung văn bản.")}</p>}
 
               <section className="space-y-1 rounded-md bg-paper-3 px-4 py-3.5 font-body text-sm leading-relaxed">
+                {article.source_citation ? (
+                  <div className="space-y-0.5 text-ink-2">
+                    <p><strong>{tr('Nguồn')}:</strong>{' '}<cite>{article.source_citation.title}</cite>{article.source_citation.year ? ` (${article.source_citation.year})` : ''}</p>
+                    {article.source_citation.section && <p><strong>{tr('Mục')}:</strong>{' '}{article.source_citation.section}</p>}
+                    {article.source_citation.author && <p><strong>{tr('Tác giả')}:</strong>{' '}{article.source_citation.author}</p>}
+                  </div>
+                ) : (
                 <p className="text-ink-2"><strong>{tr('Nguồn')}:</strong>{' '}
                   {/^https?:\/\//i.test(article.source_url || "") ? <a className="break-all text-accent-strong underline" href={article.source_url} target="_blank" rel="noopener noreferrer">{article.source_url}</a> : (article.display_source || tr('Kho nguồn nội bộ HealthyRoute'))}
                 </p>
+                )}
               </section>
 
               <p className="border-t border-rule-2 pt-4 font-body text-sm text-muted">
