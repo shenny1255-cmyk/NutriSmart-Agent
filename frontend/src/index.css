@@ -185,16 +185,16 @@
     .nutri-sidebar {
         width: 256px;
         padding: 16px 12px;
-        background: #132e25;
+        background: var(--color-sidebar-bg);
         transition: width var(--dur-short) var(--ease-out);
     }
     .nutri-sidebar.is-collapsed { width: 76px; }
     .nutri-brand { height: 56px; margin-bottom: 22px; padding: 0 9px; white-space: nowrap; }
     .nutri-sidebar.is-collapsed .nutri-brand { padding: 0; justify-content: center; }
-    .nutri-nav-caption { color: #a2bfb0; font-size: 10px; font-weight: 700; letter-spacing: .025em; margin: 0 10px 9px; white-space: nowrap; }
-    .nutri-nav { scrollbar-width: thin; scrollbar-color: #46685a transparent; }
-    .nutri-nav-active { background: #237851; }
-    .nutri-sidebar-footer { flex-shrink: 0; border-top: 1px solid #365246; margin-top: 12px; padding-top: 10px; }
+    .nutri-nav-caption { color: #cfe8dc; font-size: 10px; font-weight: 700; letter-spacing: .025em; margin: 0 10px 9px; white-space: nowrap; }
+    .nutri-nav { scrollbar-width: thin; scrollbar-color: #8fbfab transparent; }
+    .nutri-nav-active { background: var(--color-sidebar-active); }
+    .nutri-sidebar-footer { flex-shrink: 0; border-top: 1px solid rgba(255,255,255,.18); margin-top: 12px; padding-top: 10px; }
     .nutri-sidebar-toggle { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex-shrink: 0; border: 1px solid #dce7df; border-radius: 10px; color: #275b43; background: white; }
     .nutri-sidebar-toggle:hover { background: #e9f5ed; }
     .nutri-avatar { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; font-weight: 700; color: #195638; background: #dcefe2; }
@@ -275,8 +275,8 @@ body { background:var(--nutri-canvas); }
 @container workspace (max-width:26rem) { .nutri-content .grid-cols-4 { grid-template-columns:repeat(2,minmax(0,1fr)); } .nutri-content .sm\:col-span-2 { grid-column:auto; } }
 
 /* Mint Edition: decorative backdrop only, never blur text or article content. */
-:root { --nutri-canvas:#eef5fc; --nutri-surface:#ffffff; --nutri-border:#d3e3f3; --color-paper:#eef5fc; --color-paper-2:#ffffff; --color-paper-3:#e1edf9; --color-ink:#0b2a4a; --color-ink-2:#2c4f73; --color-muted:#4f6f8f; --color-neutral:#4f6f8f; --color-rule:#c2d6ea; --color-rule-2:#d3e3f3; --color-accent:#185FA5; --color-accent-strong:#185FA5; --color-accent-soft:#dcebf9; --color-accent-ink:#fff; --nutri-image:url('/assets/blue-background.webp'); }
-:root[data-theme="dark"] { color-scheme:dark; --nutri-canvas:#0b1e33; --nutri-surface:#122a45; --nutri-border:#2c4a6b; --color-paper:#0b1e33; --color-paper-2:#122a45; --color-paper-3:#1a3a5c; --color-ink:#eaf3fc; --color-ink-2:#c6dbf0; --color-muted:#9ab6d3; --color-neutral:#9ab6d3; --color-rule:#3a587a; --color-rule-2:#2c4a6b; --color-accent:#85B7EB; --color-accent-strong:#185FA5; --color-accent-soft:#1c3d63; --color-accent-ink:#fff; --color-warning:#f8c76a; --color-warning-strong:#f8c76a; --color-warning-soft:#4b3b1e; --color-danger:#ffaaa6; --color-danger-soft:#482d2d; --color-info:#a5d9ff; --color-info-soft:#233e50; --nutri-image:url('/assets/blue-background-dark.webp'); }
+:root { --nutri-canvas:#f1f7f3; --nutri-surface:#ffffff; --nutri-border:#d6e7dd; --color-paper:#f1f7f3; --color-paper-2:#ffffff; --color-paper-3:#e3f0e9; --color-ink:#12332a; --color-ink-2:#2f5547; --color-muted:#55756a; --color-neutral:#55756a; --color-rule:#c4dbd0; --color-rule-2:#d6e7dd; --color-accent:#2f7359; --color-accent-strong:#2f7359; --color-accent-soft:#dcefe5; --color-accent-ink:#fff; --nutri-image:url('/assets/healing-background.webp'); }
+:root[data-theme="dark"] { color-scheme:dark; --nutri-canvas:#17302a; --nutri-surface:#1f3d34; --nutri-border:#3d6656; --color-paper:#17302a; --color-paper-2:#1f3d34; --color-paper-3:#294b40; --color-ink:#f0f8f4; --color-ink-2:#d2e8dd; --color-muted:#a8ccbc; --color-neutral:#a8ccbc; --color-rule:#4f7a69; --color-rule-2:#3d6656; --color-accent:#93cdb3; --color-accent-strong:#2f7359; --color-accent-soft:#294b40; --color-accent-ink:#fff; --color-warning:#f8c76a; --color-warning-strong:#f8c76a; --color-warning-soft:#4b3b1e; --color-danger:#ffaaa6; --color-danger-soft:#482d2d; --color-info:#a5d9ff; --color-info-soft:#233e50; --nutri-image:url('/assets/healing-background-dark.webp'); }
 body { background:var(--nutri-canvas) var(--nutri-image) center / cover fixed no-repeat; color:var(--color-ink); }
 .nutri-shell { background:transparent; }
 .nutri-shell .glass-card,.nutri-shell .nutri-card,.nutri-shell .glass-panel,.nutri-topbar,.nutri-mobile-header,.nutri-library-tools,.nutri-reading-surface,.nutri-sidebar-toggle { background:var(--nutri-surface); border-color:var(--nutri-border); color:var(--color-ink); }
@@ -464,18 +464,13 @@ body { background:var(--nutri-canvas) var(--nutri-image) center / cover fixed no
     transition: none;
   }
 }
-:root[data-theme="dark"] .text-accent-strong {color:#85B7EB!important;}
-:root[data-theme="dark"] .nutri-nav-active .text-accent-strong {color:#185FA5!important;}
+:root[data-theme="dark"] .text-accent-strong {color:#93cdb3!important;}
+:root[data-theme="dark"] .nutri-nav-active .text-accent-strong {color:#2f7359!important;}
 
 /* Logo HealthyRoute: đổi màu theo chế độ sáng/tối */
-:root { --logo-bg:#185FA5; --logo-ring:#B5D4F4; --logo-arc:#ffffff; }
-:root[data-theme="dark"] { --logo-bg:#042C53; --logo-ring:#85B7EB; --logo-arc:#ffffff; }
+:root { --logo-bg:#2f7359; --logo-ring:#bfe3d2; --logo-arc:#ffffff; }
+:root[data-theme="dark"] { --logo-bg:#123127; --logo-ring:#93cdb3; --logo-arc:#ffffff; }
 
-/* Blue sidebar + softer, more readable dark theme */
-:root { --color-sidebar-bg:#123f6b; --color-sidebar-ink:#e3effb; --color-sidebar-active:#2f7fcb; --color-sidebar-hover:rgba(255,255,255,.10); }
-.nutri-sidebar-footer { border-top-color:rgba(255,255,255,.18); }
-:root[data-theme="dark"] { --color-sidebar-bg:#0f2f50; --color-sidebar-active:#2f7fcb; --nutri-canvas:#14304f; --nutri-surface:#1b3b5f; --nutri-border:#38608a; --color-paper:#14304f; --color-paper-2:#1b3b5f; --color-paper-3:#25496f; --color-ink:#f1f7fd; --color-ink-2:#d3e4f6; --color-muted:#aac4de; --color-neutral:#aac4de; --color-rule:#4a7099; --color-rule-2:#38608a; --color-accent-soft:#25496f; }
-.nutri-nav-active { background:#2f7fcb; }
-.nutri-nav-caption { color:#a9c8e6; }
-.nutri-nav { scrollbar-color:#4f7fae transparent; }
-.nutri-sidebar-footer { border-top:1px solid rgba(255,255,255,.18); }
+/* Healing-green sidebar + softer, more readable dark theme */
+:root { --color-sidebar-bg:#437a66; --color-sidebar-ink:#eef8f3; --color-sidebar-active:#2c5a4a; --color-sidebar-hover:rgba(255,255,255,.10); }
+:root[data-theme="dark"] { --color-sidebar-bg:#23463a; --color-sidebar-active:#3d7561; --nutri-canvas:#17302a; --nutri-surface:#1f3d34; --nutri-border:#3d6656; --color-paper:#17302a; --color-paper-2:#1f3d34; --color-paper-3:#294b40; --color-ink:#f0f8f4; --color-ink-2:#d2e8dd; --color-muted:#a8ccbc; --color-neutral:#a8ccbc; --color-rule:#4f7a69; --color-rule-2:#3d6656; --color-accent-soft:#294b40; }

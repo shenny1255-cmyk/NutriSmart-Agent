@@ -30,13 +30,13 @@ export default function AuthLayout({ children }) {
         {/* Cành hạt - cạnh phải trên, nét mảnh */}
         <g className="stroke-accent/25 fill-none" strokeWidth="2.5" strokeLinecap="round" transform="translate(1010 90) rotate(24)">
           <path d="M0 140 C 20 90, 30 45, 32 0" />
-          <ellipse cx="10" cy="96" rx="9" ry="14" transform="rotate(-32 10 96)" className="fill-accent/15 stroke-none" />
-          <ellipse cx="22" cy="56" rx="8" ry="13" transform="rotate(-20 22 56)" className="fill-accent/15 stroke-none" />
-          <ellipse cx="30" cy="18" rx="7" ry="11" transform="rotate(-10 30 18)" className="fill-accent/15 stroke-none" />
+          <ellipse cx="10" cy="96" rx="9" ry="14" transform="rotate(-32 10 96)" className="fill-accent-soft stroke-none" />
+          <ellipse cx="22" cy="56" rx="8" ry="13" transform="rotate(-20 22 56)" className="fill-accent-soft stroke-none" />
+          <ellipse cx="30" cy="18" rx="7" ry="11" transform="rotate(-10 30 18)" className="fill-accent-soft stroke-none" />
         </g>
 
         {/* Vài hạt rời - dưới trái, nhịp lẻ */}
-        <g className="fill-accent/10">
+        <g className="fill-accent-soft">
           <circle cx="150" cy="620" r="10" />
           <circle cx="196" cy="672" r="6" />
           <circle cx="120" cy="690" r="7" />
