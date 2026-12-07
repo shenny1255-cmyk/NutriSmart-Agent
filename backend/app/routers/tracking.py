@@ -13,7 +13,7 @@ from app.models import (
 )
 from app.schemas import (
     DailySummaryOut, ActivityIn, TodayActivityOut, PlanExerciseSyncOut,
-    ManualMealIn, MealLogOut, ManualActivityIn, ActivityLogOut, WeightIn, WeightOut,
+    ManualMealIn, MealLogOut, MealIngredientsIn, ManualActivityIn, ActivityLogOut, WeightIn, WeightOut,
 )
 from app.services.calorie import calories_burned, manual_calories_limit
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
@@ -368,6 +368,8 @@ def danh_sach_bua_an(db: Session, user: User, ngay: date) -> list[MealLogOut]:
 
 def meal_log_nutrition(log, catalog_values, planned_meals):
     """Bữa PLAN không có food_id: lấy số từ đúng món đã ghi, giữ cờ dữ liệu chưa đầy đủ."""
+    if getattr(log, 'nutrition_snapshot', None) is not None:
+        return {**{key: log.nutrition_snapshot.get(key) for key in ('protein_g', 'carb_g', 'fat_g', 'fiber_g')}, 'nutrition_partial': [], 'components': log.components or []}
     snapshot = str(log.item_name_snapshot or "")
     planned = next((meal for meal in planned_meals if meal.get("name") == snapshot), None)
     description = plan_meals.describe(planned or {"name": snapshot})
@@ -382,6 +384,8 @@ def meal_log_nutrition(log, catalog_values, planned_meals):
             # Nutrition trong món PLAN là tổng khẩu phần, không nhân lại quantity của log PLAN.
             factor = 1 if log.source_type == "PLAN" else float(log.quantity)
             output[field] = round(float(value) * factor, 1) if value is not None else None
+    from app.services.diary_ingredients import initial_components
+    output["components"] = initial_components(snapshot)
     output["nutrition_partial"] = sorted(field for field in partial if output.get(field) is not None)
     return output
 
@@ -660,3 +664,35 @@ def api_lich_su_can_nang(
     user: User = Depends(get_current_user),
 ):
     return lich_su_can_nang(db, user, days)
+
+
+@router.get('/ingredients')
+def api_ingredients(user: User = Depends(get_current_user)):
+    from app.services.diary_ingredients import ingredient_names
+    return ingredient_names()
+
+
+@router.patch('/meals/{log_id}/ingredients', response_model=MealLogOut)
+def update_meal_ingredients(log_id: int, payload: MealIngredientsIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.diary_ingredients import calculate
+    # Khóa user trước check-in/progress/log để tuần tự với thao tác tick.
+    db.query(User.id).filter(User.id == user.id).with_for_update().one()
+    log = db.query(MealLog).filter(MealLog.id == log_id, MealLog.user_id == user.id).with_for_update().first()
+    if log is None:
+        raise HTTPException(404, 'Không tìm thấy bữa ăn trong nhật ký')
+    if log.log_date > _today_vn():
+        raise HTTPException(422, 'Không sửa nhật ký của ngày tương lai')
+    if log.source_progress_id:
+        progress = db.query(PlanDailyProgress).filter(PlanDailyProgress.id == log.source_progress_id).first()
+        checkin = db.query(PlanCheckin).filter(PlanCheckin.id == progress.checkin_id).first() if progress else None
+        if checkin and checkin.status != 'OPEN':
+            raise HTTPException(409, 'Đợt này đã khóa và không còn nhận thay đổi')
+    try:
+        components, totals = calculate([item.model_dump() for item in payload.components])
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    log.components = components
+    log.nutrition_snapshot = {key: value for key, value in totals.items() if key != 'energy_kcal'}
+    log.calories_kcal = totals['energy_kcal']
+    db.commit()
+    return next(row for row in danh_sach_bua_an(db, user, log.log_date) if row.id == log.id)

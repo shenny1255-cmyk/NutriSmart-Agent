@@ -761,7 +761,17 @@ class ManualMealIn(BaseModel):
     log_date: MealDate = None
 
 
+class MealIngredientIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    grams: float = Field(gt=0, le=3000, allow_inf_nan=False)
+
+
+class MealIngredientsIn(BaseModel):
+    components: list[MealIngredientIn] = Field(min_length=1, max_length=15)
+
+
 class MealLogOut(BaseModel):
+    components: list[dict] = Field(default_factory=list)
     id: int
     food_name: str
     meal_type: str
@@ -889,6 +899,7 @@ class DocCategoryOut(BaseModel):
 
 # ---------- Documents ----------
 class DocumentOut(BaseModel):
+    reject_reason: str | None = None
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     title: str
@@ -1020,6 +1031,7 @@ class ChatFlagIn(BaseModel):
 
 
 class ChatFlagSummaryOut(BaseModel):
+    hide_ai_answer: bool = False
     id: UUID
     status: str
     reason: str
@@ -1040,6 +1052,7 @@ class ChatMessageOut(BaseModel):
 
 
 class ExpertChatFlagOut(BaseModel):
+    hide_ai_answer: bool = False
     id: UUID
     message_id: int
     user_question: str | None = None
@@ -1057,6 +1070,7 @@ class ExpertChatFlagOut(BaseModel):
 
 
 class ExpertChatFlagResolveIn(BaseModel):
+    hide_ai_answer: bool = False
     action: Literal["RESOLVE", "DISMISS"]
     expert_reply: str | None = Field(default=None, max_length=5000)
     expert_note: str | None = Field(default=None, max_length=1000)
@@ -1065,6 +1079,7 @@ class ExpertChatFlagResolveIn(BaseModel):
 
 
 class ExpertChatFlagResolveOut(BaseModel):
+    hide_ai_answer: bool = False
     id: UUID
     status: str
     expert_reply: str | None = None

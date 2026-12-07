@@ -24,7 +24,7 @@ def evaluate_request(series, current_weight_kg: float, remaining_weeks: int, acc
         raise ChangeError("Chương trình này không có cân nặng mục tiêu nên không đổi thời gian được.")
     target = float(series.target_weight_kg)
     goal = str(series.goal)
-    if goal_risk.goal_achieved(goal, None, current_weight_kg, target):
+    if goal_risk.goal_achieved(goal, float(series.start_weight_kg) if getattr(series, "start_weight_kg", None) is not None else current_weight_kg, current_weight_kg, target):
         raise ChangeError("Bạn đã đạt cân nặng mục tiêu. Hãy dùng chức năng kết thúc chương trình.")
     risk = goal_risk.assess_goal(goal, current_weight_kg, target, remaining_weeks, height_cm)
     if risk["blocked"]:
@@ -44,9 +44,11 @@ def submit_request(series, current_weight_kg: float, remaining_weeks: int, risk:
     series.change_review_note = None
 
 
-def approve(series, reviewer_id, note: str | None, today: date | None = None) -> None:
+def approve(series, reviewer_id, note: str | None, today: date | None = None, db=None) -> None:
     if series.change_status != "PENDING":
         raise ChangeError("Yêu cầu này đã được xử lý.")
+    if getattr(series, 'status', 'ACTIVE') != 'ACTIVE':
+        raise ChangeError("Chương trình không còn chạy.")
     today = today or date.today()
     elapsed_weeks = max(0, (today - series.started_at).days // 7)
     series.goal_weeks = elapsed_weeks + int(series.requested_weeks)
@@ -55,6 +57,24 @@ def approve(series, reviewer_id, note: str | None, today: date | None = None) ->
     series.change_status = "APPROVED"
     series.change_reviewed_by = reviewer_id
     series.change_review_note = (note or "").strip() or None
+    if db is not None:
+        from app.models import PlanCheckin, NutritionPlan
+        from app.services import plan_checkin
+        from app.services.program_schedule import period_lengths, resize_remaining_periods
+        rows = db.query(PlanCheckin).filter(PlanCheckin.series_id == series.id).order_by(PlanCheckin.period_number).with_for_update().all()
+        current = next((row for row in rows if row.status == 'OPEN' or (row.status == 'COMPLETED' and row.decision is None)), None)
+        if current is None or current.status != 'OPEN' or today >= current.due_date:
+            raise ChangeError("Cần chốt kỳ check-in hiện tại trước khi duyệt đổi thời gian.")
+        elapsed = max(0, (today - series.started_at).days)
+        series.period_days = resize_remaining_periods(period_lengths(series), current.period_number - 1, elapsed, int(series.requested_weeks) * 7)
+        days = series.period_days[current.period_number - 1]
+        current.period_end = current.start_date + timedelta(days=days - 1)
+        current.due_date = current.period_end + timedelta(days=1)
+        current.grace_until = current.due_date + timedelta(days=plan_checkin.GRACE_DAYS)
+        low, high = plan_checkin.expected_weight_range(float(current.baseline_weight_kg), str(current.goal_snapshot), days)
+        current.expected_weight_min_kg, current.expected_weight_max_kg = low, high
+        plan = db.query(NutritionPlan).filter(NutritionPlan.id == current.plan_id).with_for_update().one()
+        plan.end_date = series.planned_end_date
 
 
 def reject(series, reviewer_id, note: str) -> None:

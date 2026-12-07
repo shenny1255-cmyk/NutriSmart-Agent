@@ -855,6 +855,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>{tr("Tạo lộ trình AI ngay")}{' '}</GenerateButton>
           </div>
         </section>
+      ) : plan.pending_review ? (
+        <section role="status" className="space-y-3 rounded-md bg-paper-2 p-6">
+          <h2 className="font-bold text-lg">Lộ trình đang chờ Expert duyệt</h2>
+          <p>AI đã tạo bản nháp. Thực đơn và lịch check-in chỉ được áp dụng sau khi chuyên gia phê duyệt.</p>
+          <button className="underline" onClick={() => window.location.reload()}>Kiểm tra trạng thái duyệt</button>
+        </section>
       ) : plan.blocked ? (
         <section role="alert" className="space-y-4 rounded-md border border-danger/30 bg-danger-soft p-6 shadow-hairline">
           <div className="space-y-2">
@@ -955,7 +961,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                   </p>
                   <p className="mb-3 text-xs text-muted">{tr('Bữa phụ không bắt buộc; bỏ qua không ảnh hưởng kết quả hoàn thành ngày.')}</p>
                   <ol className="relative space-y-1 border-l-2 border-rule-2 pl-5 marker:content-none">
-                    {(day.meals || []).map((meal, index) => (
+                    {(day.meals || []).slice(0, 3).map((meal, index) => (
                       <ProgressItem
                         key={`meal:${index}`}
                         icon={mealIcon(meal.type)}
@@ -973,10 +979,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
                       />
                     ))}
-                    {(day.meals || []).length < 4 && <li className="rounded-md bg-paper-3 p-4 text-sm">
-                      <strong>{tr('Bữa phụ · tùy chọn')}</strong>
-                      <p className="mt-1 text-xs text-muted">{tr('Lộ trình này chưa có gợi ý bữa phụ phù hợp. Bạn vẫn có thể ghi bữa phụ trong Nhật ký.')}</p>
-                    </li>}
+                    {(plan.diary_snacks || []).filter(snack => snack.date === activeDate).map(snack => (
+                      <ProgressItem key={`snack-${snack.id}`} icon={Cookie} checked disabled title={snack.name} tag="Bữa phụ · Nhật ký" trailing={`${Math.round(snack.kcal)} kcal`} fromDiary />
+                    ))}
                     {day.exercise && (() => {
                       const burnedToday = burnedByDate[activeDate] || 0;
                       const syncedFromDiary = checkedItems.includes('exercise')
@@ -1162,7 +1167,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       >
         <div className="space-y-4">
           {plan?.status === 'ACTIVE' && (
-            <p className="rounded-sm bg-warning-soft px-3 py-2 text-warning-strong">{tr("Chương trình hiện tại sẽ được lưu vào lịch sử và thay bằng chương trình mới sau khi AI tạo xong.")}{' '}</p>
+            <p className="rounded-sm bg-warning-soft px-3 py-2 text-warning-strong">{tr("Chương trình hiện tại tiếp tục được áp dụng. Bản nháp AI chỉ thay thế chương trình này sau khi Expert phê duyệt.")}{' '}</p>
           )}
           <div className="rounded-md bg-paper-3 p-3.5 text-sm">
             <div className="flex items-center justify-between gap-2">
@@ -1558,6 +1563,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
         </span>
         {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
       </label>
+      {meal && <div className="mx-3 mb-1"><SourceButton sourceId="meal-balanced" /></div>}
       {skipped && (
         <p role="status" className="mx-3 mb-1 rounded-sm bg-warning-soft px-3 py-1.5 text-xs font-medium text-warning-strong">
           {tr('Bạn đã bỏ bữa này nên hôm nay sẽ chưa hoàn thành mục tiêu ngày.')}{' '}<SourceButton sourceId="skipped-meals" />

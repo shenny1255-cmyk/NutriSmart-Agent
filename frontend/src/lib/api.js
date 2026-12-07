@@ -61,6 +61,7 @@ async function request(path, { method = 'GET', body, isForm, blob = false } = {}
 }
 
 export const api = {
+  sourceOriginal: (id) => request(`/sources/${id}/original`, {blob: true}),
   medicalDocuments: () => request('/medical/documents'),
   uploadMedicalDocument: (file) => {
     const fd = new FormData(); fd.append('file', file);
@@ -254,7 +255,7 @@ export const api = {
   reviewVisionFeedback: (id, payload) => request(`/expert/vision-feedback/${id}/review`, { method: 'PATCH', body: payload }),
   fewShotExamples: () => request('/expert/few-shot'),
   updateFewShot: (id, payload) => request(`/expert/few-shot/${id}`, { method: 'PATCH', body: payload }),
-  pendingDocs: () => request('/expert/documents/pending'),
+  pendingDocs: (status = "PENDING") => request(`/expert/documents/pending?status=${status}`),
   previewDoc: (id) => request(`/expert/documents/${id}/preview`),
   reviewDoc: (id, status, category_id = null, reason = null) => request(`/expert/documents/${id}/review`, {
     method: 'PATCH',
@@ -329,6 +330,8 @@ export const api = {
   // Nhật ký thủ công - bữa ăn, vận động, cân nặng
   meals: (d) => request(`/tracking/meals${d ? `?d=${d}` : ''}`),
   addMeal: (payload) => request('/tracking/meals', { method: 'POST', body: payload }),
+  ingredientNames: () => request('/tracking/ingredients'),
+  updateMealIngredients: (id, components) => request(`/tracking/meals/${id}/ingredients`, { method: 'PATCH', body: { components } }),
   deleteMeal: (id) => request(`/tracking/meals/${id}`, { method: 'DELETE' }),
   activities: (d) => request(`/tracking/activities${d ? `?d=${d}` : ''}`),
   addActivity: (payload) => request('/tracking/activities', { method: 'POST', body: payload }),

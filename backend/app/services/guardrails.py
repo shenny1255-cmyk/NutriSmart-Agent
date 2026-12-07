@@ -294,7 +294,7 @@ CONDITION_RULES: dict[str, _ConditionRule] = {
                   "tôm", "cua", "ghẹ", "mực", "sò", "hàu", "nghêu", "ốc", "hải sản",
                   "bia", "rượu"),
         negatives=("gan nhiễm mỡ", "men gan", "bệnh gan", "xơ gan", "chức năng gan"),
-        source="Bộ Y tế - QĐ 361/QĐ-BYT (25/01/2014), Hướng dẫn chẩn đoán và điều trị các bệnh cơ xương khớp",
+        source="NHS - Gout and diet; NICE NG219 (gout): dinh dưỡng hỗ trợ, không thay thuốc",
     ),
     "diabetes": _ConditionRule(
         aliases=("đái tháo đường", "tiểu đường"),
@@ -303,16 +303,16 @@ CONDITION_RULES: dict[str, _ConditionRule] = {
                   "nước mía", "mật ong", "siro", "sữa đặc", "xôi", "kem", "bánh flan",
                   "nước ép"),
         negatives=("không đường", "ít đường", "đường huyết", "chè xanh", "nước chè"),
-        source="Bộ Y tế - QĐ 5481/QĐ-BYT (30/12/2020), Hướng dẫn chẩn đoán và điều trị đái tháo đường típ 2",
+        source="NIDDK/NIH - Healthy Living with Diabetes (đái tháo đường)",
     ),
     "hypertension": _ConditionRule(
         aliases=("tăng huyết áp", "cao huyết áp", "huyết áp cao"),
-        advice="người tăng huyết áp nên giảm muối/natri (dưới 5 g muối mỗi ngày)",
+        advice="người tăng huyết áp cần giảm muối/natri theo mục tiêu được chuyên viên tư vấn",
         keywords=("dưa muối", "cà muối", "dưa cải muối", "cá khô", "mực khô", "khô bò",
                   "khô gà", "tôm khô", "xúc xích", "lạp xưởng", "thịt nguội", "giăm bông",
                   "mì gói", "mì tôm", "đồ hộp", "mắm tôm", "mắm nêm", "mắm ruốc", "ruốc",
                   "snack", "muối ớt", "nhiều muối"),
-        source="Bộ Y tế - QĐ 3192/QĐ-BYT (31/08/2010), Hướng dẫn chẩn đoán và điều trị tăng huyết áp; WHO Fact sheet Salt reduction: < 5 g muối/ngày",
+        source="NHLBI/NIH - DASH Eating Plan (tăng huyết áp)",
     ),
     "dyslipidemia": _ConditionRule(
         aliases=("rối loạn lipid", "mỡ máu", "cholesterol"),
@@ -321,14 +321,14 @@ CONDITION_RULES: dict[str, _ConditionRule] = {
                   "lòng lợn", "óc heo", "xúc xích", "lạp xưởng", "bơ thực vật", "gà rán",
                   "khoai tây chiên"),
         negatives=("mỡ hành",),
-        source="Hội Tim mạch học Quốc gia Việt Nam - Khuyến cáo về chẩn đoán và điều trị rối loạn lipid máu (2015)",
+        source="NHLBI/NIH - Choose Heart-Healthy Foods (rối loạn lipid máu)",
     ),
     "fatty_liver": _ConditionRule(
         aliases=("gan nhiễm mỡ",),
         advice="người gan nhiễm mỡ nên tránh rượu bia, hạn chế đồ ngọt và đồ chiên rán",
         keywords=("bia", "rượu", "nước ngọt", "trà sữa", "chiên", "rán", "bánh ngọt",
                   "gà rán", "khoai tây chiên"),
-        source="Viện Dinh dưỡng Quốc gia - Khuyến nghị chế độ ăn cho người gan nhiễm mỡ",
+        source="NIDDK/NIH - Eating, Diet, & Nutrition for NAFLD & NASH (gan nhiễm mỡ)",
     ),
     "ckd": _ConditionRule(
         aliases=("thận mạn", "suy thận", "bệnh thận"),
@@ -337,7 +337,7 @@ CONDITION_RULES: dict[str, _ConditionRule] = {
                   "nội tạng", "dưa muối", "cà muối", "đồ hộp", "xúc xích", "mì gói",
                   "sữa", "phô mai", "đậu đỏ", "đậu đen"),
         negatives=("sữa đậu nành",),
-        source="Bộ Y tế - QĐ 2388/QĐ-BYT (12/08/2024), Hướng dẫn chẩn đoán và điều trị bệnh thận mạn và một số bệnh lý thận",
+        source="NIDDK/NIH - Healthy Eating for Adults with Chronic Kidney Disease (bệnh thận mạn)",
     ),
 }
 

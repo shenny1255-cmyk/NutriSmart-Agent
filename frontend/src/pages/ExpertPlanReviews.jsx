@@ -218,7 +218,7 @@ export default function ExpertPlanReviews() {
           {trAdmin('Duyệt lộ trình AI')}
         </h1>
         <p className="mt-1 text-base text-ink-2">
-          {trAdmin('Kiểm tra lộ trình do AI tạo sau khi đã duyệt hồ sơ y tế, chỉnh sửa món ăn/bài tập chưa hợp lý và phê duyệt kích hoạt cho người dùng.')}
+          {trAdmin('Kiểm tra mọi lộ trình AI mới, chỉnh sửa món ăn hoặc bài tập chưa hợp lý và phê duyệt trước khi áp dụng cho người dùng.')}
         </p>
       </header>
 

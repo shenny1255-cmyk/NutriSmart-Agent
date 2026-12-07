@@ -12,6 +12,7 @@ import ArticleComposer from '../components/ArticleComposer.jsx';
 export default function ExpertReview() {
   const { trAdmin } = useAdminTranslation();
   const [docs, setDocs] = useState([]);
+  const [reviewStatus, setReviewStatus] = useState('PENDING');
   const [cats, setCats] = useState([]);
   const [docCategoryMap, setDocCategoryMap] = useState({});
   const [err, setErr] = useState(null);
@@ -35,7 +36,7 @@ export default function ExpertReview() {
   const [loadingPreview, setLoadingPreview] = useState(false);
 
   const loadDocs = () => {
-    api.pendingDocs().then(data => {
+    api.pendingDocs(reviewStatus).then(data => {
       setDocs(data);
       setSelectedIds([]);
       const map = {};
@@ -53,7 +54,7 @@ export default function ExpertReview() {
   useEffect(() => {
     loadDocs();
     loadCats();
-  }, []);
+  }, [reviewStatus]);
 
   function titleOf(id) {
     return docs.find((d) => d.id === id)?.title || (previewData?.id === id ? previewData.title : trAdmin("tài liệu"));
@@ -156,16 +157,16 @@ export default function ExpertReview() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{trAdmin("Duyệt & Biên tập tài liệu dinh dưỡng")}</h1>
-          <p className="mt-1 text-base text-ink-2">{trAdmin("Đăng bài từ file PDF, Word, TXT, Markdown hoặc tự viết bài, xem trước như người đọc, rồi duyệt vào Kho bài viết & RAG.")}</p>
+          <p className="mt-1 text-base text-ink-2">{trAdmin(isAdmin ? "Admin quyết định duyệt hoặc từ chối tài liệu trước khi hiển thị và index RAG." : "Soạn hoặc tải tài liệu có nguồn rõ ràng để gửi Admin duyệt. Có thể xem lại tài liệu và lý do bị từ chối.")}</p>
         </div>
-        {isAdmin && (
+        {false && (
           <Btn variant="danger-subtle" size="md" onClick={() => setShowResetModal(true)} className="text-sm font-medium">
             <RotateCcw size={15} />{trAdmin("Reset danh sách để Demo")}</Btn>
         )}
       </header>
 
       {/* Tabs navigation */}
-      <Card className="p-2 shadow-sm">
+      {!isAdmin && <Card className="p-2 shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-paper-3 pb-2 text-base font-semibold">
           <button
             onClick={() => { setActiveTab('compose'); setErr(null); setMsg(null); }}
@@ -203,7 +204,10 @@ export default function ExpertReview() {
           {msg && <div className="mt-4"><Alert tone="success">{msg}</Alert></div>}
           {err && <div className="mt-4"><Alert tone="warning">{trAdmin(err)}</Alert></div>}
         </div>
-      </Card>
+      </Card>}
+      {isAdmin && msg && <Alert tone="success">{msg}</Alert>}
+      {isAdmin && err && <Alert tone="warning">{err}</Alert>}
+      <Select aria-label="Trạng thái tài liệu" value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}><option value="PENDING">Chờ Admin duyệt</option><option value="REJECTED">Đã từ chối</option><option value="APPROVED">Đã duyệt</option></Select>
 
       {/* Action Bar for Pending Documents & Batch Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-paper-2 p-4 shadow-hairline">
@@ -219,11 +223,11 @@ export default function ExpertReview() {
             )}
             {selectedIds.length === docs.length && docs.length > 0 ? trAdmin("Bỏ chọn tất cả") : trAdmin("Chọn tất cả")}
           </button>
-          <span className="text-sm font-medium text-ink-2">{"" + trAdmin("Đang chờ duyệt:") + " "}<strong className="text-ink text-base">{docs.length}</strong>{" " + trAdmin("bài")}{selectedIds.length > 0 && trAdmin(" (Đã chọn {0})", selectedIds.length)}
+          <span className="text-sm font-medium text-ink-2">{"" + trAdmin(reviewStatus === "REJECTED" ? "Đã từ chối:" : reviewStatus === "APPROVED" ? "Đã duyệt:" : "Đang chờ duyệt:") + " "}<strong className="text-ink text-base">{docs.length}</strong>{" " + trAdmin("bài")}{selectedIds.length > 0 && trAdmin(" (Đã chọn {0})", selectedIds.length)}
           </span>
         </div>
 
-        {selectedIds.length > 0 && (
+        {isAdmin && reviewStatus === "PENDING" && selectedIds.length > 0 && (
           <div className="flex items-center gap-3">
             <Btn
               variant="primary"
@@ -238,7 +242,7 @@ export default function ExpertReview() {
               variant="danger-subtle"
               size="md"
               disabled={batchActioning}
-              onClick={() => setRejectTarget({ ids: selectedIds, label: trAdmin("{0} tài liệu đã chọn", selectedIds.length) })}
+              disabled={!isAdmin || reviewStatus !== "PENDING"} onClick={() => setRejectTarget({ ids: selectedIds, label: trAdmin("{0} tài liệu đã chọn", selectedIds.length) })}
               className="text-sm font-semibold"
             >
               <X size={16} />{trAdmin("Từ chối chọn (")}{selectedIds.length})
@@ -328,17 +332,18 @@ export default function ExpertReview() {
               <div className="flex shrink-0 items-center gap-2.5">
                 <Btn variant="subtle" size="md" onClick={() => handlePreview(d.id)} disabled={loadingPreview} className="text-sm font-medium">
                   <Eye size={15} />{trAdmin("Xem trước & Chunks")}</Btn>
+                {d.reject_reason && <p className="text-sm text-danger">Lý do từ chối: {d.reject_reason}</p>}
                 <Btn
                   variant="primary"
                   size="md"
-                  onClick={() => reviewSingle(d.id, 'APPROVED')}
+                  disabled={!isAdmin || reviewStatus !== "PENDING"} onClick={() => reviewSingle(d.id, 'APPROVED')}
                   className="text-sm font-semibold"
                 >
                   <Check size={15} />{trAdmin("Duyệt")}</Btn>
                 <Btn
                   variant="danger-subtle"
                   size="md"
-                  onClick={() => setRejectTarget({ ids: [d.id], label: `"${d.title}"` })}
+                  disabled={!isAdmin || reviewStatus !== "PENDING"} onClick={() => setRejectTarget({ ids: [d.id], label: `"${d.title}"` })}
                   className="text-sm font-semibold"
                 >
                   <X size={15} />{trAdmin("Từ chối")}</Btn>
@@ -362,14 +367,14 @@ export default function ExpertReview() {
                 <Btn
                   variant="danger-subtle"
                   size="md"
-                  onClick={() => setRejectTarget({ ids: [previewData.id], label: `"${previewData.title}"` })}
+                  disabled={!isAdmin || reviewStatus !== "PENDING"} onClick={() => setRejectTarget({ ids: [previewData.id], label: `"${previewData.title}"` })}
                   className="text-sm font-semibold"
                 >
                   <X size={15} />{trAdmin("Từ chối")}</Btn>
                 <Btn
                   variant="primary"
                   size="md"
-                  onClick={() => reviewSingle(previewData.id, 'APPROVED', previewCategory || null)}
+                  disabled={!isAdmin || reviewStatus !== "PENDING"} onClick={() => reviewSingle(previewData.id, 'APPROVED', previewCategory || null)}
                   className="text-sm font-semibold"
                 >
                   <Check size={15} />{trAdmin("Duyệt vào RAG Index")}</Btn>
@@ -456,13 +461,13 @@ export default function ExpertReview() {
         title={trAdmin("Từ chối tài liệu?")}
         footer={
           <>
-            <Btn variant="ghost" size="md" onClick={() => setRejectTarget(null)} className="text-sm font-medium">{trAdmin("Quay lại")}</Btn>
+            <Btn variant="ghost" size="md" disabled={!isAdmin || reviewStatus !== "PENDING"} onClick={() => setRejectTarget(null)} className="text-sm font-medium">{trAdmin("Quay lại")}</Btn>
             <Btn variant="danger" size="md" disabled={batchActioning || !rejectReason.trim()} onClick={confirmReject} className="text-sm font-semibold">{trAdmin("Từ chối")}</Btn>
           </>
         }
       >
         <p className="text-sm text-ink-2">
-          {rejectTarget?.label}{" " + trAdmin("sẽ không được đưa vào Kho bài viết và RAG. Trang này chưa có mục xem lại bài đã từ chối.")}</p>
+          {rejectTarget?.label}{" " + trAdmin("sẽ không được đưa vào Kho bài viết và RAG. Bạn có thể xem lại lý do trong bộ lọc Đã từ chối.")}</p>
         <label className="mt-3 block text-sm font-medium text-ink">{trAdmin("Lý do từ chối (bắt buộc)")}
           <textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} maxLength={1000} rows={3}
             placeholder={trAdmin("Nhập lý do để người đăng biết và chỉnh sửa lại")}

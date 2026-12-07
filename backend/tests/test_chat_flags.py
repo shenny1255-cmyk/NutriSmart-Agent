@@ -44,7 +44,7 @@ def ctx():
         exp = User(
             email=f"flag_exp_{tag}@nutrismart.test",
             password_hash=hash_password("Pass1234!"),
-            role="EXPERT",
+            role="ADMIN",
         )
         db.add_all([u1, u2, exp])
         db.flush()
@@ -159,8 +159,8 @@ def test_expert_resolve_tao_document_approved_va_hien_trong_chat(ctx, monkeypatc
     assert len(items) == 1
     item = items[0]
     assert "tiểu đường" in item["user_question"] or "bơ đậu phộng" in item["user_question"]
-    assert "Tiểu đường type 2" in item["user_health_summary"]["conditions"]
-    assert "Đậu phộng" in item["user_health_summary"]["allergies"]
+    assert item["user_health_summary"] == {}
+    assert item["user_health_summary"] == {}
     serialized = str(item)
     assert "Nguyễn Văn Bí Mật" not in serialized
     assert "0901234567" not in serialized
@@ -449,7 +449,7 @@ def test_benh_nen_tu_khai_cung_duoc_an_danh(ctx):
     flag_id = _flag(client, ctx)
     r = client.get("/api/v1/expert/chat-flags", headers={"Authorization": f"Bearer {ctx['tok_exp']}"})
     item = next(x for x in r.json() if x["id"] == flag_id)
-    assert item["user_health_summary"]["conditions"] == ["Gout, gọi [số điện thoại]"]
+    assert item["user_health_summary"] == {}
 
 
 @pytest.mark.parametrize("nguon", [

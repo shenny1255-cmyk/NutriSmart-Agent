@@ -76,7 +76,7 @@ def test_withdraw_unreviewed_request_and_generate_normal_plan(accounts, monkeypa
         row = db.get(MedicalReview, review_id)
         assert row.status == 'SUPERSEDED'
         assert row.reviewed_by is None
-    # Đi hết luồng tạo: yêu cầu thường phải tạo bản ACTIVE, không chờ duyệt cấp 2.
+    # Đi hết luồng tạo: mọi yêu cầu AI phải tạo bản nháp chờ Expert.
     def generated(**kw):
         kcal_per_meal = round(kw['target'] / 3)
         return {'schedule_version': 1, 'days': [
@@ -87,7 +87,7 @@ def test_withdraw_unreviewed_request_and_generate_normal_plan(accounts, monkeypa
     monkeypatch.setattr(plan_generator, 'generate_program_content', generated)
     monkeypatch.setattr(plan_generator, 'generate_content_with_repair', generated)
     response = client.post('/api/v1/plans/generate', headers=owner[1], json={
-        'height_cm': 160, 'weight_kg': 60, 'duration_months': 3, 'checkin_count': 6})
+        'height_cm': 160, 'weight_kg': 60, 'duration_months': 3, 'checkin_count': 6, 'target_weight_kg': 58 if goal == 'LOSE_WEIGHT' else 62 if goal == 'GAIN_MUSCLE' else None, 'goal_weeks': 12})
     assert response.status_code == 202, response.text
     job_id = response.json()['job_id']
     deadline = time.monotonic() + 15
@@ -99,7 +99,7 @@ def test_withdraw_unreviewed_request_and_generate_normal_plan(accounts, monkeypa
     assert job.status == 'DONE', (job.error_code, job.error_message)
     with SessionLocal() as db:
         plan = db.get(NutritionPlan, job.plan_id)
-        assert plan.status == 'ACTIVE'
+        assert plan.status == 'PENDING_EXPERT_REVIEW'
         assert len(plan.content['days']) == 90
 
 

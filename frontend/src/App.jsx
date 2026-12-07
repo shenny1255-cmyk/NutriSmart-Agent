@@ -12,7 +12,6 @@ import Register from './pages/register.jsx';
 import { Shield, FileCheck, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
 import AdminAudit from './pages/AdminAudit.jsx';
 import AdminUsers from './pages/AdminUsers.jsx';
-import AdminModerationReadOnly from './pages/AdminModerationReadOnly.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
 import ExpertChatFlags from './pages/ExpertChatFlags.jsx';
 import MedicalDocuments from './pages/MedicalDocuments.jsx';
@@ -349,7 +348,7 @@ export default function App() {
           <Route path="/expert/corrections" element={<Navigate to="/expert/chat-flags" replace />} />
 
 
-          <Route element={<RequireRole roles={['ADMIN']} />}><Route path="/admin/audit" element={<AdminAudit />} /><Route path="/admin/users" element={<AdminUsers />} /><Route path="/admin/pending-articles" element={<AdminModerationReadOnly kind="articles" />} /><Route path="/admin/flagged-ai" element={<AdminModerationReadOnly kind="flags" />} /></Route>
+          <Route element={<RequireRole roles={['ADMIN']} />}><Route path="/admin/audit" element={<AdminAudit />} /><Route path="/admin/users" element={<AdminUsers />} /><Route path="/admin/pending-articles" element={<ExpertReview />} /><Route path="/admin/flagged-ai" element={<ExpertChatFlags />} /></Route>
         </Route>
       </Route>
     </Routes>
