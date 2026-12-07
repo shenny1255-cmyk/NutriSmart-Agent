@@ -906,6 +906,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       <div>
                         <h3 className="font-display font-semibold">{activeDate === todayKey() ? tr("Hôm nay") : tr("Ngày")} · {fullDateLabel(activeDate)}</h3>
                         <p className="text-sm font-medium text-ink-2">{tr("Thực đơn theo từng ngày và thời lượng đợt đã chọn.")}</p>
+                        {(day.meals || []).length > 0 && (
+                          <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-bold text-accent-strong">
+                            {tr("Tổng calo thực đơn đề xuất")}: {(day.meals || []).slice(0, 3).reduce((sum, meal) => sum + (Number(meal.kcal) || 0), 0)} kcal
+                          </p>
+                        )}
                       </div>
                       {completedStreak > 0 && !outsidePeriod && (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-bold text-warning-strong shadow-xs">{tr("🔥 Chuỗi")}{' '}{completedStreak}{' '}{tr("ngày kiên trì")}{' '}</span>

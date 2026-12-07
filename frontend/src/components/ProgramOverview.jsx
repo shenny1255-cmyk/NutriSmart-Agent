@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { CalendarDays, FileDown } from 'lucide-react';
-import { exportProgramPdf } from '../lib/programExport.js';
+import { exportProgramPdf, buildProgramRows } from '../lib/programExport.js';
 
 const PERIOD_DAYS = 14;
 
@@ -50,6 +50,7 @@ export default function ProgramOverview({
   const { tr, trf } = usePageTranslation();
   const [showAll, setShowAll] = useState(false);
   const [printError, setPrintError] = useState(false);
+  const [showMenus, setShowMenus] = useState(false);
   const detailRef = useRef(null);
   const range = programRange(plan);
   if (!range) return null;
@@ -125,6 +126,31 @@ export default function ProgramOverview({
         >
           <FileDown size={15} aria-hidden="true" />{tr('Xuất PDF toàn bộ lộ trình')}
         </button>
+        <button
+          type="button"
+          onClick={() => setShowMenus(!showMenus)}
+          aria-expanded={showMenus}
+          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-rule-2 px-3 text-sm font-semibold text-accent-strong hover:bg-accent-soft"
+        >
+          <span>{tr('Thực đơn của cả lộ trình')}</span>
+          <span aria-hidden="true">{showMenus ? '▲' : '▼'}</span>
+        </button>
+        {showMenus && (
+          <ul className="max-h-[60vh] space-y-2 overflow-y-auto rounded-md bg-paper p-2" aria-label={tr('Thực đơn của cả lộ trình')}>
+            {buildProgramRows(plan, range).map((row) => (
+              <li key={row.date} className={`rounded-sm border p-2 text-sm ${row.date === activeDate ? 'border-accent-strong' : 'border-rule-2'}`}>
+                <button type="button" onClick={() => selectDate(row.date)} className="flex w-full items-center justify-between gap-2 text-left font-bold">
+                  <span>{tr('Ngày')} {row.index} · {dm(row.date)}</span>
+                  <span className="text-accent-strong">{row.totalKcal} kcal</span>
+                </button>
+                <ul className="mt-1 space-y-0.5 text-xs text-ink-2">
+                  {row.meals.slice(0, 3).map((meal, i) => <li key={i}>{meal.name} · {meal.kcal} kcal</li>)}
+                  {row.meals.length === 0 && <li>—</li>}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
         {printError && <p role="alert" className="text-sm text-warning-strong">{tr('Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên của trang này rồi chọn Lưu dưới dạng PDF.')}</p>}
         <div className={showAll ? 'max-h-[65vh] space-y-4 overflow-y-auto p-1' : 'space-y-4'}>
           {visiblePeriods.map((period) => (
