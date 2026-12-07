@@ -81,8 +81,7 @@ cd backend && PYTHONUTF8=1 ./.venv/Scripts/python.exe -m pytest -q
 - One feature branch per change **off `main`**; integrate via **PR** (this repo merges by PR).
   Never commit directly on `main`.
 - **Verify locally before committing** — run the app and/or tests first. Commit only when asked.
-- Commits are co-authored to the human maintainer (`ThanhTamK4 <qwertionvnt@gmail.com>`),
-  no AI co-signature.
+- No AI co-signature in commit messages.
 
 ## Feature map (built across recent sessions)
 

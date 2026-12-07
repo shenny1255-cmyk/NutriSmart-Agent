@@ -39,7 +39,8 @@ def test_every_source_has_metadata_and_exact_highlight():
         assert source["highlight"] in source["content"], sid
         if source.get("review_status") == "DOI_CHIEU_NGUON_GOC":
             assert source.get("year"), sid
-            assert source.get("reference"), sid
+            assert not source.get("reference"), sid
+            assert "http://" not in source["content"] and "https://" not in source["content"], sid
 
 
 def test_id_for_citation_covers_allergens_floor_and_all_conditions():
@@ -111,6 +112,8 @@ def test_seed_scientific_sources_is_idempotent_and_approved_by_default():
     first_count = seeder.seed(db)
     assert first_count == len(source_library.list_sources()) - 1  # trừ RULE_SKIPPED_MEALS
     assert all(d.status == "APPROVED" and d.approved_at is not None for d in added)
+    assert all(d.source_url == "" and "http://" not in d.raw_text and "https://" not in d.raw_text for d in added)
+    assert all(len(d.raw_text) >= 350 for d in added)
     second_count = seeder.seed(db)
     assert second_count == 0
 

@@ -118,17 +118,18 @@ def seed_medical_sources(db, pending_demo: int = 0) -> int:
         rule_part = f"\nMã quy tắc: {source['rule_code']}" if source.get("rule_code") else ""
         raw_text = (
             f"{source['content']}\n\n"
-            f"Nguồn: {source['publisher']}{year_part}{rule_part}\n"
-            f"Tham khảo: {source['reference']}\n"
-            f"Đối chiếu: {source['checked_at']}"
+            f"Xuất xứ tài liệu: {source['publisher']}{year_part}{rule_part}\n"
+            f"Ngày đối chiếu nội bộ: {source['checked_at']}"
         )
-        ref_url = source.get("reference") or ""
+        summary_text = source.get("highlight") or None
 
         if existing is not None:
             if existing.title != source["title"]:
                 existing.title = source["title"]
-            if existing.source_url != ref_url:
-                existing.source_url = ref_url
+            if existing.summary != summary_text:
+                existing.summary = summary_text
+            if existing.source_url:
+                existing.source_url = ""
             if existing.raw_text != raw_text:
                 existing.raw_text = raw_text
             continue
@@ -137,8 +138,9 @@ def seed_medical_sources(db, pending_demo: int = 0) -> int:
         db.add(
             Document(
                 title=source["title"],
+                summary=summary_text,
                 source_name=marker,
-                source_url=ref_url,
+                source_url="",
                 status=status,
                 approved_at=now if status == "APPROVED" else None,
                 raw_text=raw_text,

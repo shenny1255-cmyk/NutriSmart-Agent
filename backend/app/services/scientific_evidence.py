@@ -1,4 +1,4 @@
-"""Bản tóm tắt đã đối chiếu với trang gốc; không thay thế chỉ định điều trị."""
+"""Bản tóm tắt nội bộ đã đối chiếu; chỉ lưu và hiển thị trong hệ thống, không gắn link web ngoài."""
 from pathlib import Path
 import json
 
@@ -6,58 +6,104 @@ ROOT = Path(__file__).resolve().parents[2] / 'data' / 'scientific_sources'
 CATALOG_PATH = Path(__file__).resolve().parents[2] / 'data' / 'medical_sources_catalog.json'
 REVIEWED_AT = '2026-12-07'
 
-# Mỗi hàng gồm: id, rule_code, phạm vi, nhà xuất bản, năm, URL gốc, nội dung đối chiếu.
+# Mỗi hàng gồm: id, rule_code, phạm vi, nhà xuất bản, năm, URL tham chiếu (trống), nội dung đối chiếu.
 EVIDENCE = [
-    ('bmi-classification', 'CALC_BMI_ASIA', ['BMI'], 'NHLBI/NIH', '2024',
-     'https://www.nhlbi.nih.gov/health/heart-healthy-living/healthy-weight',
+    ('bmi-classification', 'CALC_BMI_ASIA', ['BMI'], 'NHLBI/NIH', '2024', '',
      'Phân loại BMI chung cho người trưởng thành: dưới 18,5 là thiếu cân; 18,5–24,9 là khoảng khỏe mạnh; 25–29,9 là thừa cân; từ 30 là béo phì. BMI là chỉ số sàng lọc, cần nhân viên y tế giải thích theo từng người; trẻ em dùng biểu đồ theo tuổi và giới.'),
-    ('meal-balanced', 'PLAN_HEALTHY_DIET', ['MAINTAIN', 'MEDICAL', 'Bệnh mạch vành', 'Rối loạn lipid máu'], 'NHLBI/NIH', '2024',
-     'https://www.nhlbi.nih.gov/health/heart-healthy-living/healthy-foods',
+    ('meal-balanced', 'PLAN_HEALTHY_DIET', ['MAINTAIN', 'MEDICAL', 'Bệnh mạch vành', 'Rối loạn lipid máu'], 'NHLBI/NIH', '2024', '',
      'Ưu tiên rau, trái cây, ngũ cốc nguyên hạt, đạm và chất béo phù hợp trong chế độ ăn tốt cho tim. Giới hạn chất béo bão hòa, natri và đường bổ sung. Đây là cơ sở dinh dưỡng chung, không phải nghiên cứu chứng minh riêng món AI đề xuất.'),
-    ('cond-gout', 'DISEASE_GOUT', ['Bệnh gout'], 'NICE NG219, mục 1.4', '2022',
-     'https://www.nice.org.uk/guidance/ng219/chapter/Recommendations',
+    ('cond-gout', 'DISEASE_GOUT', ['Bệnh gout'], 'NICE NG219, mục 1.4', '2022', '',
      'Chưa đủ bằng chứng rằng một chế độ ăn cụ thể ngăn cơn gout hoặc hạ urat máu. Khuyến khích chế độ ăn cân bằng, kiểm soát cân nặng và tránh uống rượu quá mức. Dinh dưỡng không thay thế thuốc điều trị gout.'),
-    ('cond-diabetes', 'DISEASE_DIABETES', ['Đái tháo đường típ 2'], 'NIDDK/NIH', '2024',
-     'https://www.niddk.nih.gov/health-information/diabetes/overview/healthy-living-with-diabetes',
+    ('cond-diabetes', 'DISEASE_DIABETES', ['Đái tháo đường típ 2'], 'NIDDK/NIH', '2024', '',
      'Lập kế hoạch ăn uống cùng nhân viên y tế; phương pháp đĩa ăn và đếm carbohydrate có thể giúp quản lý đường huyết. Lượng ăn, thời điểm ăn và thuốc cần được cá nhân hóa; không tự bỏ bữa khi đang dùng thuốc có nguy cơ hạ đường huyết.'),
-    ('cond-hypertension', 'DISEASE_HYPERTENSION', ['Tăng huyết áp'], 'NHLBI/NIH, DASH', '2024',
-     'https://www.nhlbi.nih.gov/health/dash-eating-plan',
+    ('cond-hypertension', 'DISEASE_HYPERTENSION', ['Tăng huyết áp'], 'NHLBI/NIH, DASH', '2024', '',
      'DASH ưu tiên rau, trái cây, ngũ cốc nguyên hạt và sữa ít béo. Hạn chế natri: mức 1500 mg/ngày có thể giảm huyết áp thêm so với 2300 mg/ngày. Mục tiêu cá nhân cần bác sĩ xác định, nhất là khi kèm bệnh thận.'),
-    ('cond-lipid', 'DISEASE_CVD_LIPID', ['Rối loạn lipid máu', 'Bệnh mạch vành'], 'NHLBI/NIH', '2024',
-     'https://www.nhlbi.nih.gov/health/heart-healthy-living/healthy-foods',
+    ('cond-lipid', 'DISEASE_CVD_LIPID', ['Rối loạn lipid máu', 'Bệnh mạch vành'], 'NHLBI/NIH', '2024', '',
      'Chọn thực phẩm tốt cho tim và hạn chế chất béo bão hòa. Dinh dưỡng là một phần kiểm soát nguy cơ tim mạch, không thay thế thuốc được kê.'),
-    ('cond-fatty-liver', 'DISEASE_FATTY_LIVER', ['Gan nhiễm mỡ'], 'NIDDK (National Institutes of Health)', '2024',
-     'https://www.niddk.nih.gov/health-information/liver-disease/nafld-nash/eating-diet-nutrition',
-     'Ăn uống lành mạnh, kiểm soát khẩu phần và duy trì cân nặng phù hợp hỗ trợ dự phòng gan nhiễm mỡ. Người thừa cân có bệnh gan cần trao đổi với bác sĩ về giảm cân từ từ (tránh giảm cân cấp tốc), hạn chế đường fructose và chất béo bão hòa.'),
-    ('cond-ckd', 'DISEASE_CKD', ['Bệnh thận mạn'], 'NIDDK/NIH', '2024',
-     'https://www.niddk.nih.gov/health-information/kidney-disease/chronic-kidney-disease-ckd/healthy-eating-adults-chronic-kidney-disease',
+    ('cond-fatty-liver', 'DISEASE_FATTY_LIVER', ['Gan nhiễm mỡ'], 'NIDDK (National Institutes of Health) – Eating, Diet, & Nutrition for NAFLD/MASLD', '2024', '',
+     'Ăn uống lành mạnh, kiểm soát khẩu phần và duy trì cân nặng phù hợp giúp cải thiện tình trạng gan nhiễm mỡ và hạn chế tiến triển xơ hóa gan.\n\n'
+     'Ngưỡng và mục tiêu kiểm soát:\n'
+     '- Nếu thừa cân hoặc béo phì, giảm từ từ khoảng 5% - 10% cân nặng cơ thể ở tốc độ an toàn (0,45 - 0,9 kg/tuần) giúp giảm rõ rệt lượng mỡ trong tế bào gan.\n'
+     '- Hạn chế đường tự do (đặc biệt fructose từ nước ngọt, trà sữa, bánh kẹo) xuống dưới 10% tổng năng lượng ngày và giảm chất béo bão hòa.\n\n'
+     'Nguyên tắc áp dụng thực tế:\n'
+     '- Ưu tiên chất béo không bão hòa (dầu ô liu, cá béo giàu omega-3, các loại hạt), rau lá xanh, ngũ cốc nguyên cám và nguồn đạm nạc.\n'
+     '- Tránh rượu bia tuyệt đối hoặc hạn chế tối đa theo khuyến cáo của bác sĩ vì rượu làm nặng thêm tổn thương gan.\n\n'
+     'Lưu ý an toàn:\n'
+     '- Tránh nhịn ăn cực đoan hoặc giảm cân cấp tốc (> 1 kg/tuần) vì có thể huy động ồ ạt acid béo về gan và làm tăng men gan.'),
+    ('cond-ckd', 'DISEASE_CKD', ['Bệnh thận mạn'], 'NIDDK/NIH', '2024', '',
      'Nhu cầu đạm, natri, kali, phospho và dịch phụ thuộc giai đoạn bệnh, xét nghiệm và điều trị. Cần chuyên viên dinh dưỡng cá nhân hóa; không áp dụng chế độ nhiều đạm hay tăng kali chung cho mọi bệnh nhân.'),
-    ('cond-gerd', 'DISEASE_GERD', ['Trào ngược dạ dày thực quản'], 'NIDDK (National Institutes of Health)', '2024',
-     'https://www.niddk.nih.gov/health-information/digestive-diseases/acid-reflux-ger-gerd-adults/eating-diet-nutrition',
-     'Nếu trào ngược xuất hiện về đêm hoặc khi nằm, ăn trước lúc nằm hay ngủ ít nhất 3 giờ có thể cải thiện triệu chứng. Theo dõi và hạn chế thực phẩm kích hoạt như đồ chiên rán nhiều dầu mỡ, cay nóng, cà phê, socola và đồ uống có ga.'),
-    ('cond-hypothyroid', 'DISEASE_HYPOTHYROID', ['Suy giáp'], 'NIDDK (National Institutes of Health)', '2024',
-     'https://www.niddk.nih.gov/health-information/endocrine-diseases/hypothyroidism',
-     'Trao đổi với bác sĩ về thực phẩm cần hạn chế và sản phẩm chứa i-ốt. Không tự dùng rong biển hay viên i-ốt liều cao để điều trị suy giáp; thuốc levothyroxine cần uống đúng thời điểm cách xa thực phẩm giàu canxi, sắt hoặc đậu nành.'),
-    ('cond-hyperthyroid', 'DISEASE_HYPERTHYROID', ['Cường giáp'], 'NIDDK (National Institutes of Health)', '2024',
-     'https://www.niddk.nih.gov/health-information/endocrine-diseases/hyperthyroidism',
-     'Người cường giáp cần hỏi bác sĩ về thực phẩm và thuốc bổ chứa i-ốt (như rong biển, hải sản giàu i-ốt). Không tự tăng i-ốt hay áp dụng mục tiêu tăng/giảm cân khi chưa đánh giá điều trị và nhu cầu dinh dưỡng.'),
-    ('cond-asthma', 'DISEASE_ASTHMA', ['Hen phế quản'], 'NHLBI (National Institutes of Health)', '2024',
-     'https://www.nhlbi.nih.gov/health/asthma/living-with',
-     'Duy trì thói quen lành mạnh, tăng cường rau củ quả tươi và kiểm soát cân nặng phù hợp trong kế hoạch quản lý hen. Cần tránh tác nhân dị ứng hoặc chất bảo quản sulfite gây khởi phát cơn hen ở từng người; chế độ ăn không thay thế thuốc kiểm soát hen.'),
-    ('cond-copd', 'DISEASE_COPD', ['Bệnh phổi tắc nghẽn mạn tính'], 'NHLBI (National Institutes of Health)', '2024',
-     'https://www.nhlbi.nih.gov/health/copd/living-with',
-     'Khó thở và mệt có thể khiến người COPD không ăn đủ năng lượng và dễ sụt cân. Nên chia nhỏ 5–6 bữa mềm dễ nhai trong ngày, nghỉ ngơi trước bữa ăn và ưu tiên đủ đạm kết hợp chất béo lành mạnh theo tư vấn nhân viên y tế.'),
-    ('cond-anemia', 'DISEASE_ANEMIA', ['Thiếu máu'], 'NHLBI (National Institutes of Health)', '2024',
-     'https://www.nhlbi.nih.gov/health/anemia/iron-deficiency-anemia',
-     'Với thiếu máu do thiếu sắt, thực phẩm giàu sắt (thịt nạc, gan, rau lá xanh đậm) kết hợp vitamin C giúp tăng hấp thu sắt, đồng thời tránh uống trà đặc hoặc cà phê ngay trong bữa ăn. Thiếu máu có nhiều nguyên nhân nên cần xét nghiệm trước khi bổ sung viên sắt.'),
-    ('cond-obesity', 'REC_WEIGHT_LOSS_SAFE', ['Béo phì', 'LOSE_WEIGHT'], 'CDC', '2024',
-     'https://www.cdc.gov/healthy-weight-growth/losing-weight/index.html',
+    ('cond-gerd', 'DISEASE_GERD', ['Trào ngược dạ dày thực quản'], 'NIDDK (National Institutes of Health) – Diet & Nutrition for GER/GERD', '2024', '',
+     'Điều chỉnh thói quen ăn uống, chia bữa vừa phải và ăn cách giờ đi ngủ ít nhất 3 giờ giúp giảm áp lực lên cơ thắt thực quản dưới và cải thiện triệu chứng trào ngược.\n\n'
+     'Thực phẩm dễ kích hoạt trào ngược cần hạn chế:\n'
+     '- Đồ ăn chiên rán nhiều dầu mỡ, thịt mỡ (làm chậm làm rỗng dạ dày).\n'
+     '- Trái cây họ cam quýt chua, cà chua đặc, ớt cay nồng, tỏi sống, bạc hà, socola.\n'
+     '- Đồ uống chứa caffeine (cà phê, trà đặc), rượu bia và nước ngọt có ga.\n\n'
+     'Nguyên tắc áp dụng thực tế:\n'
+     '- Chia 4 - 5 bữa nhỏ vừa bụng thay vì ăn quá no một bữa; ưu tiên các món hấp, luộc, cháo, súp nhẹ và đạm dễ tiêu (ức gà, cá hấp, đậu phụ).\n'
+     '- Không nằm ngay hay cúi gập người sau khi ăn.\n\n'
+     'Lưu ý an toàn:\n'
+     '- Thực đơn chỉ mang tính hỗ trợ giảm kích thích niêm mạc; trường hợp nuốt nghẹn, sụt cân hay đau rát kéo dài cần thăm khám chuyên khoa tiêu hóa.'),
+    ('cond-hypothyroid', 'DISEASE_HYPOTHYROID', ['Suy giáp'], 'NIDDK (National Institutes of Health) – Hypothyroidism Guidelines', '2024', '',
+     'Người bệnh suy giáp cần phối hợp chế độ ăn cân bằng năng lượng và dùng thuốc đúng thời điểm để ổn định chuyển hóa cơ bản.\n\n'
+     'Nguyên tắc về i-ốt và tương tác thuốc:\n'
+     '- Không tự ý bổ sung rong biển, tảo bẹ hoặc viên uống chứa i-ốt liều cao khi chưa có xét nghiệm và chỉ định của bác sĩ vì thừa i-ốt có thể làm rối loạn chức năng tuyến giáp thêm.\n'
+     '- Thuốc levothyroxine nên uống lúc bụng đói (trước ăn sáng 30 - 60 phút) và cách ít nhất 4 giờ với thực phẩm/viên bổ sung giàu Canxi, Sắt hoặc chế phẩm đậm đặc từ đậu nành.\n\n'
+     'Nguyên tắc áp dụng thực tế:\n'
+     '- Do chuyển hóa cơ bản thường giảm nhẹ khi suy giáp chưa kiểm soát ổn định, nên kiểm soát tổng calo vừa phải kết hợp chất xơ (rau xanh, ngũ cốc nguyên hạt) để hạn chế táo bón và tăng cân.\n'
+     '- Các loại rau họ cải (bông cải xanh, bắp cải) nên nấu chín kỹ với lượng bình thường.\n\n'
+     'Lưu ý an toàn:\n'
+     '- Không tự thay đổi liều hormon giáp hoặc áp dụng chế độ ăn kiêng cực đoan nếu chưa đánh giá TSH định kỳ.'),
+    ('cond-hyperthyroid', 'DISEASE_HYPERTHYROID', ['Cường giáp'], 'NIDDK (National Institutes of Health) – Hyperthyroidism Guidelines', '2024', '',
+     'Người bệnh cường giáp cần hạn chế thực phẩm giàu i-ốt quá mức và đảm bảo đủ năng lượng, đạm để ngăn sụt cân và mất khối cơ do chuyển hóa tăng cao.\n\n'
+     'Ngưỡng kiểm soát thực phẩm & năng lượng:\n'
+     '- Tránh tự ý dùng rong biển, tảo biển, muối i-ốt liều cao hoặc thực phẩm chức năng chứa i-ốt khi đang điều trị cường giáp.\n'
+     '- Bổ sung đủ năng lượng, đạm (thịt nạc, trứng, các loại đậu) và nguồn Canxi, Vitamin D phù hợp vì cường giáp kéo dài làm tăng nguy cơ loãng xương.\n\n'
+     'Nguyên tắc áp dụng thực tế:\n'
+     '- Tránh cà phê đặc, trà đặc, nước tăng lực và rượu bia vì caffeine kích thích nhịp tim nhanh và run tay.\n'
+     '- Không áp dụng các bài tập gắng sức cường độ cao (HIIT) khi nhịp tim lúc nghỉ còn cao.\n\n'
+     'Lưu ý an toàn:\n'
+     '- Mục tiêu tăng hoặc giảm cân cần chờ chuyên viên y tế và bác sĩ nội tiết xác nhận dựa trên kết quả FT4, TSH và nhịp tim hiện tại.'),
+    ('cond-asthma', 'DISEASE_ASTHMA', ['Hen phế quản'], 'NHLBI (National Institutes of Health) – Living With Asthma', '2024', '',
+     'Duy trì chế độ ăn giàu rau củ quả tươi, kiểm soát cân nặng hợp lý và tránh tác nhân dị ứng thực phẩm góp phần hỗ trợ kiểm soát triệu chứng hen phế quản.\n\n'
+     'Tác nhân thực phẩm cần thận trọng:\n'
+     '- Lưu ý chất bảo quản sulfite có thể xuất hiện trong thực phẩm sấy khô, rượu vang, đồ muối chua hoặc hải sản chế biến sẵn ở những người nhạy cảm.\n'
+     '- Tránh tuyệt đối các nhóm thực phẩm gây dị ứng đã biết (hải sản có vỏ, đậu phộng, trứng, sữa...) vì phản ứng dị ứng có thể khởi phát cơn co thắt phế quản.\n\n'
+     'Nguyên tắc áp dụng thực tế:\n'
+     '- Tăng cường rau xanh, trái cây giàu vitamin C, E và cá béo giàu omega-3 hỗ trợ giảm phản ứng viêm đường thở.\n'
+     '- Duy trì cân nặng khỏe mạnh giúp giảm gánh nặng cơ học lên lồng ngực và cải thiện đáp ứng điều trị.\n\n'
+     'Lưu ý an toàn:\n'
+     '- Chế độ ăn không thay thế thuốc cắt cơn hoặc thuốc dự phòng hen dạng hít theo toa bác sĩ.'),
+    ('cond-copd', 'DISEASE_COPD', ['Bệnh phổi tắc nghẽn mạn tính'], 'NHLBI (National Institutes of Health) – COPD Nutrition & Living', '2024', '',
+     'Người bệnh COPD thường tiêu hao nhiều năng lượng cho công hô hấp nhưng dễ mệt và no sớm, nên cần chia bữa nhỏ giàu dinh dưỡng để phòng ngừa suy dinh dưỡng và teo cơ.\n\n'
+     'Nguyên tắc phân bổ bữa ăn và năng lượng:\n'
+     '- Chia 5 - 6 bữa nhỏ mỗi ngày thay vì 3 bữa quá no (bụng quá căng gây đẩy cơ hoành, làm tăng cảm giác khó thở).\n'
+     '- Chọn món ăn mềm, dễ nhai nuốt (cháo thịt băm, súp, cá kho mềm, trứng hấp) và nghỉ ngơi trước bữa ăn nếu vừa vận động.\n\n'
+     'Nguyên tắc áp dụng thực tế:\n'
+     '- Đảm bảo đủ đạm chất lượng cao để duy trì sức cơ hô hấp; cân đối chất béo lành mạnh và hạn chế đồ uống có ga gây chướng bụng.\n'
+     '- Uống đủ nước rải đều trong ngày (tránh uống dồn nhiều ngay trong bữa ăn) để giúp làm loãng đờm, trừ khi có hạn chế dịch.\n\n'
+     'Lưu ý an toàn:\n'
+     '- Mục tiêu cân nặng và bài tập phục hồi chức năng hô hấp ở người COPD cần được chuyên viên y tế phê duyệt phù hợp mức SpO2 và mức độ khó thở.'),
+    ('cond-anemia', 'DISEASE_ANEMIA', ['Thiếu máu'], 'NHLBI (National Institutes of Health) – Iron-Deficiency Anemia', '2024', '',
+     'Với thiếu máu thiếu sắt, phối hợp thực phẩm giàu sắt dễ hấp thu cùng nguồn vitamin C trong bữa ăn giúp nâng cao hiệu quả tạo hồng cầu.\n\n'
+     'Nguyên tắc tăng hấp thu sắt từ thực phẩm:\n'
+     '- Nguồn sắt heme dễ hấp thu từ thịt đỏ nạc (lượng phù hợp bệnh nền đi kèm), thịt gia cầm, cá; kết hợp sắt non-heme từ rau lá xanh đậm (rau ngót, cải bó xôi, rau muống) và các loại đậu.\n'
+     '- Dùng kèm thực phẩm giàu vitamin C (cam, ổi, cà chua, ớt chuông) để tăng hấp thu sắt từ thực vật.\n\n'
+     'Yếu tố cản trở cần tránh gần bữa ăn:\n'
+     '- Tránh uống trà đặc, cà phê hoặc dùng sữa/thực phẩm quá giàu canxi ngay trong hoặc sát bữa ăn chính chứa sắt vì tanin và canxi làm giảm hấp thu sắt.\n\n'
+     'Lưu ý an toàn:\n'
+     '- Thiếu máu có nhiều nguyên nhân khác nhau (thiếu B12, folate, thalassemia, mất máu tiêu hóa...); cần xét nghiệm máu xác định nguyên nhân trước khi tự uống viên sắt.'),
+    ('cond-obesity', 'REC_WEIGHT_LOSS_SAFE', ['Béo phì', 'LOSE_WEIGHT'], 'CDC', '2024', '',
      'Giảm cân đều và từ từ khoảng 1–2 pound mỗi tuần (xấp xỉ 0,45–0,9 kg) thường dễ duy trì hơn giảm nhanh. Đặt mục tiêu thực tế và theo dõi ăn uống, vận động, giấc ngủ cùng nhân viên y tế.'),
-    ('cond-anxiety', 'DISEASE_ANXIETY', ['Rối loạn lo âu'], 'NIMH (National Institutes of Health)', '2024',
-     'https://www.nimh.nih.gov/health/publications/generalized-anxiety-disorder-gad',
-     'Giảm caffeine, hạn chế rượu bia, ăn uống đều bữa để ổn định đường huyết và ngủ đủ giấc có thể hỗ trợ giảm triệu chứng lo âu khi kết hợp chăm sóc tiêu chuẩn. Thói quen lành mạnh không thay thế tâm lý trị liệu hay thuốc điều trị.'),
-    ('weight-gain-rate', 'WARN_WEIGHT_GAIN_SAFE', ['GAIN_WEIGHT', 'GAIN_MUSCLE'], 'NHS', '2024',
-     'https://www.nhs.uk/live-well/healthy-weight/managing-your-weight/healthy-ways-to-gain-weight/',
+    ('cond-anxiety', 'DISEASE_ANXIETY', ['Rối loạn lo âu'], 'NIMH (National Institutes of Health) – Generalized Anxiety Disorder', '2024', '',
+     'Ổn định giờ ăn, hạn chế caffeine cùng chất kích thích và duy trì giấc ngủ đều đặn giúp giảm kích thích thần kinh và hỗ trợ cải thiện triệu chứng lo âu.\n\n'
+     'Các yếu tố ăn uống cần chú ý:\n'
+     '- Cắt giảm cà phê đậm đặc, trà đặc, nước tăng lực, rượu bia và đồ uống nhiều đường vì caffeine và dao động đường huyết dễ làm tăng hồi hộp, tim đập nhanh.\n'
+     '- Ăn đủ bữa đúng giờ giúp tránh tụt đường huyết thoáng qua — tình trạng dễ gây run tay, vã mồ hôi giống cơn lo âu.\n\n'
+     'Nguyên tắc áp dụng thực tế:\n'
+     '- Ưu tiên thực phẩm giàu magie, vitamin nhóm B và omega-3 (cá béo, yến mạch, hạt óc chó, chuối, rau lá xanh) cùng vận động nhẹ nhàng (đi bộ, yoga, hít thở sâu).\n\n'
+     'Lưu ý an toàn:\n'
+     '- Thói quen ăn uống lành mạnh chỉ đóng vai trò hỗ trợ, không thay thế tâm lý trị liệu hoặc thuốc điều trị theo chỉ định của bác sĩ chuyên khoa tâm thần.'),
+    ('weight-gain-rate', 'WARN_WEIGHT_GAIN_SAFE', ['GAIN_WEIGHT', 'GAIN_MUSCLE'], 'NHS', '2024', '',
      'Tăng cân từ từ bằng cách bổ sung thực phẩm giàu dinh dưỡng; người trưởng thành có thể thử thêm khoảng 300–500 kcal/ngày. Kết hợp thực phẩm giàu đạm và tập tăng sức mạnh. Nguồn này không quy định tốc độ tăng cân 0,25–0,5 kg/tuần cho mọi người.'),
 ]
 
@@ -65,7 +111,9 @@ EVIDENCE = [
 def _pick_manifest(manifest: dict, *keys: str) -> dict:
     for key in keys:
         if key and key in manifest:
-            return manifest[key]
+            row = dict(manifest[key])
+            row.pop('original_url', None)
+            return row
     return {}
 
 
@@ -90,7 +138,7 @@ def supplement(sources: dict[str, dict]) -> None:
             **_pick_manifest(manifest, sid),
         )
 
-    # Nạp 15 nguồn chuẩn từ medical_sources_catalog.json (nội bộ, không cào web).
+    # Nạp 15 nguồn chuẩn từ medical_sources_catalog.json (nội bộ hoàn toàn, không gắn URL ngoài).
     if CATALOG_PATH.exists():
         catalog = json.loads(CATALOG_PATH.read_text(encoding='utf-8')).get('documents', [])
         for entry in catalog:
@@ -105,7 +153,7 @@ def supplement(sources: dict[str, dict]) -> None:
                 title=entry['title'],
                 publisher=entry['publisher'],
                 year=entry.get('year', ''),
-                reference=entry.get('reference', ''),
+                reference='',
                 content=entry['content'],
                 highlight=entry['highlight'],
                 checked_at=REVIEWED_AT,
