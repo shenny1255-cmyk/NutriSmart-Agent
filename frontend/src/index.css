@@ -474,3 +474,13 @@ body { background:var(--nutri-canvas) var(--nutri-image) center / cover fixed no
 /* Healing-green sidebar + softer, more readable dark theme */
 :root { --color-sidebar-bg:#437a66; --color-sidebar-ink:#eef8f3; --color-sidebar-active:#2c5a4a; --color-sidebar-hover:rgba(255,255,255,.10); }
 :root[data-theme="dark"] { --color-sidebar-bg:#23463a; --color-sidebar-active:#3d7561; --nutri-canvas:#17302a; --nutri-surface:#1f3d34; --nutri-border:#3d6656; --color-paper:#17302a; --color-paper-2:#1f3d34; --color-paper-3:#294b40; --color-ink:#f0f8f4; --color-ink-2:#d2e8dd; --color-muted:#a8ccbc; --color-neutral:#a8ccbc; --color-rule:#4f7a69; --color-rule-2:#3d6656; --color-accent-soft:#294b40; }
+
+/* Chữ lớn và đậm hơn để dễ đọc */
+html { font-size:106.25%; }
+.nutri-shell { -webkit-text-stroke:.2px currentColor; }
+.nutri-shell :where(input,textarea,select,.nutri-article-body,h1,h2,h3,.font-bold,.font-extrabold) { -webkit-text-stroke:0; }
+.nutri-shell .font-medium { font-weight:600; }
+.nutri-sidebar a,.nutri-sidebar button { font-size:.95rem; font-weight:600; }
+.nutri-nav-caption { font-size:12px; }
+.nutri-shell .text-\[10px\],.nutri-shell .text-\[11px\] { font-size:12px; }
+.recharts-cartesian-axis-tick-value { font-size:13px; font-weight:600; }

@@ -17,10 +17,10 @@ export function Logo({ size = 40, subtitle, dark = false, className = '' }) {
     <div className={`flex items-center gap-3 ${className}`}>
       <LogoMark size={size} />
       <div>
-        <p className={`font-display text-lg font-bold leading-tight tracking-tight ${dark ? 'text-white' : 'text-ink'}`}>
-          Healthy<span className="text-accent-strong">Route</span>
+        <p className={`font-display text-xl font-bold leading-tight tracking-tight ${dark ? 'text-white' : 'text-ink'}`}>
+          Healthy<span className={dark ? 'text-[#c9f5de]' : 'text-accent-strong'}>Route</span>
         </p>
-        {subtitle && <p className={`text-xs ${dark ? 'text-[#a0b8ad]' : 'text-muted'}`}>{subtitle}</p>}
+        {subtitle && <p className={`text-[13px] font-semibold ${dark ? 'text-[#e3f4ec]' : 'text-muted'}`}>{subtitle}</p>}
       </div>
     </div>
   );
