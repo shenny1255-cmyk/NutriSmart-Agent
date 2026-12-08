@@ -247,7 +247,7 @@ export default function Dashboard() {
           </h2>
           </div>
           <ResponsiveContainer width="100%" height={260} minWidth={0}>
-            <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -12 }}>
+            <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
               <defs>
                 <linearGradient id="gradIntake" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={t['--color-accent']} stopOpacity={0.25} />
@@ -272,7 +272,7 @@ export default function Dashboard() {
                 tick={{ fill: t['--color-muted'] }}
                 tickLine={false}
                 axisLine={false}
-                width={44}
+                width={52}
               />
               <Tooltip
                 labelFormatter={(day) => translate(day)}
