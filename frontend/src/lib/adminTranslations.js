@@ -1,6 +1,19 @@
 import { usePageTranslation } from './pageTranslations.js';
 
 const dictionary = {
+  "Soạn hoặc tải tài liệu có nguồn rõ ràng, kiểm tra lại rồi bấm Gửi duyệt. Admin là người duyệt cuối.": ["Write or upload documents with clear sources, check them, then press Send for review. Admin gives the final approval.", "撰写或上传来源明确的资料，检查后点击“提交审核”。由管理员做最终审批。"],
+  "Đã lưu nháp \"{0}\". Kiểm tra lại rồi bấm Gửi duyệt.": ["Draft \"{0}\" saved. Check it, then press Send for review.", "草稿“{0}”已保存。检查后请点击“提交审核”。"],
+  "Đang sửa bài \"{0}\"": ["Editing \"{0}\"", "正在编辑“{0}”"],
+  "Hủy sửa": ["Cancel editing", "取消编辑"],
+  "Lý do từ chối:": ["Rejection reason:", "拒绝原因："],
+  "Lưu nháp": ["Save draft", "保存草稿"],
+  "Không thể gửi duyệt: {0}": ["Could not send for review: {0}", "无法提交审核：{0}"],
+  "Trạng thái tài liệu": ["Document status", "资料状态"],
+  "Bản nháp": ["Drafts", "草稿"],
+  "Bản nháp:": ["Drafts:", "草稿："],
+  "Chờ Admin duyệt": ["Awaiting Admin review", "等待管理员审核"],
+  "Đã từ chối": ["Rejected", "已拒绝"],
+  "Không có tài liệu nào trong mục này.": ["No documents in this list.", "此列表中没有资料。"],
   "Bài viết chờ duyệt": ["Articles awaiting review", "待审核文章"],
   "AI bị báo cáo": ["Flagged AI responses", "被举报的AI回答"],
   "Menu": ["Menu", "菜单"],
