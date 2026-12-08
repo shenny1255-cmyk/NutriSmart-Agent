@@ -708,17 +708,17 @@ def validate_plan_for_activation(
             if not isinstance(ex, dict):
                 reasons.append(_w("DANGER", "INVALID_EXERCISE", f"Ngày {day_idx}: thiếu thông tin bài tập."))
                 continue
-            ex_name = str(ex.get("name") or "")
-            matched = ex_index.get(normalize_exercise_name(ex_name))
-            forbidden_rule = _exercise_forbidden_by_rules(ex_name, profile, approved_condition_rules)
-            ex_met = float(matched.get("met") or 0) if matched else None
-            ex_ok = (
-                matched is not None
-                and ex_met is not None
-                and 0 < ex_met < SAFE_CONDITION_EXERCISE_MET_MAX
-                and forbidden_rule is None
-            )
-            if not ex_ok:
+            if ex.get("type") == "REST" and not ex.get("activities"):
+                continue
+            names = [str(a.get("name") or "") for a in ex.get("activities") or [] if isinstance(a, dict)]
+            names = names or [str(ex.get("name") or "")]
+            ex_name = next((
+                name for name in names
+                if not (matched := ex_index.get(normalize_exercise_name(name)))
+                or not 0 < float(matched.get("met") or 0) < SAFE_CONDITION_EXERCISE_MET_MAX
+                or _exercise_forbidden_by_rules(name, profile, approved_condition_rules) is not None
+            ), None)
+            if ex_name is not None:
                 if not allow_exercise_fallback:
                     reasons.append(_w(
                         "DANGER",
@@ -751,6 +751,7 @@ def validate_plan_for_activation(
                 w_kg = float(weight_kg) if (weight_kg is not None and weight_kg > 0) else 60.0
                 recalc = max(1, round(calories_burned(walk_met, w_kg, dur)))
                 ex["name"] = str(walk.get("name") or WALKING_FALLBACK_NAME)
+                ex.pop("activities", None)
                 ex["duration_min"] = dur
                 ex["calories_kcal"] = recalc
 

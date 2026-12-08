@@ -95,6 +95,7 @@ def profile_version_token(
     payload = {
         "goal": str(getattr(info, "goal", "") or ""),
         "gender": str(getattr(info, "gender", "") or ""),
+        "activity_level_id": getattr(info, "activity_level_id", None),
         "condition_ids": cond_ids,
         "custom_conditions": custom_conds,
         "allergen_ids": all_ids,

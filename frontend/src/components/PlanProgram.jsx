@@ -18,6 +18,7 @@ import PlanSnacks from './PlanSnacks.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
 import WarningList from './WarningList.jsx';
 import SourceButton from './SourceButton.jsx';
+import { PlanExerciseDetails, PlanExerciseSummary, PlanRestDay } from './PlanExercise.jsx';
 import PlanMetaSummary from './PlanMetaSummary.jsx';
 import { Btn, Field, Modal, Select, Toast, useToast } from './ui.jsx';
 
@@ -559,7 +560,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         missing.push(day.meals[index].name || `Bữa ăn ${index + 1}`);
       }
     }
-    if (day?.exercise && !checkedItems.includes('exercise')) missing.push(exercise.name);
+    if (requiredItems.includes('exercise') && !checkedItems.includes('exercise')) missing.push(exercise.name);
     if (missing.length) setMissingItems(missing);
     else runProgress('complete');
   }
@@ -997,7 +998,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
                       />
                     ))}
-                    {day.exercise && (() => {
+                    {day.exercise && day.exercise.type === 'REST' && <PlanRestDay />}
+                    {day.exercise && day.exercise.type !== 'REST' && (() => {
                       const burnedToday = burnedByDate[activeDate] || 0;
                       const syncedFromDiary = checkedItems.includes('exercise')
                         && (diaryItems.includes('exercise') || (exercise.calories > 0 && burnedToday >= exercise.calories));
@@ -1015,7 +1017,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           disabled={progressLocked}
                           onToggle={() => toggleItem('exercise')}
                           title={localizePlanText(exercise.name, lang)}
-                          tag={tr("Vận động")}
+                          tag={day.exercise.optional ? tr('Tập nhẹ (không bắt buộc)') : tr("Vận động")}
+                          extra={<PlanExerciseDetails exercise={day.exercise} sources={plan.content?.exercise_meta?.sources} />}
                           trailing={[
                             exercise.duration ? trf('{0} phút', exercise.duration) : null,
                             exercise.calories ? `${exercise.calories} kcal` : null,
@@ -1494,6 +1497,7 @@ function ProgramSummary({ plan, profileWeight }) {
           )}
         </div>
       )}
+      <PlanExerciseSummary meta={plan.content?.exercise_meta} />
       {!(plan.meta || plan.content?.meta) && plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>{tr("Phân bổ thực tế")}</strong><p>{tr("Món theo sở thích:")}{' '}{Math.round(plan.content.allocation.meal_preference_actual*100)}{tr("% · Vận động theo sở thích:")}{' '}{Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">{tr("Nguồn món phù hợp còn hạn chế:")}{' '}{plan.content.allocation.repeated_meals}{' '}{tr("lượt món được sử dụng lại. An toàn được ưu tiên.")}</p>}</div>}
       <p className="mt-2 text-xs text-muted">{tr("Thực đơn bên dưới bám sát mức calo này.")}</p>
     </section>
@@ -1546,7 +1550,7 @@ function SummaryMetric({ label, value }) {
   );
 }
 
-function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap, onSkip, skipped }) {
+function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap, onSkip, skipped, extra }) {
   const { tr } = usePageTranslation();
   return (
     <li className="relative py-1">
@@ -1586,6 +1590,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
         {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
       </label>
       {meal && <div className="mx-3 mb-1"><SourceButton sourceId="meal-balanced" /></div>}
+      {extra}
       {skipped && (
         <p role="status" className="mx-3 mb-1 rounded-sm bg-warning-soft px-3 py-1.5 text-xs font-medium text-warning-strong">
           {tr('Bạn đã bỏ bữa này. Hôm nay chỉ tính hoàn thành nếu bữa phụ bù đủ năng lượng.')}{' '}<SourceButton sourceId="skipped-meals" />

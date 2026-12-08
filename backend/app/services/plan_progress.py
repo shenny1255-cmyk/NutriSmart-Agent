@@ -670,9 +670,14 @@ def set_meal_skipped(
     return result
 
 
+def exercise_required(day: dict) -> bool:
+    exercise = day.get("exercise")
+    return bool(exercise) and not (isinstance(exercise, dict) and exercise.get("optional"))
+
+
 def day_goal_met(day: dict, checked: list[str], eaten_kcal: float, target_kcal: float) -> bool:
-    """Vận động bắt buộc; ăn đủ 3 bữa chính, hoặc tổng năng lượng đã ăn đạt ngưỡng. Bữa phụ không bắt buộc."""
-    if day.get("exercise") and "exercise" not in checked:
+    """Buổi tập chính bắt buộc (ngày nghỉ/tập nhẹ thì không); ăn đủ 3 bữa chính hoặc đủ năng lượng."""
+    if exercise_required(day) and "exercise" not in checked:
         return False
     mains = [f"meal:{i}" for i in range(min(3, len(day.get("meals") or [])))]
     if mains and all(key in checked for key in mains):
@@ -919,6 +924,8 @@ def sync_activity_log_with_plan(
     if not guardrails.active_plan_safety_status(db, user, plan)["allowed"]:
         return None
 
+    if isinstance(day.get("exercise"), dict) and day["exercise"].get("type") == "REST":
+        return None
     _, target_minutes, target_kcal = _resolve_exercise_data(db, user, day)
     total_burned_kcal, total_minutes = _actual_activity_totals_for_date(db, user, pdate)
 

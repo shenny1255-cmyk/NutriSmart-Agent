@@ -2,7 +2,7 @@
 export function requiredPlanKeys(day) {
   return [
     ...(day?.meals || []).flatMap((meal,index) => meal.optional || /phụ|snack/i.test(meal.type || '') ? [] : [`meal:${index}`]),
-    ...(day?.exercise ? ['exercise'] : []),
+    ...(day?.exercise && !day.exercise.optional ? ['exercise'] : []),
   ];
 }
 
@@ -19,6 +19,6 @@ export function isPlanDayComplete(day, checked = [], { snackKcal = 0, targetKcal
   const required = requiredPlanKeys(day);
   if (!required.length) return false;
   if (required.every(key => checked.includes(key))) return true;
-  if (day.exercise && !checked.includes('exercise')) return false;
+  if (required.includes('exercise') && !checked.includes('exercise')) return false;
   return targetKcal > 0 && eatenKcal(day, checked, snackKcal) >= targetKcal * ENOUGH_KCAL_RATIO;
 }

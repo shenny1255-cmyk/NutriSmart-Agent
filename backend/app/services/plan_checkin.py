@@ -407,6 +407,19 @@ def create_next_period(
     return checkin
 
 
+def _planned_item_count(db: Session, series: PlanCheckinSeries) -> int:
+    """3 bữa chính mỗi ngày, cộng 1 mục vận động cho những ngày có buổi tập bắt buộc."""
+    total_days = sum(period_lengths(series))
+    latest = db.query(NutritionPlan).join(PlanCheckin, PlanCheckin.plan_id == NutritionPlan.id).filter(  # type: ignore
+        PlanCheckin.series_id == series.id,
+    ).order_by(PlanCheckin.period_number.desc()).first()  # type: ignore
+    days = ((latest.content or {}).get("days") if latest is not None else None) or []
+    if not days:
+        return total_days * 4
+    optional = [bool(isinstance(d.get("exercise"), dict) and d["exercise"].get("optional")) for d in days]
+    return total_days * 4 - sum(optional[i % len(optional)] for i in range(total_days))
+
+
 def program_summary(
     db: Session,
     user: User,
@@ -431,9 +444,8 @@ def program_summary(
         PlanDailyProgress.user_id == user.id,
     ).all()
     checked_count = sum(len([key for key in cast(list[str], row.checked_items) if key != "meal:3"]) for row in progress_rows)
-    planned_item_count = sum(period_lengths(series)) * len(
-        ("meal:0", "meal:1", "meal:2", "exercise")
-    )
+    planned_item_count = _planned_item_count(db, series)
+    checked_count = min(checked_count, planned_item_count)
 
     meal_rows = db.query(
         cast(Any, MealLog.log_date),

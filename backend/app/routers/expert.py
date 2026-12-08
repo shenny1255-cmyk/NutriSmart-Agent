@@ -1167,6 +1167,16 @@ def _validate_draft_plan(
     }
 
 
+def _merge_exercise_edit(old_day: Any, edited: dict[str, Any], day_number: int) -> dict[str, Any]:
+    """Không đổi gì thì giữ nguyên chi tiết hoạt động/ngày nghỉ; có đổi thì dùng giá trị chuyên viên nhập."""
+    old = old_day.get("exercise") if isinstance(old_day, dict) else None
+    if isinstance(old, dict) and all(old.get(k) == edited[k] for k in ("name", "duration_min", "calories_kcal")):
+        return old
+    if edited["duration_min"] < 1 or edited["calories_kcal"] < 1:
+        raise HTTPException(422, f"Ngày {day_number}: bài tập đã sửa phải có số phút và kcal lớn hơn 0.")
+    return edited
+
+
 def _recompute_edited_meta(owner: User, content: dict[str, Any]) -> dict[str, Any]:
     """Cập nhật lại metadata 30% sở thích / đa dạng 7 ngày sau khi chuyên viên sửa lộ trình."""
     info = getattr(owner, "profile", None)
@@ -1350,6 +1360,7 @@ def update_expert_plan_review(
     for idx, d in enumerate(payload.days, start=1):
         day_dict = d.model_dump()
         day_dict["day"] = idx
+        day_dict["exercise"] = _merge_exercise_edit(existing_days[idx - 1], day_dict["exercise"], idx)
         normalized_days.append(day_dict)
     content["days"] = normalized_days
     content["meta"] = _recompute_edited_meta(owner, content)

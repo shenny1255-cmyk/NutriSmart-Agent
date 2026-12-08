@@ -1426,8 +1426,8 @@ class ExpertPlanMealEditIn(BaseModel):
 
 class ExpertPlanExerciseEditIn(BaseModel):
     name: str = Field(..., min_length=2, max_length=200)
-    duration_min: int = Field(..., ge=1, le=600)
-    calories_kcal: int = Field(..., ge=1, le=3000)
+    duration_min: int = Field(..., ge=0, le=600)  # 0: ngày nghỉ
+    calories_kcal: int = Field(..., ge=0, le=3000)
 
 
 class ExpertPlanDayEditIn(BaseModel):
