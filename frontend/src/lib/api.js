@@ -11,9 +11,20 @@ export function mediaUrl(path) {
 
 // Lỗi API mang theo status + detail để UI hiển thị đúng nguyên nhân.
 // Lỗi mạng (backend không chạy) → status === undefined.
+function formatApiErrorDetail(status, detail) {
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const msgs = detail
+      .map((item) => (typeof item?.msg === 'string' ? item.msg.replace(/^Value error,\s*/i, '') : ''))
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join('; ');
+  }
+  return `HTTP ${status}`;
+}
+
 export class ApiError extends Error {
   constructor(status, detail) {
-    super(typeof detail === 'string' ? detail : `HTTP ${status}`);
+    super(formatApiErrorDetail(status, detail));
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
