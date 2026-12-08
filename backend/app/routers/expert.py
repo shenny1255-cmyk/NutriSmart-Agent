@@ -111,8 +111,10 @@ def update_few_shot(
 
 
 @router.get("/documents/pending", response_model=list[DocumentOut])
-def pending_documents(status: str = Query("PENDING", pattern="^(PENDING|REJECTED|APPROVED)$"), db: Session = Depends(get_db), _: User = expert_reader):
-    """Tài liệu đang chờ duyệt."""
+def pending_documents(status: str = Query("PENDING", pattern="^(DRAFT|PENDING|REJECTED|APPROVED)$"), db: Session = Depends(get_db), actor: User = expert_reader):
+    """Tài liệu theo trạng thái. Bản nháp (DRAFT) là phần việc của Expert, Admin chỉ thấy bài đã gửi duyệt."""
+    if status == "DRAFT" and str(actor.role) != "EXPERT":
+        raise HTTPException(403, "Bản nháp chỉ dành cho Chuyên gia; Admin xem bài sau khi được gửi duyệt.")
     return (
         db.query(Document)
         .filter(Document.status == status, Document.deleted_at.is_(None))  # type: ignore
@@ -125,11 +127,11 @@ def pending_documents(status: str = Query("PENDING", pattern="^(PENDING|REJECTED
 def preview_document(
     doc_id: UUID,
     db: Session = Depends(get_db),
-    _: User = expert_reader,
+    actor: User = expert_reader,
 ):
     """Xem trước tiêu đề, nội dung bóc tách và các đoạn chunks dự kiến sẽ được index RAG."""
     doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).first()  # type: ignore
-    if not doc:
+    if not doc or (str(doc.status) == "DRAFT" and str(actor.role) != "EXPERT"):
         raise HTTPException(404, "Không tìm thấy tài liệu")
 
     noi_dung = noi_dung_hien_thi(doc.raw_text, doc.source_url)  # cùng nội dung sẽ được index
@@ -151,6 +153,14 @@ def preview_document(
     }
 
 
+def _khoa_tai_lieu(db: Session, doc_id: UUID) -> Document:
+    """Lấy tài liệu và khóa dòng để hai thao tác đổi trạng thái không đè lên nhau."""
+    doc = db.query(Document).filter(Document.id == doc_id, Document.deleted_at.is_(None)).with_for_update().first()  # type: ignore
+    if not doc:
+        raise HTTPException(404, "Không tìm thấy tài liệu")
+    return doc
+
+
 @router.patch("/documents/{doc_id}/review", response_model=DocumentOut)
 def review_document(
     doc_id: UUID, payload: DocumentReviewIn,
@@ -159,9 +169,9 @@ def review_document(
     actor: User = moderator_only,
 ):
     """Duyệt hoặc từ chối tài liệu. Duyệt xong mới đưa vào RAG (indexing)."""
-    doc = db.query(Document).filter(Document.id == doc_id).first()  # type: ignore
-    if not doc:
-        raise HTTPException(404, "Không tìm thấy tài liệu")
+    doc = _khoa_tai_lieu(db, doc_id)
+    if str(doc.status) != "PENDING":
+        raise HTTPException(409, "Chỉ duyệt được bài Chuyên gia đã gửi duyệt và chưa có quyết định.")
 
     before = {"status": doc.status, "category_id": doc.category_id}
     doc.status = payload.status  # type: ignore
@@ -257,12 +267,12 @@ def delete_crawl_source(
 
 from urllib.parse import urlsplit
 
-def luu_tai_lieu_upload(
-    db: Session, actor: User, title: str, raw_text: str,
+def _kiem_tra_bai(
+    title: str, raw_text: str,
     category_id: int | None = None, source_name: str | None = None, source_url: str | None = None,
     summary: str | None = None, cover_image_url: str | None = None, image_credit: str | None = None,
-) -> Document:
-    """Tạo tài liệu PENDING từ nội dung tải lên. Vẫn phải qua duyệt mới vào RAG."""
+) -> dict[str, Any]:
+    """Kiểm tra và chuẩn hóa dữ liệu bài viết, trả về các cột sẽ lưu."""
     tieu_de = (title or "").strip()
     if len(tieu_de) < 2:
         raise HTTPException(400, "Tiêu đề bài viết phải có ít nhất 2 ký tự.")
@@ -300,18 +310,21 @@ def luu_tai_lieu_upload(
         except ValueError:
             raise HTTPException(400, "URL nguồn phải là địa chỉ HTTP/HTTPS hợp lệ.")
 
-    doc = Document(
-        title=tieu_de,
-        category_id=category_id,
-        source_name=nguon[:150],
-        source_url=source_url,
-        raw_text=noi_dung,
-        summary=tom_tat,
-        cover_image_url=anh_bia,
-        image_credit=nguon_anh[:200] if nguon_anh else None,
-        status="PENDING",
-        uploaded_by=actor.id,
-    )
+    return {
+        "title": tieu_de,
+        "category_id": category_id,
+        "source_name": nguon[:150],
+        "source_url": source_url,
+        "raw_text": noi_dung,
+        "summary": tom_tat,
+        "cover_image_url": anh_bia,
+        "image_credit": nguon_anh[:200] if nguon_anh else None,
+    }
+
+
+def luu_tai_lieu_upload(db: Session, actor: User, as_draft: bool = False, **bai) -> Document:
+    """Tạo tài liệu: bản nháp (DRAFT) hoặc gửi duyệt luôn (PENDING). Admin duyệt xong mới vào RAG."""
+    doc = Document(**_kiem_tra_bai(**bai), status="DRAFT" if as_draft else "PENDING", uploaded_by=actor.id)
     db.add(doc)
     db.flush()
     write_audit(db, actor.id, "CREATE", "documents", str(doc.id),
@@ -394,6 +407,7 @@ def upload_document(
     cover_image_url: str | None = Form(None),
     image_credit: str | None = Form(None),
     file: UploadFile | None = File(None),
+    as_draft: bool = Form(False),
     db: Session = Depends(get_db),
     actor: User = expert_only,
 ):
@@ -403,10 +417,58 @@ def upload_document(
         noi_dung = _doc_file_upload(file).text
 
     return luu_tai_lieu_upload(
-        db, actor, title=title, raw_text=noi_dung,
+        db, actor, as_draft=as_draft, title=title, raw_text=noi_dung,
         category_id=category_id, source_name=source_name, source_url=source_url,
         summary=summary, cover_image_url=cover_image_url, image_credit=image_credit,
     )
+
+
+@router.put("/documents/{doc_id}", response_model=DocumentOut)
+def update_document(
+    doc_id: UUID,
+    payload: DocumentCreateIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_only,
+):
+    """Chuyên gia sửa bản nháp hoặc bài bị từ chối. Bài trở về nháp cho tới khi bấm Gửi duyệt."""
+    doc = _khoa_tai_lieu(db, doc_id)
+    if str(doc.status) not in ("DRAFT", "REJECTED"):
+        raise HTTPException(409, "Chỉ sửa được bản nháp hoặc bài bị từ chối.")
+    du_lieu = _kiem_tra_bai(
+        title=payload.title, raw_text=payload.content, category_id=payload.category_id,
+        source_name=payload.source_name, source_url=payload.source_url, summary=payload.summary,
+        cover_image_url=payload.cover_image_url, image_credit=payload.image_credit,
+    )
+    before = {"status": doc.status, "title": doc.title}
+    for cot, gia_tri in du_lieu.items():
+        setattr(doc, cot, gia_tri)
+    doc.status = "DRAFT"  # type: ignore
+    write_audit(db, actor.id, "UPDATE", "documents", str(doc.id),
+                before=before, after={"status": "DRAFT", "title": doc.title})
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+@router.post("/documents/{doc_id}/submit", response_model=DocumentOut)
+def submit_document(
+    doc_id: UUID,
+    db: Session = Depends(get_db),
+    actor: User = expert_only,
+):
+    """Chuyên gia đã kiểm tra xong và gửi bài cho Admin duyệt."""
+    doc = _khoa_tai_lieu(db, doc_id)
+    if str(doc.status) not in ("DRAFT", "REJECTED"):
+        raise HTTPException(409, "Bài này đã được gửi duyệt hoặc đã được duyệt.")
+    before = {"status": doc.status}
+    doc.status = "PENDING"  # type: ignore
+    doc.reject_reason = None  # type: ignore
+    doc.approved_by = None  # type: ignore
+    doc.approved_at = None  # type: ignore
+    write_audit(db, actor.id, "SUBMIT", "documents", str(doc.id), before=before, after={"status": "PENDING"})
+    db.commit()
+    db.refresh(doc)
+    return doc
 
 
 @router.post("/documents/reset")
@@ -714,7 +776,7 @@ def resolve_chat_flag(
             db.add(doc)
             db.flush()
             doc_id = doc.id
-            # Không tự động APPROVED hay index RAG ngay: phải qua con người duyệt ở /expert/reviews
+            # Không tự động APPROVED hay index RAG: phải qua bước duyệt tài liệu thủ công
             rag_indexed = False
 
         write_audit(

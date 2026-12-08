@@ -271,7 +271,7 @@ export const api = {
     body: { category_id: category_id ? Number(category_id) : null },
   }),
   resetDocs: () => request('/expert/documents/reset', { method: 'POST' }),
-  uploadDoc: ({ title, source_name, source_url, category_id, raw_text, file, summary, cover_image_url, image_credit }) => {
+  uploadDoc: ({ title, source_name, source_url, category_id, raw_text, file, summary, cover_image_url, image_credit, as_draft }) => {
     const fd = new FormData();
     fd.append('title', title);
     fd.append('source_name', source_name);
@@ -282,8 +282,12 @@ export const api = {
     if (summary) fd.append('summary', summary);
     if (cover_image_url) fd.append('cover_image_url', cover_image_url);
     if (image_credit) fd.append('image_credit', image_credit);
+    if (as_draft) fd.append('as_draft', 'true');
     return request('/expert/documents/upload', { method: 'POST', body: fd, isForm: true });
   },
+  // Chuyên gia sửa bản nháp / bài bị từ chối, rồi bấm Gửi duyệt để chuyển sang Admin
+  updateDoc: (id, payload) => request(`/expert/documents/${id}`, { method: 'PUT', body: payload }),
+  submitDoc: (id) => request(`/expert/documents/${id}/submit`, { method: 'POST' }),
   // Tách chữ, tiêu đề mục, ảnh từ file PDF/Word/TXT/Markdown để soạn tiếp trước khi gửi duyệt
   extractDoc: (file) => {
     const fd = new FormData();

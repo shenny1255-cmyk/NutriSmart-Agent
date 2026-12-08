@@ -4,7 +4,7 @@ import { useAdminTranslation } from '../lib/adminTranslations.js';
 // tab "Xem như người đọc" và bảng kiểm tra trước khi gửi duyệt.
 import { useEffect, useRef, useState } from 'react';
 import {
-  Bold, Eye, FileUp, Heading2, Heading3, ImagePlus, Link2Off, List, PencilLine, Quote, Send, X,
+  Bold, Eye, FileUp, Heading2, Heading3, ImagePlus, Link2Off, List, PencilLine, Quote, Save, Send, X,
 } from 'lucide-react';
 import { api, mediaUrl } from '../lib/api.js';
 import { Btn, Field, Select } from './ui.jsx';
@@ -31,21 +31,22 @@ function Check({ level, title, text }) {
   );
 }
 
-export default function ArticleComposer({ mode, onDone, onError }) {
+// editing: bản nháp hoặc bài bị từ chối đang được sửa (null khi viết bài mới)
+export default function ArticleComposer({ mode, editing = null, onCancel, onDone, onError }) {
   const { trAdmin } = useAdminTranslation();
   const isFile = mode === 'upload';
-  const [title, setTitle] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
-  const [sourceName, setSourceName] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [summary, setSummary] = useState('');
-  const [credit, setCredit] = useState('');
-  const [content, setContent] = useState('');
-  const [coverUrl, setCoverUrl] = useState('');
+  const [title, setTitle] = useState(editing?.title || '');
+  const [sourceUrl, setSourceUrl] = useState(editing?.source_url || '');
+  const [sourceName, setSourceName] = useState(editing?.source_name || '');
+  const [categoryId, setCategoryId] = useState(editing?.category_id ? String(editing.category_id) : '');
+  const [summary, setSummary] = useState(editing?.summary || '');
+  const [credit, setCredit] = useState(editing?.image_credit || '');
+  const [content, setContent] = useState(editing?.raw_text || '');
+  const [coverUrl, setCoverUrl] = useState(editing?.cover_image_url || '');
   const [fileInfo, setFileInfo] = useState(null);   // { name, images }
   const [cats, setCats] = useState([]);
   const [tab, setTab] = useState('edit');
-  const [busy, setBusy] = useState(null);           // 'extract' | 'image' | 'cover' | 'save'
+  const [busy, setBusy] = useState(null);           // 'extract' | 'image' | 'cover' | 'save' | 'draft'
   const editorRef = useRef(null);
   const inlineImageRef = useRef(null);
 
@@ -142,24 +143,32 @@ export default function ArticleComposer({ mode, onDone, onError }) {
     }
   }
 
-  async function submit(e) {
-    e.preventDefault();
+  // asDraft = true: chỉ lưu nháp để kiểm tra tiếp; false: gửi sang Admin duyệt
+  async function save(asDraft) {
     if (blocked) return;
-    setBusy('save');
+    setBusy(asDraft ? 'draft' : 'save');
     try {
-      const doc = await api.uploadDoc({
+      const fields = {
         title: title.trim(),
         source_name: sourceName.trim(),
         source_url: sourceUrl.trim() || undefined,
         category_id: categoryId || undefined,
-        raw_text: content,
         summary: summary.trim() || undefined,
         cover_image_url: coverUrl || undefined,
         image_credit: credit.trim() || undefined,
-      });
-      setTitle(''); setSourceName(''); setCategoryId(''); setSummary(''); setCredit('');
+      };
+      let doc;
+      if (editing) {
+        doc = await api.updateDoc(editing.id, { ...fields, category_id: categoryId ? Number(categoryId) : undefined, content });
+        if (!asDraft) doc = await api.submitDoc(editing.id);
+      } else {
+        doc = await api.uploadDoc({ ...fields, raw_text: content, as_draft: asDraft });
+      }
+      setTitle(''); setSourceName(''); setSourceUrl(''); setCategoryId(''); setSummary(''); setCredit('');
       setContent(''); setCoverUrl(''); setFileInfo(null); setTab('edit');
-      onDone(trAdmin("Đã gửi bài \"{0}\" vào hàng chờ duyệt.", doc.title));
+      onDone(asDraft
+        ? trAdmin("Đã lưu nháp \"{0}\". Kiểm tra lại rồi bấm Gửi duyệt.", doc.title)
+        : trAdmin("Đã gửi bài \"{0}\" vào hàng chờ duyệt.", doc.title), doc.status);
     } catch (err) {
       onError(trAdmin("Không thể lưu bài viết: {0}", err.message));
     } finally {
@@ -176,8 +185,20 @@ export default function ArticleComposer({ mode, onDone, onError }) {
   ];
   const showEditor = !isFile || fileInfo;
 
+  function submit(e) {
+    e.preventDefault();
+    save(false);
+  }
+
   return (
     <form onSubmit={submit} className="space-y-4">
+      {editing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-accent-soft px-3 py-2.5">
+          <p className="min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{trAdmin("Đang sửa bài \"{0}\"", editing.title)}</p>
+          <Btn type="button" size="sm" variant="ghost" onClick={onCancel}>{trAdmin("Hủy sửa")}</Btn>
+        </div>
+      )}
+      {editing?.reject_reason && <p className="rounded-sm bg-danger-soft px-3 py-2.5 text-sm text-danger">{trAdmin("Lý do từ chối:")} {editing.reject_reason}</p>}
       <p className="flex items-start gap-2 rounded-sm bg-paper-3 px-3 py-2.5 text-sm text-ink-2">
         <Link2Off size={16} className="mt-0.5 shrink-0 text-warning-strong" aria-hidden="true" />
         <span>{"" + trAdmin("Chỉ nhận") + " "}<b className="text-ink">file PDF, Word, TXT, Markdown</b>{" " + trAdmin("hoặc") + " "}<b className="text-ink">{trAdmin("bài tự viết")}</b>{trAdmin(". Không dán link và không lấy bài tự động từ trang web khác.")}</span>
@@ -345,6 +366,9 @@ export default function ArticleComposer({ mode, onDone, onError }) {
           </ul>
           <Btn type="submit" variant="primary" disabled={blocked} className="w-full">
             <Send size={15} /> {busy === 'save' ? trAdmin("Đang gửi…") : hasError ? trAdmin("Sửa lỗi đỏ để gửi duyệt") : trAdmin("Gửi duyệt")}
+          </Btn>
+          <Btn type="button" variant="subtle" disabled={blocked} onClick={() => save(true)} className="w-full">
+            <Save size={15} /> {busy === 'draft' ? trAdmin("Đang lưu…") : trAdmin("Lưu nháp")}
           </Btn>
         </aside>
       </div>
