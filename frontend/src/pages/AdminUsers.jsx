@@ -285,7 +285,7 @@ export default function AdminUsers() {
                             onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
                             aria-invalid={createForm.password !== '' && createForm.password.length < 8}
                             className={`${PASSWORD_FIELD_CLASS} ${createForm.password !== '' && createForm.password.length < 8 ? 'outline outline-2 outline-danger' : ''}`} />
-                        <span className={`mt-1 block text-xs ${createForm.password !== '' && createForm.password.length < 8 ? 'font-medium text-danger' : 'text-muted'}`}>{trAdmin("Mật khẩu phải có ít nhất 8 ký tự.")}</span>
+                        <span className={`mt-1 block text-xs ${createForm.password !== '' && createForm.password.length < 8 ? 'font-medium text-danger' : 'text-muted'}`}>{trAdmin("8-64 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.")}</span>
                     </label>
                     <label className="block text-sm font-medium text-ink-2">{trAdmin("Xác nhận mật khẩu")}<PasswordInput value={createForm.confirm}
                             autoComplete="new-password"

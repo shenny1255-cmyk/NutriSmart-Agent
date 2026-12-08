@@ -154,6 +154,21 @@ def update_role(
     return user
 
 
+def _detach_user_references(db: Session, user_ids: list[UUID]) -> None:
+    """Gỡ liên kết các bảng có FK NO ACTION trước khi xóa cứng user."""
+    if not user_ids:
+        return
+    db.query(AuditLog).filter(AuditLog.actor_id.in_(user_ids)).update(
+        {AuditLog.actor_id: None}, synchronize_session=False
+    )
+    db.query(Document).filter(Document.uploaded_by.in_(user_ids)).update(
+        {Document.uploaded_by: None}, synchronize_session=False
+    )
+    db.query(Document).filter(Document.approved_by.in_(user_ids)).update(
+        {Document.approved_by: None}, synchronize_session=False
+    )
+
+
 @router.delete("/users/bulk-delete", response_model=BulkDeleteUsersOut)
 def bulk_delete_users(
     payload: BulkDeleteUsersIn,
@@ -164,6 +179,7 @@ def bulk_delete_users(
         raise HTTPException(400, "Không thể tự xóa tài khoản của mình")
 
     users = db.query(User).filter(User.id.in_(payload.user_ids)).all()  # type: ignore
+    _detach_user_references(db, [u.id for u in users])
     for user in users:
         write_audit(db, actor.id, "DELETE", "users", str(user.id), before={
             "email": user.email, "full_name": user.full_name, "role": user.role,
@@ -186,6 +202,7 @@ def soft_delete_user(
     if user.id == actor.id:
         raise HTTPException(400, "Không thể tự xóa tài khoản của mình")
 
+    _detach_user_references(db, [user.id])
     db.delete(user)
     write_audit(db, actor.id, "DELETE", "users", str(user_id), before={
         "email": user.email, "full_name": user.full_name, "role": user.role,
