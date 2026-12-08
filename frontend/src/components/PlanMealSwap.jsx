@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { UtensilsCrossed } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
+import { localizeFoodName, localizePlanWarning } from '../lib/planText.js';
 import { Btn, Modal } from './ui.jsx';
 import CustomPlanMeal from './CustomPlanMeal.jsx';
 import PlanIngredientRemove from './PlanIngredientRemove.jsx';
@@ -82,7 +82,7 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
 
   const choices = mode === 'recommended'
     ? data?.choices.filter((item) => !item.reason).slice(0, 3)
-    : data?.choices.filter((item) => [item.meal.name, localizePlanText(item.meal.name, lang)]
+    : data?.choices.filter((item) => [item.meal.name, localizeFoodName(item.meal.name, lang)]
       .some((name) => searchKey(name).includes(searchKey(query))));
   const kcal = (value) => `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)} kcal`;
 
@@ -116,13 +116,13 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
         <>
           <div className="space-y-1 rounded-md bg-paper-3 p-3 text-sm">
             <p className="text-xs font-semibold text-ink-2">{tr('Món hiện tại')}</p>
-            <p className="font-semibold">{localizePlanText(data.current.name, lang)} · {kcal(data.current.kcal)}</p>
+            <p className="font-semibold">{localizeFoodName(data.current.name, lang)} · {kcal(data.current.kcal)}</p>
             <PlanMealNutrition meal={data.current} />
           </div>
           {choice ? (
             <div className={`space-y-2 rounded-md p-3 text-sm ${choice.reason ? 'bg-danger-soft text-danger' : 'bg-accent-soft'}`}>
               <p className="font-bold">{choice.reason ? tr('Món không hợp lệ') : tr('Món thay thế')}</p>
-              <p>{localizePlanText(choice.meal.name, lang)} · {kcal(choice.meal.kcal)}</p>
+              <p>{localizeFoodName(choice.meal.name, lang)} · {kcal(choice.meal.kcal)}</p>
               {choice.reason ? (
                 <>
                   <p role="alert">{localizePlanWarning(tr(choice.reason), lang)}</p>
@@ -159,7 +159,7 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
                       <PlanMealImage name={item.meal.name} />
                       <span>
                         {item.library && <span className="block text-xs font-semibold text-accent-strong">{lang === 'en' ? 'Your food library' : lang === 'zh' ? '您的食物库' : 'Món bạn đã thêm'}</span>}
-                        <span className="block font-bold">{localizePlanText(item.meal.name, lang)} · {kcal(item.meal.kcal)}</span>
+                        <span className="block font-bold">{localizeFoodName(item.meal.name, lang)} · {kcal(item.meal.kcal)}</span>
                         {item.reason ? <span className="text-xs text-danger">{tr('Món không hợp lệ')} · {tr('Xem lý do')}</span> : <PlanMealNutrition meal={item.meal} />}
                       </span>
                     </button>

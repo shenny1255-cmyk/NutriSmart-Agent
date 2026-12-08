@@ -314,7 +314,7 @@ function adherenceValue(value) {
 }
 
 function CheckinPanel({ checkin, onChanged, onError }) {
-  const { tr } = usePageTranslation();
+  const { tr, trf } = usePageTranslation();
   const [busy, setBusy] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const adjustJobKey = 'nutrismart_plan_adjust_job';
@@ -496,7 +496,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
           <p className="text-sm font-medium text-ink-2">{checkin.start_date} → {checkin.period_end}</p>
         </div>
         <span className="rounded-full bg-paper-3 px-3 py-1 text-xs font-semibold text-ink-2">
-          {checkin.display_status === 'UPCOMING' ? `Còn ${daysLeft} ngày` :
+          {checkin.display_status === 'UPCOMING' ? trf('Còn {0} ngày', daysLeft) :
             checkin.display_status === 'DUE' ? tr("Đến hạn") :
               checkin.display_status === 'OVERDUE' ? tr("Quá hạn") :
                 checkin.display_status === 'COMPLETED' ? tr("Đã hoàn tất") : checkin.display_status}

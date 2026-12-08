@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
+import { localizeFoodName, localizePlanWarning } from '../lib/planText.js';
 import { Btn } from './ui.jsx';
 
 export default function CustomPlanMeal({ planId, date, slot, onApplied, initialName = '', analyzeMeal, saveMeal, saveLabel }) {
@@ -52,7 +52,7 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied, initialN
           <p className="text-xs text-ink-2">{t('AI ước tính thành phần. Hãy kiểm tra rồi kéo thanh để chỉnh gram.', 'AI estimates ingredients. Review them and adjust the gram sliders.', 'AI 估算食材。请核对并拖动滑块调整克数。')}</p>
           {items.map((item, index) => (
             <div key={index} className={`rounded-md bg-paper-3 p-3 text-sm ${item.removed ? 'opacity-60' : ''}`}>
-              <span className="flex justify-between gap-2"><span className={item.removed ? 'line-through' : ''}>{localizePlanText(item.name, lang)}</span><strong>{item.removed ? 0 : item.grams} g</strong></span>
+              <span className="flex justify-between gap-2"><span className={item.removed ? 'line-through' : ''}>{localizeFoodName(item.name, lang)}</span><strong>{item.removed ? 0 : item.grams} g</strong></span>
               <input type="range" min="1" max="3000" step="1" value={item.grams} disabled={busy || item.removed}
                 aria-label={`${item.name} (g)`}
                 className="mt-2 w-full accent-green-700"

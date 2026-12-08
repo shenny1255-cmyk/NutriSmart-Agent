@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { usePageTranslation } from '../lib/pageTranslations.js';
+import { localizeFoodName } from '../lib/planText.js';
 import { CalendarDays, FileDown } from 'lucide-react';
 import { exportProgramPdf, buildProgramRows, exerciseLines } from '../lib/programExport.js';
 
@@ -47,7 +48,7 @@ export function programRange(plan) {
 export default function ProgramOverview({
   plan, today, activeDate, onPick, checkedByDate, statusByDate, totalItems, renderDetail,
 }) {
-  const { tr, trf } = usePageTranslation();
+  const { tr, trf, lang } = usePageTranslation();
   const [showAll, setShowAll] = useState(false);
   const [printError, setPrintError] = useState(false);
   const [showMenus, setShowMenus] = useState(false);
@@ -144,9 +145,9 @@ export default function ProgramOverview({
                   <span className="text-accent-strong">{row.totalKcal} kcal</span>
                 </button>
                 <ul className="mt-1 space-y-0.5 text-xs text-ink-2">
-                  {row.meals.slice(0, 3).map((meal, i) => <li key={i}>{meal.name} · {meal.kcal} kcal</li>)}
+                  {row.meals.slice(0, 3).map((meal, i) => <li key={i}>{localizeFoodName(meal.name, lang)} · {meal.kcal} kcal</li>)}
                   {row.meals.length === 0 && <li>—</li>}
-                  {row.exercise && <li className="font-medium">{tr('Vận động')}: {exerciseLines(row.exercise).join(' · ').replace(': ·', ':')}</li>}
+                  {row.exercise && <li className="font-medium">{tr('Vận động')}: {exerciseLines(row.exercise).map((line) => localizeFoodName(line, lang)).join(' · ').replace(': ·', ':')}</li>}
                 </ul>
               </li>
             ))}

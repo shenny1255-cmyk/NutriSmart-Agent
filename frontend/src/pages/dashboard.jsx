@@ -32,6 +32,9 @@ export default function Dashboard() {
   const [notifications, setNotifications] = useState([]);
   const [currentDate, setCurrentDate] = useState(getLocalDateString());
   const [plan, setPlan] = useState(null);
+  // null: chưa biết; false: chưa có lộ trình (backend trả 404). Không xóa khi làm mới để nút không nhấp nháy.
+  const [hasPlan, setHasPlan] = useState(null);
+  const planLabel = hasPlan === null ? 'Lộ trình' : hasPlan ? 'Xem lộ trình' : 'Tạo lộ trình';
   const [mealClock, setMealClock] = useState(() => vnClock());
   const nextMeal = nextPlannedMeal(plan, mealClock);
 
@@ -43,9 +46,9 @@ export default function Dashboard() {
       setMealClock(vnClock());
       setPlan(null); // Never keep an unverified recommendation while fetching access again.
       api.activePlan().then(result => {
-        if (alive && requestId === sequence) setPlan(result);
-      }).catch(() => {
-        if (alive && requestId === sequence) setPlan(null);
+        if (alive && requestId === sequence) { setPlan(result); setHasPlan(Boolean(result)); }
+      }).catch((error) => {
+        if (alive && requestId === sequence) { setPlan(null); if (error.status === 404) setHasPlan(false); }
       });
     };
     const onVisible = () => { if (!document.hidden) refresh(); };
@@ -353,9 +356,9 @@ export default function Dashboard() {
           <Link
             to="/plan"
             className={`${nextMeal ? 'mt-5' : 'my-auto'} flex w-full items-center justify-between rounded-lg bg-accent-soft px-3 py-3 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
-            aria-label={translate('Xem lộ trình')}
+            aria-label={translate(planLabel)}
           >
-            <span>{translate('Xem lộ trình')}</span>
+            <span>{translate(planLabel)}</span>
             <ChevronRight size={14} />
           </Link>
         </div>

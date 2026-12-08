@@ -1,6 +1,7 @@
 import { usePreferences } from './preferences.jsx';
 import { extraDictionary } from './localizationV3.js';
 import { authDictionary } from './authTranslations.js';
+import { useMachineNames } from './machineNames.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
@@ -8,6 +9,60 @@ export const pageDictionary = {
   "Bữa phụ · tùy chọn": ["Snack · optional", "加餐 · 可选"],
   "Bữa phụ không bắt buộc; bỏ qua không ảnh hưởng kết quả hoàn thành ngày.": ["Snacks are optional; skipping one does not affect daily completion.", "加餐为可选，跳过不影响当天完成情况。"],
   ...authDictionary,
+  "Tên có dấu ≈ là máy dịch, tên gốc nằm trong ngoặc.": ["Names marked ≈ are machine translated; the original is in brackets.", "带 ≈ 的名称为机器翻译，括号内为原文。"],
+  "Chờ duyệt": ["Awaiting review", "待审核"],
+  "Đã duyệt": ["Approved", "已审核"],
+  "Còn {0} ngày": ["{0} days left", "还剩 {0} 天"],
+  "Nguồn khuyến nghị": ["Recommendation source", "建议来源"],
+  "Bảng thực phẩm": ["Food composition table", "食物成分表"],
+  "Xem nguồn": ["View source", "查看来源"],
+  "Bạn thích": ["Your favourite", "你喜欢的"],
+  "Sức mạnh": ["Strength", "力量"],
+  "Thăng bằng": ["Balance", "平衡"],
+  "Bổ trợ": ["Supplementary", "辅助"],
+  "Ngày nghỉ": ["Rest day", "休息日"],
+  "Cơ thể cần hồi phục. Hôm nay không cần tick vận động; đi lại nhẹ nhàng nếu bạn muốn.": ["Your body needs to recover. No workout to tick off today; take a gentle walk if you like.", "身体需要恢复。今天无需打卡运动，愿意的话可以轻松走走。"],
+  "Kế hoạch vận động": ["Exercise plan", "运动计划"],
+  "buổi tập/tuần": ["sessions/week", "次训练/周"],
+  "phút ở tuần cuối": ["minutes in the final week", "分钟（最后一周）"],
+  "thời lượng cho môn bạn thích": ["of time on your favourite activities", "的时间用于你喜欢的运动"],
+  "Món này có thể lặp lại ở nhiều ngày. Bạn muốn áp dụng thế nào?": ["This meal may repeat on several days. How do you want to apply the change?", "这道菜可能在多天重复。你想如何应用更改？"],
+  "Chỉ đổi riêng ngày này": ["Change this day only", "仅更改这一天"],
+  "Áp dụng cho tất cả các ngày có món này (từ hôm nay)": ["Apply to every day with this meal (from today)", "应用到含此菜的所有日期（从今天起）"],
+  "Đã đổi": ["Replaced", "已更换"],
+  "Có": ["There are", "有"],
+  "Xem danh sách": ["View list", "查看列表"],
+  "Tổng calo thực đơn đề xuất": ["Suggested menu total calories", "推荐餐单总热量"],
+  "Tập nhẹ (không bắt buộc)": ["Light exercise (optional)", "轻量运动（可选）"],
+  "tuần": ["weeks", "周"],
+  "Kết thúc sớm hoặc hoàn thành chương trình sẽ cần nhập cân nặng hiện tại.": ["Ending early or completing the programme requires your current weight.", "提前结束或完成计划时需要输入当前体重。"],
+  "Đổi thời gian": ["Change duration", "更改时长"],
+  "Kết thúc chương trình": ["End programme", "结束计划"],
+  "Đổi thời gian lộ trình": ["Change plan duration", "更改计划时长"],
+  "Gửi Expert duyệt": ["Send to expert for review", "提交专家审核"],
+  "Mục tiêu giữ nguyên. Nhập lại cân nặng hiện tại để hệ thống cộng dồn tiến độ và tính lại cho thời gian còn lại. Trong lúc chờ duyệt bạn vẫn chạy lộ trình hiện tại.": ["Your goal stays the same. Enter your current weight so progress is carried over and the remaining time is recalculated. Your current plan keeps running while the change is reviewed.", "目标保持不变。请重新输入当前体重，系统会累计进度并重新计算剩余时间。审核期间继续执行当前计划。"],
+  "Số tuần còn lại": ["Weeks remaining", "剩余周数"],
+  "Gợi ý hệ thống:": ["System suggestion:", "系统建议："],
+  "tối thiểu": ["at least", "至少"],
+  "Tôi chấp nhận rủi ro": ["I accept the risk", "我接受风险"],
+  "Mức đỏ: không thể đổi thời gian.": ["Red level: the duration cannot be changed.", "红色级别：无法更改时长。"],
+  "Vẫn dừng": ["Stop anyway", "仍要停止"],
+  "Chương trình hiện tại tiếp tục được áp dụng. Bản nháp AI chỉ thay thế chương trình này sau khi Expert phê duyệt.": ["Your current programme stays in effect. The AI draft replaces it only after an expert approves.", "当前计划继续执行。AI 草案须经专家批准后才会替换它。"],
+  "Cân nặng mục tiêu (kg)": ["Target weight (kg)", "目标体重（公斤）"],
+  "Thấp hơn cân nặng hiện tại": ["Lower than your current weight", "低于当前体重"],
+  "Cao hơn cân nặng hiện tại": ["Higher than your current weight", "高于当前体重"],
+  "Thời gian mong muốn (tuần, tối thiểu 1)": ["Desired duration (weeks, at least 1)", "期望时长（周，至少 1）"],
+  "Mức độ phù hợp.": ["Suitable level.", "强度合适。"],
+  "Dùng gợi ý": ["Use suggestion", "采用建议"],
+  "Mức đỏ: hệ thống không cho tạo lộ trình. Hãy tăng số tuần hoặc điều chỉnh cân nặng mục tiêu.": ["Red level: the plan cannot be created. Add more weeks or adjust your target weight.", "红色级别：无法生成计划。请增加周数或调整目标体重。"],
+  "Đã bỏ": ["Removed", "已去除"],
+  "Bạn đã bỏ bữa này. Hôm nay chỉ tính hoàn thành nếu bữa phụ bù đủ năng lượng.": ["You skipped this meal. Today counts as complete only if snacks make up the energy.", "你跳过了这餐。只有加餐补足热量，今天才算完成。"],
+  "Hủy bỏ bữa": ["Undo skip", "取消跳过"],
+  "Bỏ bữa": ["Skip meal", "跳过这餐"],
+  "Lộ trình dinh dưỡng": ["Nutrition plan", "营养计划"],
+  "Xuất PDF toàn bộ lộ trình": ["Export the whole plan as PDF", "将整个计划导出为 PDF"],
+  "Thực đơn của cả lộ trình": ["Menu for the whole plan", "整个计划的餐单"],
+  "Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên của trang này rồi chọn Lưu dưới dạng PDF.": ["Your browser blocked the print window. Allow pop-ups for this page, then choose Save as PDF.", "浏览器拦截了打印窗口。请允许本页面弹窗，然后选择“另存为 PDF”。"],
   "Thông tin công việc": ["Work information", "工作信息"],
   "Mã nhân viên": ["Staff code", "员工编号"],
   "Chuyên môn": ["Specialization", "专业领域"],
@@ -463,6 +518,7 @@ export const pageDictionary = {
 
 export function usePageTranslation() {
   const { lang, t } = usePreferences();
+  useMachineNames(); // vẽ lại khi có thêm bản dịch tên món
   const tr = (value) => lang === 'vi' || typeof value !== 'string' ? value : ((Object.hasOwn(extraDictionary, value) ? extraDictionary[value][lang === 'en' ? 0 : 1] : undefined) ?? (Object.hasOwn(pageDictionary, value) ? pageDictionary[value][lang === 'en' ? 0 : 1] : undefined) ?? t(value));
   const trf = (key, ...values) => tr(key).replace(/\{(\d+)\}/g, (match, index) => values[Number(index)] ?? match);
   return { tr, trf, lang, locale: ({ vi: 'vi-VN', en: 'en-US', zh: 'zh-CN' })[lang] || 'vi-VN' };

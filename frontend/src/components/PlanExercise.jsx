@@ -2,7 +2,7 @@
 import { BedDouble } from 'lucide-react';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { usePreferences } from '../lib/preferences.jsx';
-import { localizePlanText } from '../lib/planText.js';
+import { localizeFoodName } from '../lib/planText.js';
 import SourceButton from './SourceButton.jsx';
 
 const SOURCE_LABELS = {
@@ -34,7 +34,7 @@ export function PlanExerciseDetails({ exercise, sources }) {
         {activities.map((item, index) => (
           <li key={index} className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              {localizePlanText(item.name, lang)}
+              {localizeFoodName(item.name, lang)}
               <span className="ml-2 rounded-full bg-paper-2 px-2 py-0.5 text-xs text-muted">
                 {item.favorite ? tr('Bạn thích') : item.kind === 'STRENGTH' ? tr('Sức mạnh') : item.kind === 'BALANCE' ? tr('Thăng bằng') : tr('Bổ trợ')}
               </span>

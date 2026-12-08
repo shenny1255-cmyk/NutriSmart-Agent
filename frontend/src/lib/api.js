@@ -286,6 +286,7 @@ export const api = {
     return request('/expert/documents/upload', { method: 'POST', body: fd, isForm: true });
   },
   // Chuyên gia sửa bản nháp / bài bị từ chối, rồi bấm Gửi duyệt để chuyển sang Admin
+  translateFoodNames: (language, names) => request('/food-names/translate', { method: 'POST', body: { language, names } }),
   updateDoc: (id, payload) => request(`/expert/documents/${id}`, { method: 'PUT', body: payload }),
   submitDoc: (id) => request(`/expert/documents/${id}/submit`, { method: 'POST' }),
   // Tách chữ, tiêu đề mục, ảnh từ file PDF/Word/TXT/Markdown để soạn tiếp trước khi gửi duyệt

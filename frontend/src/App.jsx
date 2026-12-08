@@ -166,12 +166,12 @@ function Shell() {
   const logoutButton = (compact = false) => (
     <button
       onClick={() => setConfirmLogout(true)}
-      aria-label="Đăng xuất"
-      title={compact ? 'Đăng xuất' : undefined}
+      aria-label={t('Đăng xuất')}
+      title={compact ? t('Đăng xuất') : undefined}
       className={`flex min-h-11 shrink-0 items-center rounded-lg py-2.5 text-sm font-medium text-[#dcefe6] transition-colors duration-short hover:bg-white/10 hover:text-white ${compact ? 'justify-center px-2' : 'gap-3 px-3'}`}
     >
       <LogOut size={18} className="shrink-0" />
-      {!compact && <span>Đăng xuất</span>}
+      {!compact && <span>{t('Đăng xuất')}</span>}
     </button>
   );
 

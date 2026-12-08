@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { planDayIndex } from '../lib/planCalendar.js';
-import { localizePlanText } from '../lib/planText.js';
+import { localizeFoodName, localizePlanText } from '../lib/planText.js';
 import PlanDailyNutrition from './PlanDailyNutrition.jsx';
 import PlanMealSwap, { PlanMealImage, PlanMealNutrition } from './PlanMealSwap.jsx';
 import PlanSnacks from './PlanSnacks.jsx';
@@ -918,6 +918,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       <div>
                         <h3 className="font-display font-semibold">{activeDate === todayKey() ? tr("Hôm nay") : tr("Ngày")} · {fullDateLabel(activeDate)}</h3>
                         <p className="text-sm font-medium text-ink-2">{tr("Thực đơn theo từng ngày và thời lượng đợt đã chọn.")}</p>
+                        {lang !== 'vi' && <p className="text-xs text-muted">{tr('Tên có dấu ≈ là máy dịch, tên gốc nằm trong ngoặc.')}</p>}
                         {(day.meals || []).length > 0 && (
                           <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-bold text-accent-strong">
                             {tr("Tổng calo thực đơn đề xuất")}: {(day.meals || []).slice(0, 3).reduce((sum, meal) => sum + (Number(meal.kcal) || 0), 0)} kcal
@@ -988,7 +989,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         fromDiary={checkedItems.includes(`meal:${index}`) && diaryItems.includes(`meal:${index}`)}
                         disabled={progressLocked}
                         onToggle={() => toggleItem(`meal:${index}`)}
-                        title={localizePlanText(meal.name, lang)}
+                        title={localizeFoodName(meal.name, lang)}
                         tag={meal.optional || /phụ|snack/i.test(meal.type || '') ? tr('Bữa phụ · tùy chọn') : localizePlanText(meal.type, lang)}
                         trailing={`${meal.kcal} kcal`}
                         meal={meal}
@@ -1016,7 +1017,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           subtitle={progressHint}
                           disabled={progressLocked}
                           onToggle={() => toggleItem('exercise')}
-                          title={localizePlanText(exercise.name, lang)}
+                          title={localizeFoodName(exercise.name, lang)}
                           tag={day.exercise.optional ? tr('Tập nhẹ (không bắt buộc)') : tr("Vận động")}
                           extra={<PlanExerciseDetails exercise={day.exercise} sources={plan.content?.exercise_meta?.sources} />}
                           trailing={[
@@ -1551,7 +1552,7 @@ function SummaryMetric({ label, value }) {
 }
 
 function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap, onSkip, skipped, extra }) {
-  const { tr } = usePageTranslation();
+  const { tr, lang } = usePageTranslation();
   return (
     <li className="relative py-1">
       <span className="absolute -left-[1.72rem] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-paper-2 bg-rule" />
@@ -1576,7 +1577,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
           <span className="block text-sm font-semibold uppercase tracking-wide text-ink-2">{tag}</span>
           <span className={`block text-sm ${checked ? 'font-medium text-muted line-through' : 'font-semibold text-ink'}`}>{title}</span>
           {meal && <PlanMealNutrition meal={meal} />}
-          {!!meal?.removed?.length && <span className="block text-xs text-ink-2">{tr('Đã bỏ')}: {meal.removed.join(', ')}</span>}
+          {!!meal?.removed?.length && <span className="block text-xs text-ink-2">{tr('Đã bỏ')}: {meal.removed.map((item) => localizeFoodName(item, lang)).join(', ')}</span>}
           {subtitle && (
             <span className="mt-0.5 block text-xs font-medium text-ink-2 [font-variant-numeric:tabular-nums]">
               {subtitle}

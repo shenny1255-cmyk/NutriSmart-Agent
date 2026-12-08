@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookOpenCheck } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Btn, Modal } from './ui.jsx';
+import { usePageTranslation } from '../lib/pageTranslations.js';
 
 // Tô sáng đoạn highlight trong nội dung nguồn tài liệu nội bộ.
 function Highlighted({ text, highlight, markRef }) {
@@ -23,6 +24,7 @@ function Highlighted({ text, highlight, markRef }) {
 // và trỏ thẳng sang bài viết tương ứng trong Kho bài viết (không dẫn link ngoài).
 export default function SourceButton({ sourceId, label = 'Xem nguồn', className = '' }) {
   const navigate = useNavigate();
+  const { tr } = usePageTranslation();
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState(null);
   const [error, setError] = useState('');
@@ -64,7 +66,7 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
     <>
       <button type="button" onClick={show}
         className={`inline-flex items-center gap-1 text-xs font-semibold text-accent-strong underline underline-offset-2 hover:text-accent ${className}`}>
-        <BookOpenCheck size={13} aria-hidden="true" />{label}
+        <BookOpenCheck size={13} aria-hidden="true" />{tr(label)}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} icon={<BookOpenCheck size={20} />} title={source?.title || 'Nguồn tài liệu'}
         footer={<>
