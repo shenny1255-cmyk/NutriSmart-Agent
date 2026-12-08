@@ -233,9 +233,10 @@ def test_sinh_lai_dung_ngay_loi_va_chan_thieu_trung_sai_day_index(monkeypatch):
         target=1500,
         exercises_catalog=[{"name": "Đi bộ", "met": 3.5}],
     )
-    assert res["days"][0] == good_7[0]
+    # Vận động do quy tắc xếp lịch quyết định; thực đơn các ngày không lỗi phải giữ nguyên.
+    assert res["days"][0]["meals"] == good_7[0]["meals"]
     assert res["days"][1]["meals"][0]["name"] == "Cháo yến mạch [60g yến mạch, 250ml nước]"
-    assert res["days"][2] == good_7[2]
+    assert res["days"][2]["meals"] == good_7[2]["meals"]
 
     # Case B: _llm_partial_days nhận JSON thiếu / trùng / sai day_index -> trả None (fallback)
     monkeypatch.setattr(plan_generator, "_llm_partial_days", orig_partial)

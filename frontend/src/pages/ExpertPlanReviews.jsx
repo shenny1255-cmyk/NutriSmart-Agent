@@ -136,8 +136,8 @@ export default function ExpertPlanReviews() {
           })),
           exercise: {
             name: String(d.exercise?.name || '').trim(),
-            duration_min: Math.max(1, Math.round(Number(d.exercise?.duration_min) || 30)),
-            calories_kcal: Math.max(1, Math.round(Number(d.exercise?.calories_kcal) || 120)),
+            duration_min: Math.max(0, Math.round(Number(d.exercise?.duration_min ?? 30) || 0)),
+            calories_kcal: Math.max(0, Math.round(Number(d.exercise?.calories_kcal ?? 120) || 0)),
           },
           note: d.note || null,
         })),

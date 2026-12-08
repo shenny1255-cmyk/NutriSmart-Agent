@@ -168,6 +168,7 @@ def gather_context(db: Session, user: User, tracking_days: int = 7) -> dict:
         )
         ctx["profile"] = {
             "goal": info.goal,
+            "activity_level_id": info.activity_level_id,
             "gender": info.gender,
             "age": age,
             "height_cm": metric.height_cm if metric else None,

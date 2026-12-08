@@ -16,6 +16,7 @@ from app.config import settings
 from app.models import Exercise, NutritionPlan, User
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services import ollama_client, guardrails, llm, food_preferences  # ollama_client: test monkeypatch qua module này
+from app.services import exercise_schedule
 from app.services.nutrition_context import gather_context, tracking_summary
 
 logger = logging.getLogger(__name__)
@@ -622,7 +623,13 @@ def _guard_profile_from_data(profile_data: dict, target: int) -> guardrails.Guar
     )
 
 
-def generate_content_with_repair(
+def generate_content_with_repair(**kwargs) -> dict:
+    """Sinh thực đơn rồi xếp lịch vận động theo mục tiêu, sở thích và thể trạng."""
+    content = _generate_meal_content(**kwargs)
+    return exercise_schedule.apply(content, kwargs.get("profile_data") or {}, kwargs.get("exercises_catalog"))
+
+
+def _generate_meal_content(
     *,
     profile_data: dict,
     target: int,
@@ -1013,6 +1020,8 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
                     and sum(float(meal.get('kcal') or 0) for meal in day['meals']) + float(snack['kcal']) <= target * 1.2]
             if safe:
                 day['meals'].append({**safe[index % len(safe)], 'type':'Phụ', 'optional':True})
+    # Xếp lại trên toàn chương trình để có ngày nghỉ và tăng dần thời lượng.
+    exercise_schedule.apply(result, profile_data, exercises_catalog)
     ok, reasons, sanitized = guardrails.validate_plan_for_activation(result, prof, target_kcal=target,
         exercises_catalog=exercises_catalog, weight_kg=profile_data.get('weight_kg'),
         check_deviation=True, allow_exercise_fallback=False)
@@ -1025,4 +1034,4 @@ def generate_program_content(*, program_days, profile_data, target, note=None, t
         fallback_used=any_fallback,
         reasons=pref_reasons,
     )
-    return sanitized
+    return exercise_schedule.apply(sanitized, profile_data, exercises_catalog)

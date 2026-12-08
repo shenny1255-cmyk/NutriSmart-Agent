@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { CalendarDays, FileDown } from 'lucide-react';
-import { exportProgramPdf, buildProgramRows } from '../lib/programExport.js';
+import { exportProgramPdf, buildProgramRows, exerciseLines } from '../lib/programExport.js';
 
 const PERIOD_DAYS = 14;
 
@@ -146,6 +146,7 @@ export default function ProgramOverview({
                 <ul className="mt-1 space-y-0.5 text-xs text-ink-2">
                   {row.meals.slice(0, 3).map((meal, i) => <li key={i}>{meal.name} · {meal.kcal} kcal</li>)}
                   {row.meals.length === 0 && <li>—</li>}
+                  {row.exercise && <li className="font-medium">{tr('Vận động')}: {exerciseLines(row.exercise).join(' · ').replace(': ·', ':')}</li>}
                 </ul>
               </li>
             ))}
