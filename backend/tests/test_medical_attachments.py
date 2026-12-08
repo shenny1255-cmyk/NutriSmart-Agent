@@ -8,7 +8,9 @@ from app.services import medical_documents as m
 
 def image_bytes():
     out = io.BytesIO()
-    Image.new('RGB', (50, 60), 'white').save(out, 'PNG')
+    img = Image.new('RGB', (400, 500), 'white')
+    img.paste('black', (40, 40, 360, 120))  # phải có nội dung: ảnh trống bị từ chối
+    img.save(out, 'PNG')
     return out.getvalue()
 
 

@@ -3,7 +3,7 @@ import { usePageTranslation } from '../lib/pageTranslations.js';
 // Trang đọc bài viết kiểu báo: tiêu đề lớn, đoạn mở đầu, dòng tác giả/duyệt, ảnh bìa có chú thích,
 // mục lục, thân bài chữ có chân, nguồn và kiểm duyệt, bài đọc tiếp.
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { api, mediaUrl } from '../lib/api.js';
 import { Alert } from '../components/ui.jsx';
@@ -27,6 +27,7 @@ function formatDate(value, locale) {
 export default function ArticleDetail() {
   const { tr, lang, locale, trf } = usePageTranslation();
   const { id } = useParams();
+  const highlight = useLocation().state?.highlight || '';
   const [article, setArticle] = useState(null);
   const { data: translated, note } = useArticleTranslation(article, 'full');
   const [original, setOriginal] = useState(false);
@@ -56,6 +57,21 @@ export default function ArticleDetail() {
         : e.message || 'Không tải được bài viết.'));
     return () => { active = false; };
   }, [id]);
+
+  // Đến từ nút "Xem nguồn": tô sáng và cuộn tới đúng đoạn được trích dẫn.
+  useEffect(() => {
+    if (!article || !highlight) return undefined;
+    const squash = (text) => (text || '').replace(/\s+/g, ' ').trim();
+    const wanted = squash(highlight).slice(0, 60);
+    const timer = window.setTimeout(() => {
+      const blocks = [...document.querySelectorAll('.nutri-article-body p, .nutri-article-body li')];
+      const found = blocks.find((el) => squash(el.textContent).includes(wanted));
+      if (!found) return;
+      found.classList.add('rounded-sm', 'bg-warning-soft', 'px-2');
+      found.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [article, highlight, translated]);
 
   function pickSize(key) {
     setSize(key);
@@ -123,7 +139,7 @@ export default function ArticleDetail() {
             )}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-rule-2 py-3.5">
               <div className="min-w-0 text-sm leading-snug">
-                {/^https?:\/\//i.test(article.source_url || "") && <a className="text-accent-strong underline break-words" href={article.source_url} target="_blank" rel="noopener noreferrer">{tr("Đọc bài gốc ↗")}</a>}
+                <p className="text-ink [overflow-wrap:anywhere]">{article.citation_line}</p>
                 {approved && <p className="text-ink-2">{trf('Chuyên gia duyệt ngày {0}', approved)}</p>}
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent-strong">
@@ -173,17 +189,11 @@ export default function ArticleDetail() {
                 : <p className="text-base italic text-muted">{tr("Bài viết này chưa có nội dung văn bản.")}</p>}
 
               <section className="space-y-1 rounded-md bg-paper-3 px-4 py-3.5 font-body text-sm leading-relaxed">
-                {article.source_citation ? (
-                  <div className="space-y-0.5 text-ink-2">
-                    <p><strong>{tr('Nguồn')}:</strong>{' '}<cite>{article.source_citation.title}</cite>{article.source_citation.year ? ` (${article.source_citation.year})` : ''}</p>
-                    {article.source_citation.section && <p><strong>{tr('Mục')}:</strong>{' '}{article.source_citation.section}</p>}
-                    {article.source_citation.author && <p><strong>{tr('Tác giả')}:</strong>{' '}{article.source_citation.author}</p>}
-                  </div>
-                ) : (
                 <p className="text-ink-2"><strong>{tr('Nguồn')}:</strong>{' '}
-                  {/^https?:\/\//i.test(article.source_url || "") ? <a className="break-all text-accent-strong underline" href={article.source_url} target="_blank" rel="noopener noreferrer">{article.source_url}</a> : (article.display_source || tr('Kho nguồn nội bộ HealthyRoute'))}
+                  <cite className="not-italic">{article.citation_line || article.display_source || tr('Kho nguồn nội bộ HealthyRoute')}</cite>
+                  {article.source_citation?.year ? ` (${article.source_citation.year})` : ''}
                 </p>
-                )}
+                {article.source_citation?.section && <p className="text-ink-2"><strong>{tr('Mục')}:</strong>{' '}{article.source_citation.section}</p>}
               </section>
 
               <p className="border-t border-rule-2 pt-4 font-body text-sm text-muted">

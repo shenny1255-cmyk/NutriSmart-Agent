@@ -74,10 +74,12 @@ async function request(path, { method = 'GET', body, isForm, blob = false } = {}
 export const api = {
   sourceOriginal: (id) => request(`/sources/${id}/original`, {blob: true}),
   medicalDocuments: () => request('/medical/documents'),
-  uploadMedicalDocument: (file) => {
-    const fd = new FormData(); fd.append('file', file);
-    return request('/medical/documents', {method: 'POST', body: fd, isForm: true});
+  uploadMedicalDocuments: (files) => {
+    const fd = new FormData(); files.forEach((file) => fd.append('files', file));
+    return request('/medical/documents/batch', {method: 'POST', body: fd, isForm: true});
   },
+  medicalFindings: () => request('/medical/findings'),
+  medicalDocumentContent: (id) => request(`/medical/documents/${id}/content`, {blob: true}),
   extractMedicalDocument: (id) => request(`/medical/documents/${id}/extract`, {method: 'POST'}),
   deleteMedicalDocument: (id) => request(`/medical/documents/${id}`, {method: 'DELETE'}),
   submitMedicalDocuments: (body) => request('/medical/submit', {method: 'POST', body}),
@@ -87,7 +89,7 @@ export const api = {
     const file = await request(`/medical/documents/${id}/content`, {blob: true});
     const url = URL.createObjectURL(file);
     const link = document.createElement('a'); link.href = url;
-    link.download = `medical-${id}.${file.type.includes('pdf') ? 'pdf' : file.type.includes('png') ? 'png' : 'jpg'}`;
+    link.download = `medical-${id}.${file.type.includes('pdf') ? 'pdf' : file.type.includes('png') ? 'png' : file.type.includes('webp') ? 'webp' : 'jpg'}`;
     document.body.appendChild(link); link.click(); link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
@@ -100,6 +102,8 @@ export const api = {
   favoriteFoodRules: () => request('/catalog/food-preference-rules'),
   dailySummary: (days = 7) => request(`/tracking/summary?days=${days}`),
   activePlan: () => request('/plans/active'),
+  planHistory: () => request('/plans/history'),
+  planHistoryDetail: (id) => request(`/plans/history/${id}`),
   analyzeCustomPlanMeal: (id, date, slot, name) => request(`/plans/${id}/days/${date}/meals/${slot}/analyze`, { method: 'POST', body: { name } }),
   saveCustomPlanMeal: (id, date, slot, body) => request(`/plans/${id}/days/${date}/meals/${slot}/custom`, { method: 'PUT', body }),
   planMealAlternatives: (id, date, slot) => request(`/plans/${id}/days/${date}/meals/${slot}/alternatives`),

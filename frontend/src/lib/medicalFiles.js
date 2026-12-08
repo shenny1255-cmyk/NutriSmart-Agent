@@ -2,16 +2,36 @@
 let staged = [];
 export const stageMedicalFiles = (files) => { staged = [...files]; };
 export const stagedMedicalFiles = () => [...staged];
+export const MEDICAL_BATCH = 10;
+
+// Gửi theo lô; tệp bị máy chủ từ chối được giữ lại để người dùng thay tệp khác.
 export async function uploadStagedMedicalFiles(api) {
+  const accepted = [];
+  const rejected = [];
+  const kept = [];
   while (staged.length) {
-    await api.uploadMedicalDocument(staged[0]);
-    staged = staged.slice(1);
+    const batch = staged.slice(0, MEDICAL_BATCH);
+    const result = await api.uploadMedicalDocuments(batch);
+    const names = result.rejected.map((item) => item.filename);
+    batch.forEach((file) => {
+      const at = names.indexOf(file.name);
+      if (at >= 0) { names.splice(at, 1); kept.push(file); }
+    });
+    accepted.push(...result.accepted);
+    rejected.push(...result.rejected);
+    staged = staged.slice(batch.length);
   }
+  staged = kept;
+  if (rejected.length) {
+    const message = rejected.map((item) => `${item.filename}: ${item.reason}`).join(' ');
+    throw Object.assign(new Error(message), {code: 'MEDICAL_FILES_REJECTED', accepted, rejected});
+  }
+  return accepted;
 }
 
 export function medicalFileError(files) {
-  if (files.length > 8) return 'limit';
-  if (files.some((f) => !/\.(pdf|jpe?g|png)$/i.test(f.name))) return 'type';
+  if (files.length > MEDICAL_BATCH) return 'limit';
+  if (files.some((f) => !/\.(pdf|jpe?g|png|webp)$/i.test(f.name))) return 'type';
   if (files.some((f) => !f.size || f.size > 10 * 1024 * 1024)) return 'size';
   return '';
 }

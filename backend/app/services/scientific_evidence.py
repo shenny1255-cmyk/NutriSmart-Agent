@@ -5,6 +5,8 @@ import json
 ROOT = Path(__file__).resolve().parents[2] / 'data' / 'scientific_sources'
 CATALOG_PATH = Path(__file__).resolve().parents[2] / 'data' / 'medical_sources_catalog.json'
 REVIEWED_AT = '2026-12-07'
+# Bài đọc bổ sung (tóm tắt từ MedlinePlus) cho kho bài viết và trợ lý AI; không gắn với quy tắc nào.
+LIBRARY_PATH = Path(__file__).resolve().parents[2] / 'data' / 'library_articles.json'
 
 # Mỗi hàng gồm: id, rule_code, phạm vi, nhà xuất bản, năm, URL tham chiếu (trống), nội dung đối chiếu.
 EVIDENCE = [
@@ -108,6 +110,30 @@ EVIDENCE = [
 ]
 
 
+# (id, rule_code, tiêu đề, nội dung). Đoạn đầu tiên là phần được tô sáng.
+_APP_RULES = [
+    ('duration-change', 'RULE_DURATION_CHANGE', 'Đổi thời lượng lộ trình quá gấp',
+     'Rút ngắn thời lượng làm mức tăng hoặc giảm cân mỗi tuần cao lên, nên hệ thống tính lại rủi ro cho số tuần còn lại.\n\n'
+     'Ngưỡng đang áp dụng:\n'
+     '- Giảm cân: tối đa 0,5 kg/tuần và 0,75% cân nặng là mức xanh; tới 1 kg/tuần và 1% là mức cam; cao hơn là mức đỏ.\n'
+     '- Tăng cân: tối đa 0,4 kg/tuần và 0,75% cân nặng là mức xanh; tới 0,75 kg/tuần và 1% là mức cam; cao hơn là mức đỏ.\n'
+     '- Mức đỏ không được đổi. Mức cam phải xác nhận chấp nhận rủi ro. Mọi yêu cầu đổi đều cần Expert duyệt.'),
+    ('goal-progress', 'RULE_GOAL_PROGRESS', 'Dừng chương trình khi chưa đạt mục tiêu',
+     'Chương trình được coi là đạt khi cân nặng hiện tại đã chạm cân nặng mục tiêu; mục tiêu duy trì cho phép lệch tối đa 1 kg.\n\n'
+     'Dừng sớm không xóa dữ liệu đã ghi. Chương trình được lưu trong Lịch sử lộ trình cùng kết quả đạt hoặc chưa đạt.'),
+    ('checkin-safety', 'RULE_CHECKIN_SAFETY', 'Dấu hiệu cần chú ý khi báo cáo tiến độ',
+     'Hệ thống đánh dấu khi cân nặng đổi hơn 4% trong một đợt, năng lượng ở mức thấp nhất, rất đói hoặc ngủ rất kém.\n\n'
+     'Hồ sơ theo chỉ định y tế luôn được nhắc trao đổi với chuyên gia trước khi thay đổi lộ trình. '
+     'Đây là quy tắc sàng lọc của ứng dụng, không phải chẩn đoán.'),
+    ('plan-checks', 'RULE_PLAN_CHECKS', 'Kiểm tra tự động trên thực đơn và lịch tập',
+     'Thực đơn chỉ được dùng khi qua kiểm tra cấu trúc ngày và bữa, mức năng lượng, dị ứng, nhóm món không ăn và chỉ định đã duyệt.\n\n'
+     'Khi một mục không đạt, hệ thống cảnh báo và yêu cầu sửa hoặc tạo lại. Kiểm tra tự động không thay thế đánh giá của chuyên viên.'),
+    ('ai-limits', 'RULE_AI_LIMITS', 'Giới hạn của kết quả do AI tạo',
+     'Nhận diện ảnh, khẩu phần ước tính và câu trả lời của trợ lý AI có thể sai, nhất là khi độ tin cậy thấp hoặc không có tài liệu đối chiếu.\n\n'
+     'Hãy kiểm tra lại tên món và khối lượng trước khi lưu. Không có cảnh báo không có nghĩa là món chắc chắn an toàn.'),
+]
+
+
 def _pick_manifest(manifest: dict, *keys: str) -> dict:
     for key in keys:
         if key and key in manifest:
@@ -152,6 +178,8 @@ def supplement(sources: dict[str, dict]) -> None:
                 topics=entry.get('topics', []),
                 title=entry['title'],
                 publisher=entry['publisher'],
+                author=entry.get('author', ''),
+                organization=entry.get('organization', ''),
                 year=entry.get('year', ''),
                 reference='',
                 content=entry['content'],
@@ -163,12 +191,27 @@ def supplement(sources: dict[str, dict]) -> None:
             for key in (doc_id, rule_code, *alias_ids):
                 sources[key] = {**base_record, 'id': key}
 
+    if LIBRARY_PATH.exists():
+        library = json.loads(LIBRARY_PATH.read_text(encoding='utf-8'))
+        for entry in library['articles']:
+            sources[entry['doc_id']] = dict(
+                entry, id=entry['doc_id'], rule_code=None, reference='',
+                checked_at=library['checked_at'], review_status='DOI_CHIEU_NGUON_GOC',
+            )
+
     # Quy tắc sản phẩm: theo dõi khi người dùng bỏ bữa.
     skip_content = (
         'Khi bỏ một bữa mà không ghi nhận thực phẩm thay thế, tổng năng lượng đã ghi giảm đúng bằng kcal của bữa đó. '
         'Ứng dụng không đánh dấu ngày hoàn thành khi thiếu bữa chính. '
         'Đây là quy tắc theo dõi, không phải bằng chứng rằng mọi trường hợp bỏ bữa đều gây ăn bù hay bệnh lý.'
     )
+    for sid, rule_code, title, content in _APP_RULES:
+        sources[sid] = dict(
+            id=sid, doc_id=f'RULE_{sid.upper().replace("-", "_")}', rule_code=rule_code, title=title,
+            publisher='HealthyRoute – quy tắc sản phẩm', year='2026', reference='', topics=[rule_code],
+            content=content, highlight=content.split('\n')[0], checked_at=REVIEWED_AT,
+            review_status='QUY_TAC_UNG_DUNG',
+        )
     sources['skipped-meals'] = dict(
         id='skipped-meals',
         doc_id='RULE_SKIPPED_MEALS',

@@ -57,8 +57,8 @@ function ArticleCard({ article, categories, isStaff, onUpdateCategory }) {
         {note && <p className="text-xs text-muted">{note}</p>}
         <p className="line-clamp-3 min-h-[4.5em] text-sm leading-relaxed text-ink-2">{translated?.excerpt || article.excerpt}</p>
         <div className="mt-auto flex items-center gap-2 border-t border-rule-2 pt-3 text-xs text-ink-2">
-          <span className="min-w-0 flex-1 truncate font-semibold text-ink">
-            {article.display_source || article.source_name || tr("Chưa rõ nguồn")}
+          <span className="min-w-0 flex-1 font-semibold text-ink [overflow-wrap:anywhere]">
+            {article.citation_line || article.display_source || tr("Chưa rõ nguồn")}
           </span>
           {approved && <span className="shrink-0">{approved}</span>}
         </div>

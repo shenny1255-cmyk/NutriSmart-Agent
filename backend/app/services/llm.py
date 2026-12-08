@@ -74,7 +74,11 @@ def _requires_local_for_medical(user, db=None) -> bool:
             is not None
         )
         if not has_directive:
-            return False
+            # Bệnh nền / dị ứng đọc từ giấy tờ y tế cũng là dữ liệu y tế, không tự gửi lên đám mây.
+            from app.services import medical_findings
+            record = medical_findings.record_findings(sess, uid)
+            if not (record["conditions"] or record["allergens"]):
+                return False
         return not consent.has_consent(sess, uid, "CLOUD_AI_MEDICAL")
     except SQLAlchemyError:
         # Fail-closed: nếu không kiểm tra được đồng ý y tế thì luôn giữ nội bộ, tuyệt đối không gửi Gemini

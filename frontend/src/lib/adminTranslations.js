@@ -1,6 +1,18 @@
 import { usePageTranslation } from './pageTranslations.js';
 
 const dictionary = {
+  "Tạo tài liệu": ["Create document", "创建资料"],
+  "Kho tài liệu": ["Document library", "资料库"],
+  "Tìm, lọc, xem trước, sửa và gửi duyệt các tài liệu đã tạo.": ["Search, filter, preview, edit and submit your documents.", "搜索、筛选、预览、修改并提交您创建的资料。"],
+  "Tìm theo tên tài liệu": ["Search by document title", "按资料标题搜索"],
+  "Nháp": ["Draft", "草稿"],
+  "Số tài liệu:": ["Documents:", "资料数："],
+  "Chọn tài liệu": ["Select document", "选择资料"],
+  "Tác giả:": ["Author:", "作者："],
+  "Số ký tự:": ["Characters:", "字符数："],
+  "Ngày tạo:": ["Created:", "创建日期："],
+  "Chưa rõ": ["Unknown", "未知"],
+  "Xem trước": ["Preview", "预览"],
   "Soạn hoặc tải tài liệu có nguồn rõ ràng, kiểm tra lại rồi bấm Gửi duyệt. Admin là người duyệt cuối.": ["Write or upload documents with clear sources, check them, then press Send for review. Admin gives the final approval.", "撰写或上传来源明确的资料，检查后点击“提交审核”。由管理员做最终审批。"],
   "Đã lưu nháp \"{0}\". Kiểm tra lại rồi bấm Gửi duyệt.": ["Draft \"{0}\" saved. Check it, then press Send for review.", "草稿“{0}”已保存。检查后请点击“提交审核”。"],
   "Đang sửa bài \"{0}\"": ["Editing \"{0}\"", "正在编辑“{0}”"],

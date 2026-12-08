@@ -40,7 +40,10 @@ _CITATION_KEYWORDS = (
 
 
 def id_for_citation(citation: str | None, code: str | None = None) -> str | None:
-    """Tìm nguồn nội bộ tương ứng với trích dẫn/mã cảnh báo (để hiện nút "Xem nguồn")."""
+    """Tìm nguồn nội bộ tương ứng với trích dẫn/mã cảnh báo (để hiện nút "Xem nguồn").
+
+    Mọi cảnh báo đều có nguồn: không khớp tài liệu y khoa nào thì dẫn tới quy tắc của ứng dụng.
+    """
     if code in ("KCAL_LOW", "TARGET_LOW"):
         return "min-energy-intake"
     if code == "ALLERGEN":
@@ -49,7 +52,11 @@ def id_for_citation(citation: str | None, code: str | None = None) -> str | None
     for keyword, sid in _CITATION_KEYWORDS:
         if keyword in text:
             return sid
-    return None
+    if code in ("LOW_CONFIDENCE", "NO_GROUNDING", "MULTILINGUAL_LIMIT"):
+        return "ai-limits"
+    if code in ("CONDITION", "KCAL_HIGH"):
+        return "meal-balanced" if code == "CONDITION" else "CALC_MACRO_VN"
+    return "plan-checks" if code else None
 
 
 def get_source(source_id: str) -> dict | None:
@@ -64,7 +71,9 @@ def get_source(source_id: str) -> dict | None:
 
 
 _MARKER = re.compile(r"^Kho nguồn nội bộ (?:HealthyRoute|NutriSmart) \[([^\]]+)\]$")
-_SECTION = re.compile(r",\s*(mục\s+[\w.]+)$", re.IGNORECASE)
+_SECTION = re.compile(r",\s*(mục\s+[^,]+)$", re.IGNORECASE)
+_GENERIC_SECTION = "mục khuyến nghị"
+COLLECTIVE_AUTHOR = "Tập thể biên soạn"
 # Với các viện thuộc NIH, phần sau dấu "–" là tên chuyên mục của trang, không phải tác giả.
 _NIH_PAGE = re.compile(r"^((?:NIDDK|NHLBI|NIMH) \(National Institutes of Health\)) – (.+)$")
 
@@ -75,14 +84,33 @@ def citation(source_name: str | None) -> dict | None:
     source = get_source(match[1]) if match else None
     if source is None:
         return None
-    author = str(source.get("publisher") or "").strip()
-    section = source.get("section")
-    if found := _SECTION.search(author):
-        author, section = author[:found.start()], section or found[1].capitalize()
-    elif found := _NIH_PAGE.match(author):
-        author, section = found[1], section or found[2]
-    return {"title": source["title"], "section": section or None, "author": author or None,
+    data = with_attribution(source)
+    # Tài liệu của tổ chức không có tác giả riêng thì "author" là chính tổ chức đó.
+    author = str(source.get("author") or "").strip() or data["organization"]
+    return {"title": source["title"], "section": data["section"], "author": author,
+            "organization": data["organization"], "citation_line": data["citation_line"],
             "year": source.get("year") or None}
+
+
+def citation_line(title: str, author: str | None, organization: str | None) -> str:
+    """Định dạng thống nhất: Tên bài viết — Tác giả — Tên nguồn / Tổ chức gốc."""
+    return " — ".join([title, (author or "").strip() or "Chưa rõ tác giả",
+                       (organization or "").strip() or "Chưa rõ nguồn"])
+
+
+def with_attribution(source: dict) -> dict:
+    """Bổ sung author / organization / section / citation_line cho một nguồn."""
+    organization = str(source.get("organization") or source.get("publisher") or "").strip()
+    section = source.get("section")
+    if found := _SECTION.search(organization):
+        organization = organization[:found.start()]
+        if found[1].casefold() != _GENERIC_SECTION:
+            section = section or found[1].capitalize()
+    elif found := _NIH_PAGE.match(organization):
+        organization, section = found[1], section or found[2]
+    author = str(source.get("author") or "").strip() or COLLECTIVE_AUTHOR
+    return {**source, "author": author, "organization": organization, "section": section or None,
+            "citation_line": citation_line(source["title"], author, organization)}
 
 
 def strip_internal_footer(text: str) -> str:
@@ -99,7 +127,7 @@ def list_sources() -> list[dict]:
         if key in seen:
             continue
         seen.add(key)
-        items.append({k: v for k, v in s.items() if k != "content"})
+        items.append({k: v for k, v in with_attribution(s).items() if k != "content"})
     return items
 
 
@@ -108,18 +136,18 @@ supplement(SOURCES)
 
 
 def seed_medical_sources(db, pending_demo: int = 0) -> int:
-    """Đồng bộ idempotent kho 23 tài liệu y khoa chuẩn vào bảng `documents`.
+    """Đồng bộ idempotent kho tài liệu nội bộ vào bảng `documents`.
 
     Chạy an toàn nhiều lần: chưa có thì thêm (`status='APPROVED'`), đã có thì cập nhật
     nội dung/tiêu đề khi catalog thay đổi mà không tạo trùng lặp.
     """
     from datetime import datetime, timezone
-    from app.models import Document
+    from app.models import DocCategory, Document
 
     unique_rows: list[dict] = []
     seen: set[str] = set()
     for src in SOURCES.values():
-        if src.get("review_status") != "DOI_CHIEU_NGUON_GOC":
+        if src.get("review_status") not in ("DOI_CHIEU_NGUON_GOC", "QUY_TAC_UNG_DUNG"):
             continue
         key = src.get("doc_id") or src["id"]
         if key in seen:
@@ -164,8 +192,12 @@ def seed_medical_sources(db, pending_demo: int = 0) -> int:
             continue
 
         status = "PENDING" if idx >= pending_cutoff else "APPROVED"
+        category = None
+        if source.get("category_slug"):
+            category = db.query(DocCategory).filter(DocCategory.slug == source["category_slug"]).first()
         db.add(
             Document(
+                category_id=category.id if category else None,
                 title=source["title"],
                 summary=summary_text,
                 source_name=marker,

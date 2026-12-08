@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import DurationRequests from '../components/DurationRequests.jsx';
 import {
   AlertTriangle, CheckCircle2, ClipboardCheck, Save, ShieldCheck, Sparkles, UtensilsCrossed, XCircle,
 } from 'lucide-react';
@@ -11,6 +13,7 @@ const TABS = [
   { key: 'ACTIVE', label: 'Đã kích hoạt' },
   { key: 'CANCELLED', label: 'Đã yêu cầu tạo lại' },
   { key: 'ALL', label: 'Tất cả' },
+  { key: 'DURATION', label: 'Đổi thời lượng' },
 ];
 
 const STATUS_LABELS = {
@@ -39,7 +42,8 @@ const GOAL_LABELS = {
 
 export default function ExpertPlanReviews() {
   const { trAdmin, adminLocale } = useAdminTranslation();
-  const [statusTab, setStatusTab] = useState('PENDING_EXPERT_REVIEW');
+  const [searchParams] = useSearchParams();
+  const [statusTab, setStatusTab] = useState(searchParams.get('tab') === 'duration' ? 'DURATION' : 'PENDING_EXPERT_REVIEW');
   const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -83,7 +87,7 @@ export default function ExpertPlanReviews() {
   useEffect(() => {
     setSelectedId(null);
     setDetail(null);
-    loadList(statusTab);
+    if (statusTab !== 'DURATION') loadList(statusTab);
   }, [statusTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDetail(id) {
@@ -242,6 +246,7 @@ export default function ExpertPlanReviews() {
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
       {error && <Alert tone="danger">{trAdmin(error)}</Alert>}
 
+      {statusTab === 'DURATION' ? <DurationRequests /> : (
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Cột trái: Danh sách lộ trình */}
         <div className="space-y-3 lg:col-span-4">
@@ -595,6 +600,7 @@ export default function ExpertPlanReviews() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

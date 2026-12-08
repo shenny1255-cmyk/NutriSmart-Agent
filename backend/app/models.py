@@ -383,6 +383,26 @@ class Document(Base):
     created_at       = Column(DateTime(timezone=True), server_default=func.now())
     deleted_at       = Column(DateTime(timezone=True))
 
+    uploader         = relationship("User", foreign_keys=[uploaded_by])
+
+    @property
+    def author_name(self) -> str | None:
+        """Tên hiển thị là "Tác giả": bài kho nguồn nội bộ lấy tác giả gốc, bài khác lấy người đăng."""
+        if internal := self._internal_citation():
+            return internal["author"]
+        profile = getattr(self.uploader, "profile", None)
+        return getattr(profile, "full_name", None)
+
+    @property
+    def source_organization(self) -> str | None:
+        """Tổ chức gốc của bài lấy từ kho nguồn nội bộ."""
+        internal = self._internal_citation()
+        return internal["organization"] if internal else None
+
+    def _internal_citation(self) -> dict | None:
+        from app.services import source_library  # import trễ để tránh vòng lặp
+        return source_library.citation(self.source_name)
+
 
 class DocChunk(Base):
     __tablename__ = "doc_chunks"

@@ -1,23 +1,40 @@
 import { useArticleTranslation } from '../lib/useArticleTranslation.js';
 import { useAdminTranslation } from '../lib/adminTranslations.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  RotateCcw, AlertTriangle, Check, X, Upload, Eye, Layers,
-  CheckSquare, Square, FileText, Tag, PencilLine, Send
+  RotateCcw, AlertTriangle, Check, X, Eye, CheckSquare, Square, PencilLine, Search, Send
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { Btn, Select, Alert, Card, Modal } from '../components/ui.jsx';
-import ArticleComposer from '../components/ArticleComposer.jsx';
+import ArticlePreview from '../components/ArticlePreview.jsx';
 
+const STATUS_FILTERS = [
+  ['ALL', 'Tất cả'], ['DRAFT', 'Nháp'], ['PENDING', 'Chờ duyệt'], ['APPROVED', 'Đã duyệt'], ['REJECTED', 'Từ chối'],
+];
+const STATUS_BADGE = {
+  DRAFT: ['Nháp', 'bg-paper-3 text-ink-2'],
+  PENDING: ['Chờ duyệt', 'bg-warning-soft text-warning-strong'],
+  APPROVED: ['Đã duyệt', 'bg-accent-soft text-accent-strong'],
+  REJECTED: ['Từ chối', 'bg-danger-soft text-danger'],
+};
+const plainText = (value) => (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+const sourceLabel = (name) => (/^Kho nguồn nội bộ/.test(name || '') ? 'HealthyRoute' : name);
+
+// "Kho tài liệu" của Chuyên gia và "Bài viết chờ duyệt" của Admin.
 export default function ExpertReview() {
-  const { trAdmin } = useAdminTranslation();
+  const { trAdmin, adminLocale } = useAdminTranslation();
+  const navigate = useNavigate();
+  const incoming = useLocation().state; // {message, status} khi vừa lưu bài ở tab Tạo tài liệu
+  // Chỉ Admin được reset (backend cũng chặn); Expert không thấy nút này.
+  const isAdmin = (() => { try { return localStorage.getItem('role') === 'ADMIN'; } catch { return false; } })();
   const [docs, setDocs] = useState([]);
-  const [reviewStatus, setReviewStatus] = useState('PENDING');
+  const [reviewStatus, setReviewStatus] = useState(incoming?.status || (isAdmin ? 'PENDING' : 'ALL'));
+  const [query, setQuery] = useState('');
   const [cats, setCats] = useState([]);
   const [docCategoryMap, setDocCategoryMap] = useState({});
   const [err, setErr] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const [activeTab, setActiveTab] = useState('compose'); // 'compose' | 'upload'
+  const [msg, setMsg] = useState(incoming?.message || null);
 
   // Batch selection state
   const [selectedIds, setSelectedIds] = useState([]);
@@ -27,14 +44,13 @@ export default function ExpertReview() {
   // Tài liệu đang chờ xác nhận từ chối: { ids: [...], label }
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
-  // Chỉ Admin được reset (backend cũng chặn); Expert không thấy nút này.
-  const isAdmin = (() => { try { return localStorage.getItem('role') === 'ADMIN'; } catch { return false; } })();
 
   // Chỉ Admin duyệt cuối bài đã gửi; Expert sửa và gửi duyệt bản nháp hoặc bài bị từ chối.
-  const canReview = isAdmin && reviewStatus === 'PENDING';
-  const canSubmit = !isAdmin && (reviewStatus === 'DRAFT' || reviewStatus === 'REJECTED');
-  const [editingDoc, setEditingDoc] = useState(null);
-  const composerRef = useRef(null);
+  const canReview = (doc) => isAdmin && doc.status === 'PENDING';
+  const canSubmit = (doc) => !isAdmin && (doc.status === 'DRAFT' || doc.status === 'REJECTED');
+  const filters = STATUS_FILTERS.filter(([key]) => !isAdmin || key !== 'DRAFT');
+  const visible = docs.filter((d) => plainText(d.title).includes(plainText(query.trim())));
+  const selectable = visible.filter(canReview);
 
   // Document preview modal state
   const [previewData, setPreviewData] = useState(null);
@@ -107,18 +123,8 @@ export default function ExpertReview() {
     }
   }
 
-  function showList(status) {
-    if (status && status !== reviewStatus) setReviewStatus(status);
-    else loadDocs();
-  }
-
   function startEdit(id) {
-    setEditingDoc(docs.find((d) => d.id === id) || null);
-    setPreviewData(null);
-    setActiveTab('compose');
-    setErr(null);
-    setMsg(null);
-    requestAnimationFrame(() => composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    navigate('/expert/review', { state: { editing: docs.find((d) => d.id === id) } });
   }
 
   async function submitForReview(id) {
@@ -128,20 +134,15 @@ export default function ExpertReview() {
     try {
       await api.submitDoc(id);
       setPreviewData(null);
-      if (editingDoc?.id === id) setEditingDoc(null);
       setMsg(trAdmin("Đã gửi bài \"{0}\" vào hàng chờ duyệt.", title));
-      showList('PENDING');
+      loadDocs();
     } catch (e) {
       setErr(trAdmin("Không thể gửi duyệt: {0}", e.message));
     }
   }
 
   const toggleSelectAll = () => {
-    if (selectedIds.length === docs.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(docs.map(d => d.id));
-    }
+    setSelectedIds(selectedIds.length === selectable.length ? [] : selectable.map(d => d.id));
   };
 
   const toggleSelectOne = (id) => {
@@ -162,6 +163,8 @@ export default function ExpertReview() {
       setLoadingPreview(false);
     }
   }
+
+  const categoryName = (id) => cats.find((c) => String(c.id) === String(id))?.name;
 
   function confirmReject() {
     const target = rejectTarget;
@@ -191,8 +194,8 @@ export default function ExpertReview() {
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{trAdmin("Duyệt & Biên tập tài liệu dinh dưỡng")}</h1>
-          <p className="mt-1 text-base text-ink-2">{trAdmin(isAdmin ? "Admin quyết định duyệt hoặc từ chối tài liệu trước khi hiển thị và index RAG." : "Soạn hoặc tải tài liệu có nguồn rõ ràng, kiểm tra lại rồi bấm Gửi duyệt. Admin là người duyệt cuối.")}</p>
+          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{trAdmin(isAdmin ? "Duyệt & Biên tập tài liệu dinh dưỡng" : "Kho tài liệu")}</h1>
+          <p className="mt-1 text-base text-ink-2">{trAdmin(isAdmin ? "Admin quyết định duyệt hoặc từ chối tài liệu trước khi hiển thị và index RAG." : "Tìm, lọc, xem trước, sửa và gửi duyệt các tài liệu đã tạo.")}</p>
         </div>
         {false && (
           <Btn variant="danger-subtle" size="md" onClick={() => setShowResetModal(true)} className="text-sm font-medium">
@@ -200,186 +203,115 @@ export default function ExpertReview() {
         )}
       </header>
 
-      {/* Tabs navigation */}
-      {!isAdmin && <div ref={composerRef}><Card className="p-2 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2 border-b border-paper-3 pb-2 text-base font-semibold">
-          <button
-            onClick={() => { setActiveTab('compose'); setEditingDoc(null); setErr(null); setMsg(null); }}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold transition-all ${
-              activeTab === 'compose'
-                ? 'rounded-md bg-accent-strong text-white shadow-sm'
-                : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
-            }`}
-          >
-            <FileText size={15} />{trAdmin("Tự viết bài")}</button>
-
-          <span className="text-paper-3 select-none font-light">|</span>
-
-          <button
-            onClick={() => { setActiveTab('upload'); setEditingDoc(null); setErr(null); setMsg(null); }}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold transition-all ${
-              activeTab === 'upload'
-                ? 'rounded-md bg-accent-strong text-white shadow-sm'
-                : 'text-ink-2 hover:bg-paper-2 hover:text-ink'
-            }`}
-          >
-            <Upload size={15} />{trAdmin("Tải file PDF / Word / TXT / MD")}</button>
-        </div>
-
-        {/* Nội dung bên trong Tab */}
-        <div className="p-4">
-          <ArticleComposer
-            key={editingDoc ? `edit-${editingDoc.id}` : activeTab}
-            mode={editingDoc ? 'compose' : activeTab}
-            editing={editingDoc}
-            onCancel={() => setEditingDoc(null)}
-            onDone={(m, status) => { setMsg(m); setErr(null); setEditingDoc(null); showList(status); loadCats(); }}
-            onError={(m) => { setErr(m); setMsg(null); }}
-          />
-        </div>
-      </Card></div>}
       {/* Thông báo kết quả thao tác */}
       {msg && <Alert tone="success">{msg}</Alert>}
       {err && <Alert tone="warning">{trAdmin(err)}</Alert>}
-      <Select aria-label={trAdmin("Trạng thái tài liệu")} value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
-        {!isAdmin && <option value="DRAFT">{trAdmin("Bản nháp")}</option>}
-        <option value="PENDING">{trAdmin("Chờ Admin duyệt")}</option>
-        <option value="REJECTED">{trAdmin("Đã từ chối")}</option>
-        <option value="APPROVED">{trAdmin("Đã duyệt")}</option>
-      </Select>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="relative min-w-[14rem] flex-1">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setSelectedIds([]); }}
+            aria-label={trAdmin("Tìm theo tên tài liệu")} placeholder={trAdmin("Tìm theo tên tài liệu")}
+            className="w-full rounded-md border border-rule-2 bg-paper-2 py-2.5 pl-9 pr-3 text-sm text-ink" />
+        </label>
+        <Select aria-label={trAdmin("Trạng thái tài liệu")} value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
+          {filters.map(([key, label]) => <option key={key} value={key}>{trAdmin(label)}</option>)}
+        </Select>
+      </div>
 
       {/* Action Bar for Pending Documents & Batch Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-paper-2 p-4 shadow-hairline">
         <div className="flex items-center gap-4">
-          {canReview && <button
+          {selectable.length > 0 && <button
+            type="button"
             onClick={toggleSelectAll}
             className="flex items-center gap-2 text-sm font-semibold text-ink hover:text-accent-strong"
           >
-            {selectedIds.length > 0 && selectedIds.length === docs.length ? (
+            {selectedIds.length === selectable.length ? (
               <CheckSquare size={20} className="text-accent-strong" />
             ) : (
               <Square size={20} className="text-ink-2" />
             )}
-            {selectedIds.length === docs.length && docs.length > 0 ? trAdmin("Bỏ chọn tất cả") : trAdmin("Chọn tất cả")}
+            {selectedIds.length === selectable.length ? trAdmin("Bỏ chọn tất cả") : trAdmin("Chọn tất cả")}
           </button>}
-          <span className="text-sm font-medium text-ink-2">{"" + trAdmin(reviewStatus === "DRAFT" ? "Bản nháp:" : reviewStatus === "REJECTED" ? "Đã từ chối:" : reviewStatus === "APPROVED" ? "Đã duyệt:" : "Đang chờ duyệt:") + " "}<strong className="text-ink text-base">{docs.length}</strong>{" " + trAdmin("bài")}{selectedIds.length > 0 && trAdmin(" (Đã chọn {0})", selectedIds.length)}
-          </span>
+          <span className="text-sm font-medium text-ink-2">{trAdmin("Số tài liệu:")} <strong className="text-base text-ink">{visible.length}</strong>{selectedIds.length > 0 && trAdmin(" (Đã chọn {0})", selectedIds.length)}</span>
         </div>
 
-        {canReview && selectedIds.length > 0 && (
+        {isAdmin && selectedIds.length > 0 && (
           <div className="flex items-center gap-3">
-            <Btn
-              variant="primary"
-              size="md"
-              disabled={batchActioning}
-              onClick={() => handleBatchReview('APPROVED')}
-              className="text-sm font-semibold"
-            >
+            <Btn variant="primary" size="md" disabled={batchActioning} onClick={() => handleBatchReview('APPROVED')} className="text-sm font-semibold">
               <Check size={16} />{trAdmin("Duyệt chọn (")}{selectedIds.length})
             </Btn>
-            <Btn
-              variant="danger-subtle"
-              size="md"
-              disabled={batchActioning}
-              onClick={() => setRejectTarget({ ids: selectedIds, label: trAdmin("{0} tài liệu đã chọn", selectedIds.length) })}
-              className="text-sm font-semibold"
-            >
+            <Btn variant="danger-subtle" size="md" disabled={batchActioning}
+              onClick={() => setRejectTarget({ ids: selectedIds, label: trAdmin("{0} tài liệu đã chọn", selectedIds.length) })} className="text-sm font-semibold">
               <X size={16} />{trAdmin("Từ chối chọn (")}{selectedIds.length})
             </Btn>
           </div>
         )}
       </div>
 
-      {docs.length === 0 && (
+      {visible.length === 0 && (
         <Card className="p-10 text-center text-base text-muted">{trAdmin("Không có tài liệu nào trong mục này.")}</Card>
       )}
 
-      {/* Danh sách bài theo trạng thái */}
+      {/* Danh sách tài liệu, mới nhất trước */}
       <div className="space-y-4">
-        {docs.map((d) => {
+        {visible.map((d) => {
           const isSelected = selectedIds.includes(d.id);
-          const textLen = d.raw_text ? d.raw_text.length : 0;
-          const estChunks = Math.ceil(textLen / 800) || 1;
+          const [statusLabel, statusClass] = STATUS_BADGE[d.status] || [d.status, 'bg-paper-3 text-ink-2'];
+          const correction = d.source_name === 'Đính chính chuyên môn HealthyRoute' || d.source_name === 'Chuyên gia dinh dưỡng HealthyRoute (Đính chính hội thoại)';
 
           return (
-            <Card
-              key={d.id}
-              className={`flex flex-wrap items-center justify-between gap-4 p-5 transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card ${
-                isSelected ? 'border-accent-strong/50 bg-accent-soft/10' : ''
-              }`}
-            >
-              <div className="flex min-w-0 items-start gap-4">
-                {canReview && <button
-                  type="button"
-                  onClick={() => toggleSelectOne(d.id)}
-                  className="mt-1 shrink-0 text-ink-2 hover:text-ink"
-                >
-                  {isSelected ? (
-                    <CheckSquare size={22} className="text-accent-strong" />
-                  ) : (
-                    <Square size={22} />
-                  )}
+            <Card key={d.id} className={`space-y-3 p-5 ${isSelected ? 'border-accent-strong/50 bg-accent-soft/10' : ''}`}>
+              <div className="flex min-w-0 items-start gap-3">
+                {canReview(d) && <button type="button" onClick={() => toggleSelectOne(d.id)} aria-pressed={isSelected}
+                  aria-label={trAdmin("Chọn tài liệu")} className="mt-0.5 shrink-0 text-ink-2 hover:text-ink">
+                  {isSelected ? <CheckSquare size={22} className="text-accent-strong" /> : <Square size={22} />}
                 </button>}
-                <div className="min-w-0">
-                  <p
-                    className="cursor-pointer text-base font-bold text-ink hover:text-accent-strong [overflow-wrap:anywhere]"
-                    onClick={() => handlePreview(d.id)}
-                  >
-                    <PendingLocalizedTitle article={d} />
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink-2">
-                    <span className="font-semibold text-ink">{d.source_name || trAdmin("Nguồn web")}</span>
-                    {(d.source_name === 'Đính chính chuyên môn HealthyRoute' || d.source_name === 'Chuyên gia dinh dưỡng HealthyRoute (Đính chính hội thoại)') && (
-                      <span className="rounded-full bg-info-soft px-2.5 py-0.5 text-xs font-bold text-info">
-                        {trAdmin("Đính chính phản hồi AI")}
-                      </span>
-                    )}
-                    {d.source_url && (
-                      <>
-                        <span>·</span>
-                        <a
-                          href={d.source_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-sm font-medium text-accent-strong underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
-                        >{trAdmin("xem nguồn gốc")}</a>
-                      </>
-                    )}
-                    <span>·</span>
-                    <span className="rounded bg-paper-3 px-2 py-0.5 font-mono text-xs font-semibold text-ink">
-                      {(textLen / 1000).toFixed(1)}{trAdmin("k ký tự")}</span>
-                    <span className="rounded bg-accent-soft/60 px-2 py-0.5 font-mono text-xs font-semibold text-accent-strong">
-                      ~{estChunks} chunks RAG
-                    </span>
-                    <span>·</span>
-                    <div className="flex items-center gap-1.5">
-                      <Tag size={13} className="text-ink-2" />
-                      <span className="text-xs font-semibold text-ink">{trAdmin("Danh mục:")}</span>
-                      <select
-                        value={docCategoryMap[d.id] || ''}
-                        disabled={!canReview}
-                        onChange={(e) => setDocCategoryMap(prev => ({ ...prev, [d.id]: e.target.value }))}
-                        className="rounded border border-paper-3 bg-paper px-2 py-1 text-xs font-medium text-ink focus:border-accent-strong focus:outline-none"
-                      >
-                        <option value="">{trAdmin("- Chưa phân loại -")}</option>
-                        {cats.map(c => <option key={c.id} value={c.id}>{trAdmin(c.name)}</option>)}
-                      </select>
-                    </div>
-                  </div>
-                </div>
+                <button type="button" onClick={() => handlePreview(d.id)}
+                  className="min-w-0 text-left text-base font-bold text-ink hover:text-accent-strong [overflow-wrap:anywhere]">
+                  <PendingLocalizedTitle article={d} />
+                </button>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2.5">
+              <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                <Info label={trAdmin("Tác giả:")}>{d.author_name || trAdmin("Chưa rõ")}</Info>
+                <Info label={trAdmin("Nguồn:")}>
+                  {d.source_organization || sourceLabel(d.source_name) || trAdmin("Chưa rõ")}
+                  {correction && <span className="ml-2 rounded-full bg-info-soft px-2 py-0.5 text-xs font-bold text-info">{trAdmin("Đính chính phản hồi AI")}</span>}
+                </Info>
+                <Info label={trAdmin("Số ký tự:")}>{(d.raw_text?.length || 0).toLocaleString(adminLocale)}</Info>
+                <Info label={trAdmin("Ngày tạo:")}>{new Date(d.created_at).toLocaleDateString(adminLocale)}</Info>
+                <Info label={trAdmin("Danh mục:")}>
+                  {canReview(d) ? (
+                    <select aria-label={trAdmin("Danh mục:")} value={docCategoryMap[d.id] || ''}
+                      onChange={(e) => setDocCategoryMap(prev => ({ ...prev, [d.id]: e.target.value }))}
+                      className="rounded border border-paper-3 bg-paper px-2 py-1 text-xs font-medium text-ink">
+                      <option value="">{trAdmin("- Chưa phân loại -")}</option>
+                      {cats.map(c => <option key={c.id} value={c.id}>{trAdmin(c.name)}</option>)}
+                    </select>
+                  ) : trAdmin(categoryName(d.category_id) || "- Chưa phân loại -")}
+                </Info>
+              </dl>
+
+              <p className="text-sm">
+                <span className="text-muted">{trAdmin("Trạng thái:")}</span>{' '}
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${statusClass}`}>{trAdmin(statusLabel)}</span>
+              </p>
+              {d.status === 'REJECTED' && d.reject_reason && (
+                <p className="rounded-md bg-danger-soft p-3 text-sm text-danger">{trAdmin("Lý do từ chối:")} {d.reject_reason}</p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
                 <Btn variant="subtle" size="md" onClick={() => handlePreview(d.id)} disabled={loadingPreview} className="text-sm font-medium">
-                  <Eye size={15} />{trAdmin("Xem trước & Chunks")}</Btn>
-                {d.reject_reason && <p className="text-sm text-danger">{trAdmin("Lý do từ chối:")} {d.reject_reason}</p>}
-                {canReview && <>
+                  <Eye size={15} />{trAdmin("Xem trước")}</Btn>
+                {canReview(d) && <>
                   <Btn variant="primary" size="md" onClick={() => reviewSingle(d.id, 'APPROVED')} className="text-sm font-semibold">
                     <Check size={15} />{trAdmin("Duyệt")}</Btn>
                   <Btn variant="danger-subtle" size="md" onClick={() => setRejectTarget({ ids: [d.id], label: `"${d.title}"` })} className="text-sm font-semibold">
                     <X size={15} />{trAdmin("Từ chối")}</Btn>
                 </>}
-                {canSubmit && <>
+                {canSubmit(d) && <>
                   <Btn variant="subtle" size="md" onClick={() => startEdit(d.id)} className="text-sm font-medium">
                     <PencilLine size={15} />{trAdmin("Sửa")}</Btn>
                   <Btn variant="primary" size="md" onClick={() => submitForReview(d.id)} className="text-sm font-semibold">
@@ -391,24 +323,24 @@ export default function ExpertReview() {
         })}
       </div>
 
-      {/* Modal Xem trước Văn bản bóc tách & Chunks RAG */}
+      {/* Xem trước dạng bài báo như người đọc */}
       {previewData && (
         <Modal
           open={Boolean(previewData)}
           onClose={() => setPreviewData(null)}
-          icon={<Layers size={22} />}
-          title={trAdmin("Xem trước: {0}", previewData.title)}
+          icon={<Eye size={22} />}
+          title={trAdmin("Xem trước")}
           footer={
-            <div className="flex w-full justify-between gap-3">
+            <div className="flex w-full flex-wrap justify-between gap-3">
               <Btn variant="ghost" size="md" onClick={() => setPreviewData(null)} className="text-sm font-medium">{trAdmin("Đóng")}</Btn>
               <div className="flex gap-3">
-                {canReview && <>
+                {canReview(previewData) && <>
                   <Btn variant="danger-subtle" size="md" onClick={() => setRejectTarget({ ids: [previewData.id], label: `"${previewData.title}"` })} className="text-sm font-semibold">
                     <X size={15} />{trAdmin("Từ chối")}</Btn>
                   <Btn variant="primary" size="md" onClick={() => reviewSingle(previewData.id, 'APPROVED', previewCategory || null)} className="text-sm font-semibold">
-                    <Check size={15} />{trAdmin("Duyệt vào RAG Index")}</Btn>
+                    <Check size={15} />{trAdmin("Duyệt")}</Btn>
                 </>}
-                {canSubmit && <>
+                {canSubmit(previewData) && <>
                   <Btn variant="subtle" size="md" onClick={() => startEdit(previewData.id)} className="text-sm font-medium">
                     <PencilLine size={15} />{trAdmin("Sửa")}</Btn>
                   <Btn variant="primary" size="md" onClick={() => submitForReview(previewData.id)} className="text-sm font-semibold">
@@ -418,53 +350,21 @@ export default function ExpertReview() {
             </div>
           }
         >
-          <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1 text-base text-ink">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-paper-3 pb-3">
-              <div>
-                <span className="font-bold text-ink">{"" + trAdmin("Nguồn:") + " "}</span>
-                <span className="text-ink-2">{previewData.source_name || trAdmin("Không rõ")}{previewData.source_url ? ` (${previewData.source_url})` : ''}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-ink">{trAdmin("Danh mục:")}</span>
-                <select
-                  value={previewCategory}
-                  disabled={!canReview}
+          <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1 text-base text-ink">
+            {canReview(previewData) && (
+              <label className="flex items-center gap-2 text-sm font-bold text-ink">{trAdmin("Danh mục:")}
+                <select value={previewCategory}
                   onChange={(e) => {
                     setPreviewCategory(e.target.value);
-                    if (previewData) {
-                      setDocCategoryMap(prev => ({ ...prev, [previewData.id]: e.target.value }));
-                    }
+                    setDocCategoryMap(prev => ({ ...prev, [previewData.id]: e.target.value }));
                   }}
-                  className="rounded border border-paper-3 bg-paper px-3 py-1.5 text-sm font-medium text-ink focus:border-accent-strong focus:outline-none"
-                >
+                  className="rounded border border-paper-3 bg-paper px-3 py-1.5 text-sm font-medium text-ink">
                   <option value="">{trAdmin("- Chưa phân loại -")}</option>
                   {cats.map(c => <option key={c.id} value={c.id}>{trAdmin(c.name)}</option>)}
                 </select>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="mb-2 font-bold text-ink">{trAdmin("Văn bản bóc tách thô (Raw Text):")}</h4>
-              <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded bg-paper-2 p-4 font-mono text-sm leading-relaxed text-ink-2 shadow-inner">
-                {previewData.raw_text}
-              </div>
-            </div>
-
-            <div>
-              <h4 className="mb-3 font-bold text-ink">{trAdmin("Phân đoạn Ngữ nghĩa RAG (")}{previewData.estimated_chunks?.length || 0} chunks):
-              </h4>
-              <div className="space-y-3">
-                {previewData.estimated_chunks?.map((chunk, idx) => (
-                  <div key={idx} className="rounded border border-accent-soft bg-paper p-4 text-sm shadow-hairline">
-                    <div className="mb-2 flex justify-between font-bold text-accent-strong">
-                      <span>Chunk #{chunk.chunk_index + 1}</span>
-                      <span>{chunk.token_count}{" " + trAdmin("từ (tokens)")}</span>
-                    </div>
-                    <p className="whitespace-pre-wrap text-ink-2">{chunk.content}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+              </label>
+            )}
+            <ArticlePreview article={previewData} categoryName={categoryName(previewCategory || previewData.category_id)} />
           </div>
         </Modal>
       )}
@@ -513,6 +413,10 @@ export default function ExpertReview() {
       </Modal>
     </div>
   );
+}
+
+function Info({ label, children }) {
+  return <div className="flex flex-wrap items-center gap-1.5"><dt className="text-muted">{label}</dt><dd className="font-medium text-ink [overflow-wrap:anywhere]">{children}</dd></div>;
 }
 
 function PendingLocalizedTitle({ article }) {

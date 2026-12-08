@@ -90,6 +90,29 @@ def test_luu_nhap_chua_toi_admin(ctx):
     assert ctx["client"].get(f"/api/v1/expert/documents/{doc['id']}/preview", headers=ctx["expert"]).status_code == 200
 
 
+def test_kho_tai_lieu_tat_ca_moi_nhat_len_dau(ctx):
+    cu = _tao(ctx, draft=False)
+    moi = _tao(ctx, draft=True)
+    ids = [d["id"] for d in _danh_sach(ctx, "expert", "ALL").json()]
+    assert ids.index(moi["id"]) < ids.index(cu["id"])
+    admin_ids = [d["id"] for d in _danh_sach(ctx, "admin", "ALL").json()]
+    assert cu["id"] in admin_ids and moi["id"] not in admin_ids  # Admin không thấy bản nháp
+
+
+def test_xem_truoc_tra_du_lieu_nhu_trang_doc(ctx):
+    from app.models import UserProfile
+    doc = _tao(ctx, draft=True)
+    uid = ctx["db"].get(Document, uuid.UUID(doc["id"])).uploaded_by
+    ctx["db"].add(UserProfile(user_id=uid, full_name="BS. Kiểm Thử"))
+    ctx["db"].commit()
+    row = next(d for d in _danh_sach(ctx, "expert", "DRAFT").json() if d["id"] == doc["id"])
+    assert row["author_name"] == "BS. Kiểm Thử"
+    body = ctx["client"].get(f"/api/v1/expert/documents/{doc['id']}/preview", headers=ctx["expert"]).json()
+    assert body["content"].startswith("Hướng dẫn ăn uống")
+    assert body["author_name"] == "BS. Kiểm Thử"
+    assert {"summary", "cover_image_url", "image_credit"} <= set(body)
+
+
 def test_admin_khong_duyet_duoc_ban_nhap(ctx):
     doc = _tao(ctx, draft=True)
     res = _duyet(ctx, doc["id"], status="APPROVED")

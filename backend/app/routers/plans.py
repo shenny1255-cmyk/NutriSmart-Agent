@@ -41,6 +41,7 @@ from app.services import (
     plan_progress,
     goal_risk,
     plan_change,
+    plan_history,
 )
 from app.services.activity_levels import get_activity_level
 from app.services.calorie import resolve_calorie_target
@@ -268,6 +269,28 @@ def active_plan(
     )
     res["content"] = plan_meals.with_nutrition(res["content"])
     return res
+
+
+@router.get("/history")
+def plan_history_list(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Mọi lộ trình/mục tiêu đã tạo của người dùng, mới nhất trước."""
+    return plan_history.list_history(db, user)
+
+
+@router.get("/history/{item_id}")
+def plan_history_item(
+    item_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Xem lại từng ngày ăn/tập của một lộ trình cũ (chỉ đọc)."""
+    detail = plan_history.history_detail(db, user, item_id)
+    if detail is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình")
+    return detail
 
 
 def _latest_series_or_404(db: Session, user: User) -> PlanCheckinSeries:

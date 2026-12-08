@@ -296,6 +296,10 @@ export default function Profile() {
       if (e.code === 'MEDICAL_DOCUMENTS_REQUIRED' || e.code === 'MEDICAL_CONSENT_REQUIRED') {
         setErr(mt(e.code === 'MEDICAL_DOCUMENTS_REQUIRED' ? 'documentsRequired' : 'consentRequired'));
         if (e.code === 'MEDICAL_DOCUMENTS_REQUIRED') setAttachmentOpen(true);
+      } else if (e.code === 'MEDICAL_FILES_REJECTED') {
+        // Tệp không đạt vẫn nằm trong hộp đính kèm để người dùng bỏ và chọn tệp khác.
+        setErr(e.message);
+        setAttachmentOpen(true);
       } else if (e.status === 422) {
         const msg = Array.isArray(e.detail)
           ? e.detail[0]?.msg?.replace(/^Value error,\s*/, '')

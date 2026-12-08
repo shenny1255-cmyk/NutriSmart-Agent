@@ -5,6 +5,17 @@ import { api } from '../lib/api.js';
 import { Btn, Modal } from './ui.jsx';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 
+// Mỗi nguồn chỉ tải một lần dù nhiều thẻ cùng dẫn tới nó.
+const cache = new Map();
+function loadSource(id) {
+  if (!cache.has(id)) {
+    const request = api.source(id);
+    request.catch(() => cache.delete(id));
+    cache.set(id, request);
+  }
+  return cache.get(id);
+}
+
 // Tô sáng đoạn highlight trong nội dung nguồn tài liệu nội bộ.
 function Highlighted({ text, highlight, markRef }) {
   const index = highlight ? text.indexOf(highlight) : -1;
@@ -31,6 +42,13 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
   const markRef = useRef(null);
 
   useEffect(() => {
+    let alive = true;
+    setSource(null);
+    if (sourceId) loadSource(sourceId).then((data) => alive && setSource(data)).catch(() => {});
+    return () => { alive = false; };
+  }, [sourceId]);
+
+  useEffect(() => {
     if (!open || !source) return undefined;
     let raf2;
     const raf1 = requestAnimationFrame(() => {
@@ -47,9 +65,8 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
   async function show() {
     setOpen(true);
     setError('');
-    if (source?.id === sourceId || source?.rule_code === sourceId || source?.doc_id === sourceId) return;
     try {
-      setSource(await api.source(sourceId));
+      setSource(await loadSource(sourceId));
     } catch (e) {
       setError(e.message || 'Không tải được nguồn');
     }
@@ -58,16 +75,19 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
   function openInArticles() {
     if (!source?.article_id) return;
     setOpen(false);
-    navigate(`/articles/${source.article_id}`);
+    navigate(`/articles/${source.article_id}`, { state: { highlight: source.highlight } });
   }
 
   if (!sourceId) return null;
   return (
     <>
-      <button type="button" onClick={show}
-        className={`inline-flex items-center gap-1 text-xs font-semibold text-accent-strong underline underline-offset-2 hover:text-accent ${className}`}>
-        <BookOpenCheck size={13} aria-hidden="true" />{tr(label)}
-      </button>
+      <span className={`inline-flex max-w-full flex-col items-start gap-0.5 ${className}`}>
+        <button type="button" onClick={show}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-accent-strong underline underline-offset-2 hover:text-accent">
+          <BookOpenCheck size={13} aria-hidden="true" />{tr(label)}
+        </button>
+        {source?.citation_line && <cite className="text-[11px] not-italic leading-snug text-muted [overflow-wrap:anywhere]">{source.citation_line}</cite>}
+      </span>
       <Modal open={open} onClose={() => setOpen(false)} icon={<BookOpenCheck size={20} />} title={source?.title || 'Nguồn tài liệu'}
         footer={<>
           {source?.article_id && (
@@ -83,7 +103,7 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
           <div className="space-y-3 text-sm text-ink-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span className="font-medium text-ink">
-                {source.publisher}{source.year ? ` (${source.year})` : ''}
+                {source.citation_line}{source.year ? ` (${source.year})` : ''}
               </span>
               {source.doc_id && (
                 <span className="rounded-sm bg-paper-3 px-1.5 py-0.5 font-mono text-[11px] text-ink-2">{source.doc_id}</span>

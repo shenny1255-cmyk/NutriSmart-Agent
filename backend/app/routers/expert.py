@@ -111,16 +111,20 @@ def update_few_shot(
 
 
 @router.get("/documents/pending", response_model=list[DocumentOut])
-def pending_documents(status: str = Query("PENDING", pattern="^(DRAFT|PENDING|REJECTED|APPROVED)$"), db: Session = Depends(get_db), actor: User = expert_reader):
-    """Tài liệu theo trạng thái. Bản nháp (DRAFT) là phần việc của Expert, Admin chỉ thấy bài đã gửi duyệt."""
-    if status == "DRAFT" and str(actor.role) != "EXPERT":
+def pending_documents(status: str = Query("PENDING", pattern="^(DRAFT|PENDING|REJECTED|APPROVED|ALL)$"), db: Session = Depends(get_db), actor: User = expert_reader):
+    """Tài liệu theo trạng thái (ALL = mọi trạng thái), mới nhất trước.
+
+    Bản nháp (DRAFT) là phần việc của Expert, Admin chỉ thấy bài đã gửi duyệt.
+    """
+    is_expert = str(actor.role) == "EXPERT"
+    if status == "DRAFT" and not is_expert:
         raise HTTPException(403, "Bản nháp chỉ dành cho Chuyên gia; Admin xem bài sau khi được gửi duyệt.")
-    return (
-        db.query(Document)
-        .filter(Document.status == status, Document.deleted_at.is_(None))  # type: ignore
-        .order_by(Document.created_at)
-        .all()
-    )
+    query = db.query(Document).filter(Document.deleted_at.is_(None))  # type: ignore
+    if status != "ALL":
+        query = query.filter(Document.status == status)  # type: ignore
+    elif not is_expert:
+        query = query.filter(Document.status != "DRAFT")  # type: ignore
+    return query.order_by(Document.created_at.desc(), Document.id.desc()).all()
 
 
 @router.get("/documents/{doc_id}/preview", response_model=DocPreviewOut)
@@ -149,6 +153,12 @@ def preview_document(
         "category_id": doc.category_id,
         "status": doc.status,
         "raw_text": doc.raw_text or "",
+        "content": noi_dung,
+        "summary": doc.summary,
+        "cover_image_url": doc.cover_image_url,
+        "image_credit": doc.image_credit,
+        "author_name": doc.author_name,
+        "source_organization": doc.source_organization,
         "estimated_chunks": estimated_chunks,
     }
 
@@ -889,6 +899,7 @@ def list_medical_reviews(
                 checkin_id=rev.checkin_id,  # type: ignore[arg-type]
                 created_at=rev.created_at,  # type: ignore[arg-type]
                 reviewed_at=rev.reviewed_at,  # type: ignore[arg-type]
+                document_count=len(medical_documents.documents_for_review(db, rev)) if has_med_consent else 0,
             )
         )
     return out
@@ -1018,7 +1029,9 @@ def decide_medical_review(
             "Người dùng đã rút đồng ý MEDICAL_REVIEW nên chuyên gia không thể duyệt hồ sơ này.",
         )
 
-    documents = db.query(MedicalAttachment.id).filter(MedicalAttachment.review_id == review.id).all()
+    documents = medical_documents.documents_for_review(db, review)
+    if payload.document_ids is not None and set(payload.document_ids) != {d.id for d in documents}:
+        raise HTTPException(409, "Tài liệu của hồ sơ vừa thay đổi. Hãy mở lại hồ sơ để xem đủ tệp trước khi quyết định.")
     if payload.decision in ("APPROVED", "ADJUSTED"):
         medical_documents.require_verified_documents(owner, documents, payload.documents_verified)
     now = datetime.now(timezone.utc)
@@ -1146,6 +1159,11 @@ def decide_medical_review(
         review.reviewer_note = note_clean  # type: ignore[assignment]
         review.reviewed_by = actor.id  # type: ignore[assignment]
         review.reviewed_at = now  # type: ignore[assignment]
+
+    # Khóa các tệp chuyên viên đã xem vào đúng hồ sơ vừa quyết định.
+    for document in documents:
+        if document.review_id is None:
+            document.review_id = review.id
 
     # AuditLog KHÔNG chứa nội dung y tế (không lưu ghi chú, kcal, chẩn đoán)
     write_audit(
@@ -1661,8 +1679,20 @@ def list_duration_requests(
         .limit(100)
         .all()
     )
+    from app.services import plan_remaining
+
+    def kcal(row):
+        current = db.query(PlanCheckin).filter(PlanCheckin.series_id == row.id).order_by(PlanCheckin.period_number.desc()).first()
+        plan = db.get(NutritionPlan, current.plan_id) if current else None
+        if plan is None:
+            return None, None
+        user = db.get(User, row.user_id)
+        proposed = int(plan.daily_kcal_target) if str(row.goal) == "MEDICAL" else plan_remaining.proposed_target(db, user, row, plan)
+        return int(plan.daily_kcal_target), proposed
+
     return [
         {
+            **dict(zip(("current_kcal_target", "proposed_kcal_target"), kcal(row))),
             "series_id": row.id,
             "goal": row.goal,
             "start_weight_kg": float(row.start_weight_kg) if row.start_weight_kg is not None else None,
@@ -1689,20 +1719,22 @@ def _pending_series_or_404(db: Session, series_id: UUID) -> PlanCheckinSeries:
 
 @router.post("/duration-requests/{series_id}/approve")
 def approve_duration_request(
-    series_id: UUID, payload: DurationReviewIn,
+    series_id: UUID, payload: DurationReviewIn, background_tasks: BackgroundTasks,
     db: Session = Depends(get_db), actor: User = expert_only,
 ):
-    from app.services import plan_change
+    from app.services import plan_change, plan_progress, plan_remaining
     series = _pending_series_or_404(db, series_id)
     if series.user_id == actor.id:
         raise HTTPException(403, 'EXPERT không được tự xử lý yêu cầu đổi thời gian của mình.')
     try:
-        plan_change.approve(series, actor.id, payload.note, db=db)
+        plan_change.approve(series, actor.id, payload.note, today=plan_progress.today_vn(), db=db)
     except plan_change.ChangeError as exc:
         raise HTTPException(409, str(exc)) from exc
     write_audit(db, actor.id, "APPROVE_DURATION_CHANGE", "plan_checkin_series", str(series.id),
                 after={"goal_weeks": series.goal_weeks})
     db.commit()
+    # Sinh lại thực đơn phần còn lại ở nền để Expert không phải chờ AI
+    background_tasks.add_task(plan_remaining.regenerate, series.id)
     return {"change_status": series.change_status}
 
 

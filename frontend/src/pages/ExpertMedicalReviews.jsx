@@ -142,6 +142,7 @@ export default function ExpertMedicalReviews() {
       const payload = {
         decision: form.decision,
         documents_verified: documentsVerified,
+        document_ids: documents.map((doc) => doc.id),
         approved_kcal_target: kcalRaw ? Number(kcalRaw) : null,
         guideline_notes: form.guideline_notes?.trim() || null,
         macro_reference_notes: form.macro_reference_notes?.trim() || null,
@@ -233,6 +234,7 @@ export default function ExpertMedicalReviews() {
                       <p>{trAdmin("Mục tiêu:")} <strong>{trAdmin(GOAL_LABELS[health.goal] || health.goal || '—')}</strong></p>
                       <p>{trAdmin("Bệnh nền:")} {(health.conditions || []).join(', ') || trAdmin("Không có")}</p>
                       <p>{trAdmin("Dị ứng:")} {(health.allergies || []).join(', ') || trAdmin("Không có")}</p>
+                      <p className={item.document_count ? '' : 'font-semibold text-warning-strong'}>{mt('fileCount')}: <strong>{item.document_count}</strong></p>
                     </div>
                   ) : (
                     <p className="flex items-center gap-1 text-xs font-medium text-danger">
@@ -314,7 +316,8 @@ export default function ExpertMedicalReviews() {
                 </div>
               )}
 
-              <MedicalDocumentList documents={documents} />
+              <h3 className="font-display text-base font-bold text-ink">{mt('fileCount')} ({documents.length})</h3>
+              <MedicalDocumentList key={detail.id} documents={documents} expert />
               {['APPROVED', 'ADJUSTED'].includes(detail.status) && <Btn type="button" onClick={async () => {
                 try { await api.expertGenerateMedicalPlan(detail.id); setFeedback({tone: 'success', text: mt('ready')}); }
                 catch { setError(mt('error')); }
