@@ -1,7 +1,7 @@
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { vnClock, summaryTarget, remainingEnergy, isSyncedSteps } from '../lib/dailyOverview.js';
-import { localizePlanText } from '../lib/planText.js';
+import { localizeFoodName } from '../lib/planText.js';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
 } from 'recharts';
@@ -50,7 +50,7 @@ const SOURCE_LABEL = {
 const homNay = () => vnClock().date;
 
 export default function Diary() {
-  const { tr } = usePageTranslation();
+  const { tr, lang } = usePageTranslation();
   const [ngay, setNgay] = useState(homNay());
   const [meals, setMeals] = useState([]);
   const [acts, setActs] = useState([]);
@@ -135,6 +135,7 @@ export default function Diary() {
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-bold tracking-tight">{tr("Nhật ký hằng ngày")}</h1>
           <p className="mt-1 text-sm font-medium text-ink-2">{tr("Nhật ký dinh dưỡng hàng ngày (Ghi nhận thực tế nạp & tiêu hao trong ngày)")}</p>
+          {lang !== 'vi' && <p className="mt-1 text-xs text-muted">{tr('Tên có dấu ≈ là máy dịch, tên gốc nằm trong ngoặc.')}</p>}
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">{tr("Ngày")}{' '}<Field type="date" value={ngay} max={homNay()} onChange={(e) => setNgay(e.target.value || homNay())} />
         </label>
@@ -295,7 +296,7 @@ function FoodLightboxModal({ meal, open, onClose, onSaved }) {
         <div className="relative aspect-video w-full overflow-hidden bg-black/10">
           <img
             src={imgSrc}
-            alt={localizePlanText(meal.food_name, lang)}
+            alt={localizeFoodName(meal.food_name, lang)}
             className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
@@ -303,7 +304,7 @@ function FoodLightboxModal({ meal, open, onClose, onSaved }) {
             <span className="inline-block rounded-full bg-accent-strong px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-white shadow-sm">
               {tr(MEAL_LABEL[meal.meal_type] ?? meal.meal_type)}
             </span>
-            <h3 className="mt-1 font-display text-xl font-bold text-white">{localizePlanText(meal.food_name, lang)}</h3>
+            <h3 className="mt-1 font-display text-xl font-bold text-white">{localizeFoodName(meal.food_name, lang)}</h3>
           </div>
         </div>
 
@@ -413,7 +414,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Món ăn")}{' '}<Select value={foodId} onChange={(e) => setFoodId(e.target.value)} className="w-52">
             <option value="">{tr("- Chọn món -")}</option>
             {(foods || []).map((f) => (
-              <option key={f.id} value={f.id}>{localizePlanText(f.name, lang)} ({Math.round(f.calories_kcal)} kcal)</option>
+              <option key={f.id} value={f.id}>{localizeFoodName(f.name, lang)} ({Math.round(f.calories_kcal)} kcal)</option>
             ))}
             <option value="__new__">{tr("+ Món khác…")}</option>
           </Select>
@@ -479,7 +480,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
           {meals.map((m) => (
             <DongNhatKy
               key={m.id}
-              chinh={localizePlanText(m.food_name, lang)}
+              chinh={localizeFoodName(m.food_name, lang)}
               phu={`${tr(MEAL_LABEL[m.meal_type] ?? m.meal_type)} · ${m.quantity} ${tr("phần")}`}
               nguon={m.source_type}
               tri={`${Math.round(m.calories_kcal || 0)} kcal`}
@@ -561,7 +562,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Bài tập")}{' '}<Select value={exId} onChange={(e) => setExId(e.target.value)} className="w-56">
             <option value="">{tr("- Chọn bài tập -")}</option>
             {(exercises || []).map((e) => (
-              <option key={e.id} value={e.id}>{localizePlanText(e.name, lang)}</option>
+              <option key={e.id} value={e.id}>{localizeFoodName(e.name, lang)}</option>
             ))}
           </Select>
         </label>
@@ -635,7 +636,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
           {acts.map((a) => (
             <DongNhatKy
               key={a.id}
-              chinh={isSyncedSteps(a) ? `${Number(a.steps).toLocaleString(locale)} ${tr("bước chân")}` : (localizePlanText(a.item_name_snapshot || a.exercise_name, lang) || (a.steps ? `${a.steps} ${tr("bước")}` : tr("Hoạt động")))}
+              chinh={isSyncedSteps(a) ? `${Number(a.steps).toLocaleString(locale)} ${tr("bước chân")}` : (localizeFoodName(a.item_name_snapshot || a.exercise_name, lang) || (a.steps ? `${a.steps} ${tr("bước")}` : tr("Hoạt động")))}
               phu={isSyncedSteps(a) ? (lang === 'vi' ? '0p' : lang === 'zh' ? '0分钟' : '0 min') : `${a.duration_min || 0} ${tr("phút")}${a.steps ? ` · ${a.steps} ${tr("bước")}` : ''}`}
               nguon={a.source_type}
               tri={`-${Math.round(a.calories_burned || 0)} kcal`}

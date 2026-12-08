@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Cookie, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
+import { localizeFoodName, localizePlanWarning } from '../lib/planText.js';
 import { Btn, Modal } from './ui.jsx';
 import CustomPlanMeal from './CustomPlanMeal.jsx';
 
@@ -66,7 +66,7 @@ export default function PlanSnacks({ planId, date, editable, onChanged }) {
         <ul className="mt-2 space-y-1">
           {data.logged.map((row) => (
             <li key={row.id} className="flex items-center justify-between gap-2 rounded-sm bg-paper-3 px-3 py-2 text-sm">
-              <span className="min-w-0 flex-1">{localizePlanText(row.name, lang)}</span>
+              <span className="min-w-0 flex-1">{localizeFoodName(row.name, lang)}</span>
               <strong>{Math.round(row.kcal)} kcal</strong>
               {editable && !row.from_plan && (
                 <button type="button" disabled={busy} onClick={() => run(() => api.deleteMeal(row.id))}
@@ -79,7 +79,7 @@ export default function PlanSnacks({ planId, date, editable, onChanged }) {
         </ul>
       ) : <p className="mt-2 text-sm text-ink-2">{t('Chưa có món phụ.', 'No snacks yet.', '还没有加餐。')}</p>}
       {!!data?.planned.length && (
-        <p className="mt-2 text-xs text-ink-2">{t('Lộ trình gợi ý', 'Plan suggestion', '计划建议')}: {data.planned.map((m) => `${localizePlanText(m.name, lang)} (${Math.round(m.kcal)} kcal)`).join('; ')}</p>
+        <p className="mt-2 text-xs text-ink-2">{t('Lộ trình gợi ý', 'Plan suggestion', '计划建议')}: {data.planned.map((m) => `${localizeFoodName(m.name, lang)} (${Math.round(m.kcal)} kcal)`).join('; ')}</p>
       )}
       {error && !open && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
 
@@ -98,7 +98,7 @@ export default function PlanSnacks({ planId, date, editable, onChanged }) {
                 <li key={food.food_id}>
                   <button type="button" disabled={busy || Boolean(food.reason)} onClick={() => addFood(food.food_id)}
                     className="w-full rounded-md border border-rule-2 p-3 text-left text-sm hover:bg-paper-3 disabled:opacity-60">
-                    <span className="block font-bold">{localizePlanText(food.name, lang)} · {Math.round(food.kcal)} kcal</span>
+                    <span className="block font-bold">{localizeFoodName(food.name, lang)} · {Math.round(food.kcal)} kcal</span>
                     <span className="text-xs text-ink-2">{food.reason ? localizePlanWarning(food.reason, lang)
                       : [food.serving, food.mine ? t('Bạn đã thêm', 'Added by you', '您添加的') : null].filter(Boolean).join(' · ')}</span>
                   </button>

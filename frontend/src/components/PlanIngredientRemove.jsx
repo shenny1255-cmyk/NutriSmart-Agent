@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { localizePlanText, localizePlanWarning } from '../lib/planText.js';
+import { localizeFoodName, localizePlanText, localizePlanWarning } from '../lib/planText.js';
 import { Btn } from './ui.jsx';
 
 // Bỏ bớt thành phần nhưng vẫn giữ món (ví dụ hamburger bỏ phô mai).
@@ -44,7 +44,7 @@ export default function PlanIngredientRemove({ planId, date, slot, onApplied, on
   }
   return (
     <div className="space-y-3 text-sm">
-      <p className="font-semibold">{localizePlanText(data.current.name, lang)} · {Math.round(data.current.kcal)} kcal</p>
+      <p className="font-semibold">{localizeFoodName(data.current.name, lang)} · {Math.round(data.current.kcal)} kcal</p>
       <fieldset className="space-y-1">
         <legend className="mb-1 text-xs text-ink-2">{t('Đánh dấu thành phần bạn không muốn ăn', 'Tick the ingredients to leave out', '勾选要去掉的食材')}</legend>
         {data.items.map((item) => (
