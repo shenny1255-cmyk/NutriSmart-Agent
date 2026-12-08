@@ -7,7 +7,9 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import PlanProgram from '../components/PlanProgram.jsx';
+import SourceButton from '../components/SourceButton.jsx';
 import PlanMetaSummary from '../components/PlanMetaSummary.jsx';
+import PlanTabs from '../components/PlanTabs.jsx';
 
 const PLAN_JOB_KEY = 'nutrismart_plan_job';
 
@@ -23,7 +25,12 @@ function mealIcon(type = '') {
 }
 
 export default function Plan() {
-  return <PlanProgram CheckinPanel={CheckinPanel} CheckinHistory={CheckinHistory} />;
+  return (
+    <>
+      <PlanTabs />
+      <PlanProgram CheckinPanel={CheckinPanel} CheckinHistory={CheckinHistory} />
+    </>
+  );
 }
 
 // Giữ tạm phần trình bày cũ để đối chiếu trong lúc chuyển toàn bộ tiến độ sang ngày thực.
@@ -290,6 +297,8 @@ const SAFETY_LABELS = {
   POOR_SLEEP: 'Chất lượng ngủ thấp',
   MEDICAL_REVIEW: 'Nên trao đổi với chuyên gia y tế trước khi thay đổi lộ trình',
 };
+
+const SAFETY_SOURCES = { LOW_ENERGY: 'min-energy-intake' };
 
 const ADHERENCE_OPTIONS = [
   { value: 10, max: 20, range: '0-20%', label: 'Hầu như không thực hiện' },
@@ -630,7 +639,7 @@ function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
       </div>
       {hasSafety && (
         <ul className="list-inside list-disc text-sm text-warning-strong">
-          {checkin.safety_flags.map((flag) => <li key={flag}>{SAFETY_LABELS[flag] ?? flag}</li>)}
+          {checkin.safety_flags.map((flag) => <li key={flag}>{SAFETY_LABELS[flag] ?? flag}{' '}<SourceButton sourceId={SAFETY_SOURCES[flag] || 'checkin-safety'} /></li>)}
         </ul>
       )}
       <p className="rounded-md bg-paper-3 p-4 text-sm leading-relaxed text-ink-2">

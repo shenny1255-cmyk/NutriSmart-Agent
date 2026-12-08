@@ -3,6 +3,7 @@ import { Routes, Route, NavLink, Navigate, Outlet, useNavigate, useLocation } fr
 import { LayoutDashboard, CalendarCheck, Camera, MessageSquare, LogOut, Menu, X, NotebookPen, UserCircle } from 'lucide-react';
 import Dashboard from './pages/dashboard.jsx';
 import Plan from './pages/Plan.jsx';
+import PlanHistory from './pages/PlanHistory.jsx';
 import Diary from './pages/Diary.jsx';
 import MealScan from './pages/mealscan.jsx';
 import Chat from './pages/Chat.jsx';
@@ -13,11 +14,11 @@ import { Shield, FileCheck, BookOpen, ClipboardCheck, Stethoscope, UtensilsCross
 import AdminAudit from './pages/AdminAudit.jsx';
 import AdminUsers from './pages/AdminUsers.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
+import DocumentCompose from './pages/DocumentCompose.jsx';
 import ExpertChatFlags from './pages/ExpertChatFlags.jsx';
 import MedicalDocuments from './pages/MedicalDocuments.jsx';
 import ExpertMedicalReviews from './pages/ExpertMedicalReviews.jsx';
 import ExpertPlanReviews from './pages/ExpertPlanReviews.jsx';
-import ExpertDurationRequests from './pages/ExpertDurationRequests.jsx';
 import Articles from './pages/Articles.jsx';
 import ArticleDetail from './pages/ArticleDetail.jsx';
 import Profile from './pages/Profile.jsx';
@@ -40,11 +41,11 @@ const baseNav = [
   { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER'] },
   { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER'], badge: 'AI' },
   { to: '/articles', label: 'Kho bài viết', icon: BookOpen, roles: ['USER', 'EXPERT'] },
-  { to: '/expert/review', label: 'Duyệt tài liệu', icon: FileCheck, roles: ['EXPERT'] },
+  { to: '/expert/review', label: 'Tạo tài liệu', icon: FileCheck, roles: ['EXPERT'] },
+  { to: '/expert/library', label: 'Kho tài liệu', icon: BookOpen, roles: ['EXPERT'] },
   { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT'] },
   { to: '/expert/medical-reviews', label: 'Duyệt hồ sơ y tế', icon: Stethoscope, roles: ['EXPERT'] },
   { to: '/expert/plan-reviews', label: 'Duyệt lộ trình AI', icon: UtensilsCrossed, roles: ['EXPERT'] },
-  { to: '/expert/duration-requests', label: 'Duyệt đổi thời gian', icon: CalendarCheck, roles: ['EXPERT'] },
   { to: '/admin/users', label: 'Người dùng', icon: UserCircle, roles: ['ADMIN'] },
   { to: '/admin/pending-articles', label: 'Bài viết chờ duyệt', icon: BookOpen, roles: ['ADMIN'] },
   { to: '/admin/flagged-ai', label: 'AI bị báo cáo', icon: ClipboardCheck, roles: ['ADMIN'] },
@@ -132,7 +133,7 @@ function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nutri_sidebar_collapsed') === 'true');
   const { pathname } = useLocation();
-  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Kho bài viết' : pathname === '/profile' ? 'Hồ sơ cá nhân' : 'HealthyRoute');
+  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Kho bài viết' : pathname === '/profile' ? 'Hồ sơ cá nhân' : pathname === '/plan/history' ? 'Lộ trình' : 'HealthyRoute');
   useEffect(() => { localStorage.setItem('nutri_sidebar_collapsed', String(collapsed)); }, [collapsed]);
   useEffect(() => {
     if (!mobileOpen) return;
@@ -175,7 +176,7 @@ function Shell() {
     </button>
   );
 
-  const expertPaths = ['/expert/review', '/expert/chat-flags', '/expert/medical-reviews', '/expert/plan-reviews', '/expert/duration-requests', '/articles', '/profile'];
+  const expertPaths = ['/expert/review', '/expert/library', '/expert/chat-flags', '/expert/medical-reviews', '/expert/plan-reviews', '/expert/duration-requests', '/articles', '/profile'];
   if (role === 'EXPERT' && !expertPaths.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) return <Navigate to="/expert/review" replace />;
   if (role === 'ADMIN' && !['/admin/audit', '/admin/users', '/admin/pending-articles', '/admin/flagged-ai', '/profile'].includes(location.pathname)) return <Navigate to="/admin/audit" replace />;
   return (
@@ -338,6 +339,7 @@ export default function App() {
         <Route element={<Shell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/plan" element={<Plan />} />
+          <Route path="/plan/history" element={<PlanHistory />} />
           <Route path="/diary" element={<Diary />} />
           <Route path="/scan" element={<MealScan />} />
           <Route path="/chat" element={<Chat />} />
@@ -346,11 +348,12 @@ export default function App() {
           <Route path="/profile" element={<ProfileRoute />} />
           <Route element={<RequireRole roles={['USER']} />}><Route path="/medical-documents" element={<MedicalDocuments />} /></Route>
           <Route element={<RequireRole roles={['EXPERT']} />}>
-          <Route path="/expert/review" element={<ExpertReview />} />
+          <Route path="/expert/review" element={<DocumentCompose />} />
+          <Route path="/expert/library" element={<ExpertReview />} />
           <Route path="/expert/chat-flags" element={<ExpertChatFlags />} />
             <Route path="/expert/medical-reviews" element={<ExpertMedicalReviews />} />
             <Route path="/expert/plan-reviews" element={<ExpertPlanReviews />} />
-            <Route path="/expert/duration-requests" element={<ExpertDurationRequests />} />
+            <Route path="/expert/duration-requests" element={<Navigate to="/expert/plan-reviews?tab=duration" replace />} />
           </Route>
           <Route path="/expert/corrections" element={<Navigate to="/expert/chat-flags" replace />} />
 

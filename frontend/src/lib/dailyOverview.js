@@ -61,3 +61,9 @@ export function remainingEnergy(target, intake, burned) {
 export function isSyncedSteps(activity) {
   return activity?.source_type === 'MOBILE' && Number.isFinite(Number(activity.steps)) && activity.steps != null && Number(activity.steps) >= 0;
 }
+
+// Lộ trình còn đang chạy/chờ duyệt. Đã hoàn thành hoặc dừng sớm thì mời tạo lộ trình mới
+// (API vẫn trả lộ trình cũ với trạng thái COMPLETED để xem lại).
+export function hasRunningPlan(plan) {
+  return Boolean(plan) && plan.status !== 'COMPLETED' && !['COMPLETED', 'CLOSED'].includes(plan.program?.status);
+}

@@ -75,6 +75,8 @@ def approve(series, reviewer_id, note: str | None, today: date | None = None, db
         current.expected_weight_min_kg, current.expected_weight_max_kg = low, high
         plan = db.query(NutritionPlan).filter(NutritionPlan.id == current.plan_id).with_for_update().one()
         plan.end_date = series.planned_end_date
+        from app.services import plan_remaining
+        plan_remaining.apply_approval(db, series, plan, current, today)
 
 
 def reject(series, reviewer_id, note: str) -> None:

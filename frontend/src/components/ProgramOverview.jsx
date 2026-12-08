@@ -36,6 +36,26 @@ const LOOK = {
   today: 'bg-paper-2 text-ink shadow-[inset_0_0_0_2px_rgb(46,154,91)]',
   future: 'bg-paper-2 text-ink-2 shadow-hairline',
 };
+
+// Trạng thái ngày do API lịch sử trả về → kiểu ô
+const HISTORY_LOOK = {
+  COMPLETED: 'done', IN_PROGRESS: 'partial', TODAY: 'today', MISSED: 'missed',
+};
+
+// Lịch sử: Đợt lấy đúng theo ngày server trả, không suy ra từ lộ trình đang chạy
+function historyPeriods(days) {
+  const periods = [];
+  for (const day of days) {
+    let period = periods.at(-1);
+    if (period?.number !== day.period) {
+      period = { number: day.period, from: day.date, days: [] };
+      periods.push(period);
+    }
+    period.to = day.date;
+    period.days.push({ date: day.date, index: day.index, status: HISTORY_LOOK[day.status] || 'future' });
+  }
+  return periods;
+}
 export function programRange(plan) {
   const start = plan?.program?.started_at || plan?.current_checkin?.start_date || plan?.start_date;
   const total = Number(plan?.program?.total_periods) || 0;
@@ -47,26 +67,27 @@ export function programRange(plan) {
 
 export default function ProgramOverview({
   plan, today, activeDate, onPick, checkedByDate, statusByDate, totalItems, renderDetail,
+  readOnly = false, historyDays,
 }) {
   const { tr, trf, lang } = usePageTranslation();
   const [showAll, setShowAll] = useState(false);
   const [printError, setPrintError] = useState(false);
   const [showMenus, setShowMenus] = useState(false);
   const detailRef = useRef(null);
-  const range = programRange(plan);
-  if (!range) return null;
+  const range = readOnly ? { totalDays: historyDays?.length || 0 } : programRange(plan);
+  if (!range?.totalDays) return null;
 
   // Tiến độ cả chương trình từ server, đè bằng bản đang sửa của Đợt hiện tại
   const progress = {};
-  for (const row of plan.program_days || []) {
+  for (const row of plan?.program_days || []) {
     progress[row.progress_date] = { count: row.count, status: row.status };
   }
   for (const [date, items] of Object.entries(checkedByDate || {})) {
     progress[date] = { count: items.filter(key => key !== 'meal:3').length, status: statusByDate?.[date] || progress[date]?.status };
   }
   const checkins = {};
-  for (const c of plan.program_checkins || []) checkins[c.period_number] = c;
-  const currentNumber = plan.current_checkin?.period_number;
+  for (const c of plan?.program_checkins || []) checkins[c.period_number] = c;
+  const currentNumber = plan?.current_checkin?.period_number;
   const need = totalItems || 4;
 
   function statusOf(date) {
@@ -77,7 +98,7 @@ export default function ProgramOverview({
     return p.status === 'COMPLETED' || p.count >= need ? 'done' : 'partial';
   }
 
-  const periods = Array.from({ length: range.total }, (_, k) => {
+  const periods = readOnly ? historyPeriods(historyDays) : Array.from({ length: range.total }, (_, k) => {
     const offset = range.lengths.slice(0,k).reduce((a,b)=>a+b,0);
     const length = range.lengths[k];
     const from = addDays(range.start, offset);
@@ -120,6 +141,7 @@ export default function ProgramOverview({
         >
           {showAll ? tr('Thu gọn lịch') : trf('Xem toàn bộ {0} ngày', range.totalDays)}
         </button>
+        {!readOnly && <>
         <button
           type="button"
           onClick={() => setPrintError(!exportProgramPdf(plan, range, tr('Lộ trình dinh dưỡng')))}
@@ -153,6 +175,7 @@ export default function ProgramOverview({
             ))}
           </ul>
         )}
+        </>}
         {printError && <p role="alert" className="text-sm text-warning-strong">{tr('Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên của trang này rồi chọn Lưu dưới dạng PDF.')}</p>}
         <div className={showAll ? 'max-h-[65vh] space-y-4 overflow-y-auto p-1' : 'space-y-4'}>
           {visiblePeriods.map((period) => (
@@ -176,7 +199,7 @@ export default function ProgramOverview({
                   </button>
                 ))}
               </div>
-              <CheckinBar period={period} today={today} />
+              {!readOnly && <CheckinBar period={period} today={today} />}
             </article>
           ))}
         </div>

@@ -42,7 +42,8 @@ def accounts():
 
 
 def photo():
-    out=io.BytesIO(); Image.new('RGB',(50,60),'white').save(out,'PNG'); return out.getvalue()
+    img=Image.new('RGB',(400,500),'white'); img.paste('black',(40,40,360,120))
+    out=io.BytesIO(); img.save(out,'PNG'); return out.getvalue()
 
 
 def test_upload_review_generation_and_second_approval(accounts, monkeypatch):

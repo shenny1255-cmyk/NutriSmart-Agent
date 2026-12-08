@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vnClock, nextPlannedMeal, summaryTarget, remainingEnergy, isSyncedSteps } from '../src/lib/dailyOverview.js';
+import { vnClock, nextPlannedMeal, summaryTarget, remainingEnergy, isSyncedSteps, hasRunningPlan } from '../src/lib/dailyOverview.js';
 const date = '2026-12-04';
 const clock = { date, minute: 660 };
 const days = Array.from({length: 30}, (_, i) => ({meals: [
@@ -36,4 +36,11 @@ test('mobile step records only; zero-step corrections supported', () => {
   assert.equal(isSyncedSteps({source_type:'MOBILE',steps:7500}),true);
   assert.equal(isSyncedSteps({source_type:'MOBILE',steps:0}),true);
   assert.equal(isSyncedSteps({source_type:'MANUAL',steps:7500}),false);
+});
+test('finished or stopped-early plan counts as no running plan', () => {
+  assert.equal(hasRunningPlan(plan), true);
+  assert.equal(hasRunningPlan({status:'PENDING_EXPERT_REVIEW',program:null}), true);
+  assert.equal(hasRunningPlan({...plan,blocked:true,program:null}), true);
+  for (const p of [null, {...plan,status:'COMPLETED'}, {status:'COMPLETED',program:null},
+    {...plan,status:'COMPLETED',program:{status:'CLOSED'}}, {...plan,program:{status:'COMPLETED'}}]) assert.equal(hasRunningPlan(p), false);
 });

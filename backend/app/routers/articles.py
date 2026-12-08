@@ -83,6 +83,14 @@ def media_fields(doc: Document) -> dict:
     }
 
 
+def article_citation_line(doc) -> str:
+    """Dòng nguồn thống nhất cho thẻ và trang đọc: Tên bài — Tác giả — Tổ chức."""
+    internal = source_library.citation(doc.source_name)
+    if internal:
+        return internal["citation_line"]
+    return source_library.citation_line(doc.title, doc.author_name, display_source(doc.source_name, doc.source_url))
+
+
 def display_source(source_name: str | None, source_url: str | None) -> str | None:
     """Tên nguồn để hiển thị: ưu tiên source_name; bài cũ chỉ có URL thì lấy tên miền."""
     ten = (source_name or "").strip()
@@ -150,6 +158,7 @@ def list_articles(
             source_name=d.source_name,
             source_url=d.source_url,
             display_source=display_source(d.source_name, d.source_url),
+            citation_line=article_citation_line(d),
             category=cats.get(d.category_id),
             approved_at=d.approved_at,
         )
@@ -224,6 +233,7 @@ def get_article_detail(
         source_url=doc.source_url,  # type: ignore
         display_source=display_source(doc.source_name, doc.source_url),  # type: ignore
         source_citation=citation,
+        citation_line=article_citation_line(doc),
         category=category,  # type: ignore
         approved_at=doc.approved_at,  # type: ignore
         created_at=doc.created_at,  # type: ignore

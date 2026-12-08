@@ -166,6 +166,10 @@ def gather_context(db: Session, user: User, tracking_days: int = 7) -> dict:
             item.get("name", "") if isinstance(item, dict) else str(item)
             for item in (getattr(info, "custom_allergens", []) or [])
         )
+        from app.services import medical_findings
+        record = medical_findings.for_user(user)
+        conditions.extend(c for c in record["conditions"] if c not in conditions)
+        allergens.extend(a for a in record["allergens"] if a not in allergens)
         ctx["profile"] = {
             "goal": info.goal,
             "activity_level_id": info.activity_level_id,

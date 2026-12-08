@@ -4,7 +4,7 @@ import { Target, Flame, Scale, Footprints, Bell, ChevronRight, Utensils } from '
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
-import { vnClock, nextPlannedMeal } from '../lib/dailyOverview.js';
+import { vnClock, nextPlannedMeal, hasRunningPlan } from '../lib/dailyOverview.js';
 
 const MOCK = Array.from({ length: 7 }, (_, i) => ({
   day: ['T2','T3','T4','T5','T6','T7','CN'][i],
@@ -32,7 +32,7 @@ export default function Dashboard() {
   const [notifications, setNotifications] = useState([]);
   const [currentDate, setCurrentDate] = useState(getLocalDateString());
   const [plan, setPlan] = useState(null);
-  // null: chưa biết; false: chưa có lộ trình (backend trả 404). Không xóa khi làm mới để nút không nhấp nháy.
+  // null: chưa biết; false: không có lộ trình đang chạy (chưa tạo, đã hoàn thành hoặc dừng sớm). Không xóa khi làm mới để nút không nhấp nháy.
   const [hasPlan, setHasPlan] = useState(null);
   const planLabel = hasPlan === null ? 'Lộ trình' : hasPlan ? 'Xem lộ trình' : 'Tạo lộ trình';
   const [mealClock, setMealClock] = useState(() => vnClock());
@@ -46,7 +46,7 @@ export default function Dashboard() {
       setMealClock(vnClock());
       setPlan(null); // Never keep an unverified recommendation while fetching access again.
       api.activePlan().then(result => {
-        if (alive && requestId === sequence) { setPlan(result); setHasPlan(Boolean(result)); }
+        if (alive && requestId === sequence) { setPlan(result); setHasPlan(hasRunningPlan(result)); }
       }).catch((error) => {
         if (alive && requestId === sequence) { setPlan(null); if (error.status === 404) setHasPlan(false); }
       });

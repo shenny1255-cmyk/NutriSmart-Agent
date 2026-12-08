@@ -37,7 +37,7 @@ def get_source(
         )
         .first()
     )
-    return {**source, "article_id": str(doc.id) if doc else None}
+    return {**source_library.with_attribution(source), "article_id": str(doc.id) if doc else None}
 
 
 @router.get('/{source_id}/original')

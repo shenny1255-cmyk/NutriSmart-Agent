@@ -35,3 +35,11 @@ Lưu ý: chạy lại `import_vn_fct.py` sẽ ghi đè CSV, mất các chỉnh s
 - Chỉ ghi thứ có ý nghĩa với dị ứng/bệnh nền. Gia vị lượng nhỏ (đường, muối nêm) **không** ghi để tránh báo động giả; dùng cờ lượng `nhiều đường`, `nhiều muối`, `chiên ngập dầu` cho món thật sự nhiều.
 - Tên dài khớp trước: "Bún bò Nam Bộ" không bị hiểu thành "bún bò" (alias của Bún bò Huế).
 - Thêm món: thêm một mục vào `dishes`, chạy `pytest tests/test_dish_ingredients.py` (kiểm tra trùng tên, chữ dễ gây báo động giả) và `scripts/guardrail_eval.py`.
+
+## Kho bài đọc bổ sung (`library_articles.json`)
+
+- 100 bài tóm tắt tiếng Việt, biên soạn từ các chủ đề sức khỏe công khai của **MedlinePlus** (Thư viện Y khoa Quốc gia Hoa Kỳ), lấy ngày 08/12/2026 qua web service `wsearch.nlm.nih.gov`. Mỗi bài ghi tên chủ đề gốc và tổ chức biên soạn gốc; không gắn link ngoài.
+- Bản tóm tắt do AI biên soạn, **chưa có chuyên gia duyệt**. Nhóm nên rà lại trước khi dùng thật.
+- Backend tự nạp vào kho bài khi khởi động (trạng thái `APPROVED`), không tạo trùng.
+- Để trợ lý AI đọc được, chạy một lần từ `backend/` khi Ollama đang bật:
+  `PYTHONUTF8=1 ./.venv/Scripts/python.exe scripts/index_documents.py`

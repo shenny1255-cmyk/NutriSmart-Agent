@@ -2,6 +2,8 @@
   "documents": [
     {
       "doc_id": "DOC_BMR_1990",
+      "author": "Mifflin MD, St Jeor ST và cộng sự",
+      "organization": "American Journal of Clinical Nutrition",
       "rule_code": "CALC_BMR_MIFFLIN",
       "alias_ids": [],
       "topics": ["BMR", "TDEE"],
@@ -26,6 +28,8 @@
     },
     {
       "doc_id": "DOC_RDA_VN_2016",
+      "author": "Viện Dinh dưỡng Quốc gia",
+      "organization": "Bộ Y tế Việt Nam",
       "rule_code": "CALC_MACRO_VN",
       "alias_ids": [],
       "topics": ["TDEE", "MACRO", "WATER"],
@@ -62,6 +66,8 @@
     },
     {
       "doc_id": "DOC_VLCD_NIDDK",
+      "author": "Johansson và cộng sự",
+      "organization": "NIDDK (National Institutes of Health)",
       "rule_code": "WARN_RAPID_LOSS_RISK",
       "alias_ids": [],
       "topics": ["LOSE_WEIGHT", "RAPID_LOSS"],
@@ -74,6 +80,8 @@
     },
     {
       "doc_id": "DOC_WEIGHT_GAIN_NHS",
+      "author": "Slater và cộng sự",
+      "organization": "National Health Service (NHS UK)",
       "rule_code": "WARN_WEIGHT_GAIN_SAFE",
       "alias_ids": ["weight-gain-rate"],
       "topics": ["GAIN_WEIGHT", "GAIN_MUSCLE"],
@@ -199,6 +207,8 @@
     },
     {
       "doc_id": "DOC_PA_ACSM_WEIGHT_2009",
+      "author": "Donnelly JE và cộng sự",
+      "organization": "American College of Sports Medicine (ACSM), Medicine & Science in Sports & Exercise",
       "rule_code": "PA_WEIGHT_LOSS",
       "alias_ids": [
         "pa-weight-loss"
@@ -267,6 +277,8 @@
     },
     {
       "doc_id": "DOC_PA_MOH_VN_2026",
+      "author": "Cục Phòng bệnh",
+      "organization": "Bộ Y tế Việt Nam",
       "rule_code": "PA_VN_MOH_WEEKLY",
       "alias_ids": [
         "pa-moh-vn"

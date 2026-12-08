@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, defer
 from app.deps import get_db, get_current_user, require_role
 from app.models import MedicalAttachment, MedicalReview, User
-from app.services import consent, medical_documents, plan_access
+from app.services import consent, medical_documents, medical_findings, plan_access
 from app.services.audit import write_audit
 
 router = APIRouter(tags=['medical-documents'])
@@ -25,10 +25,15 @@ def _owned(db, doc_id, user):
         raise HTTPException(404, 'Không tìm thấy tài liệu.')
     if user.role == 'USER' and doc.user_id == user.id:
         return doc
-    if user.role == 'EXPERT' and doc.review_id is not None:
+    if user.role == 'EXPERT' and (doc.review_id is not None or _has_pending_review(db, doc.user_id)):
         _consent(db, doc.user_id)
         return doc
     raise HTTPException(404, 'Không tìm thấy tài liệu.')
+
+
+def _has_pending_review(db, user_id):
+    latest = plan_access.latest_medical_review(db, user_id)
+    return latest is not None and latest.status == 'PENDING'
 
 
 def _out(doc):
@@ -46,31 +51,71 @@ def list_documents(db: Session = Depends(get_db), user: User = user_only):
     return [_out(r) for r in rows]
 
 
-@router.post('/medical/documents', status_code=201)
-def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = user_only):
+def _check_can_upload(db, user):
     _consent(db, user.id)
-    if not plan_access.can_enter_medical_queue(user):
+    # Hàng đợi chuyên viên chỉ liên quan người cần duyệt; mục tiêu thường vẫn được lưu hồ sơ.
+    if plan_access.needs_medical_review(user, db=db) and not plan_access.can_enter_medical_queue(user):
         raise HTTPException(403, 'Hàng đợi duyệt y tế chưa được bật cho tài khoản này.')
     # Khóa tài khoản để hai lần tải song song không vượt giới hạn lưu trữ.
     db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+
+
+def _store(db, user, file):
     if db.query(MedicalAttachment).filter(MedicalAttachment.user_id == user.id).count() >= 20:
         raise HTTPException(409, 'Tối đa 20 tài liệu trong hồ sơ. Xóa tệp nháp không còn dùng trước khi tải thêm.')
     data = file.file.read(medical_documents.MAX_BYTES + 1)
     mime = medical_documents.validate_file(file.filename or '', data)
+    pages = medical_documents.read_text_layer(mime, data)
     row = MedicalAttachment(user_id=user.id, mime_type=mime, size_bytes=len(data), content=data,
-                            extraction_status='UPLOADED', extraction=[])
+                            extraction_status='EXTRACTED' if pages else 'UPLOADED', extraction=pages or [])
     db.add(row)
     db.flush()
     write_audit(db, user.id, 'UPLOAD_MEDICAL_ATTACHMENT', 'medical_attachments', str(row.id), after={'size_bytes': len(data)})
+    return row
+
+
+@router.post('/medical/documents', status_code=201)
+def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = user_only):
+    _check_can_upload(db, user)
+    row = _store(db, user, file)
     db.commit()
     db.refresh(row)
     return _out(row)
 
 
+@router.post('/medical/documents/batch', status_code=201)
+def upload_documents(files: list[UploadFile] = File(...), db: Session = Depends(get_db), user: User = user_only):
+    """Tải nhiều tệp một lần: tệp đạt được lưu, tệp không đạt trả về kèm lý do."""
+    if len(files) > medical_documents.MAX_BATCH:
+        raise HTTPException(422, f'Mỗi lần chỉ tải tối đa {medical_documents.MAX_BATCH} tệp.')
+    _check_can_upload(db, user)
+    rows, rejected = [], []
+    for file in files:
+        try:
+            rows.append(_store(db, user, file))
+        except HTTPException as exc:
+            rejected.append({'filename': file.filename or '', 'reason': exc.detail})
+    if not rows:
+        raise HTTPException(422, ' '.join(f"{r['filename']}: {r['reason']}" for r in rejected))
+    db.commit()
+    for row in rows:
+        db.refresh(row)
+    return {'accepted': [_out(r) for r in rows], 'rejected': rejected}
+
+
+@router.get('/medical/findings')
+def read_findings(db: Session = Depends(get_db), user: User = user_only):
+    """Bệnh nền / dị ứng đọc được từ hồ sơ, dùng để loại trừ khi tạo lộ trình."""
+    unread = db.query(MedicalAttachment.id).filter(
+        MedicalAttachment.user_id == user.id, MedicalAttachment.extraction_status != 'EXTRACTED',
+    ).count()
+    return {**medical_findings.record_findings(db, user.id), 'unread_count': unread}
+
+
 @router.get('/medical/documents/{doc_id}/content')
 def read_document(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     doc = _owned(db, doc_id, user)
-    extension = {'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png'}[doc.mime_type]
+    extension = medical_documents.EXTENSIONS[doc.mime_type]
     write_audit(db, user.id, 'VIEW_MEDICAL_ATTACHMENT', 'medical_attachments', str(doc.id))
     db.commit()
     return Response(content=doc.content, media_type=doc.mime_type, headers={
@@ -114,7 +159,7 @@ def delete_draft(doc_id: UUID, db: Session = Depends(get_db), user: User = user_
 
 
 class SubmitIn(BaseModel):
-    document_ids: list[UUID] = Field(min_length=1, max_length=8)
+    document_ids: list[UUID] = Field(min_length=1, max_length=20)
     confirmed: bool
     note: str = Field(default='', max_length=1000)
 
@@ -156,8 +201,7 @@ def expert_documents(review_id: UUID, db: Session = Depends(get_db), user: User 
     if review is None:
         raise HTTPException(404, 'Không tìm thấy hồ sơ.')
     _consent(db, review.user_id)
-    docs = db.query(MedicalAttachment).options(defer(MedicalAttachment.content)).filter(MedicalAttachment.review_id == review_id).all()
-    return [_out(doc) for doc in docs]
+    return [_out(doc) for doc in medical_documents.documents_for_review(db, review)]
 
 
 @router.post('/expert/medical-reviews/{review_id}/generate', status_code=202)

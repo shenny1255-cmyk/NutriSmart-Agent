@@ -258,7 +258,7 @@ export default function ArticleComposer({ mode, editing = null, onCancel, onDone
                     ? <img src={mediaUrl(coverUrl)} alt={trAdmin("Ảnh bìa đã chọn")} className="h-full w-full object-cover" />
                     : <CategoryCover name={categoryName || trAdmin("Kiến thức dinh dưỡng")} compact className="h-full w-full [&_span]:text-xs" />}
                 </div>
-                <div className="min-w-0 flex-1">
+                <div className="grow basis-48">
                   <p className="text-sm font-semibold text-ink">{trAdmin("Ảnh bìa")}</p>
                   <p className="text-xs text-ink-2">{trAdmin("JPG, PNG hoặc WEBP, ảnh ngang 16:9, tối đa 5 MB. Không có thì dùng ảnh mặc định của danh mục.")}</p>
                 </div>

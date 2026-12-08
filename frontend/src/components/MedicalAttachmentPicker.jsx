@@ -36,8 +36,8 @@ export default function MedicalAttachmentPicker({ files, onChange, onClose }) {
         <p className="text-sm text-warning-strong">{t('staged')}</p>
         <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]); }} className="space-y-3 rounded-lg border-2 border-dashed border-rule-2 bg-accent-soft p-5">
           <p className="font-semibold">{t('drop')}</p><p className="text-sm">{t('limits')}</p>
-          <input hidden ref={choose} type="file" accept=".pdf,.jpg,.jpeg,.png" multiple onChange={(e) => { add([...e.target.files]); e.target.value = ''; }} />
-          <input hidden ref={camera} type="file" accept="image/jpeg,image/png" capture="environment" onChange={(e) => { add([...e.target.files]); e.target.value = ''; }} />
+          <input hidden ref={choose} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple onChange={(e) => { add([...e.target.files]); e.target.value = ''; }} />
+          <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(e) => { add([...e.target.files]); e.target.value = ''; }} />
           <div className="flex flex-wrap gap-3"><Btn type="button" variant="primary" onClick={() => camera.current.click()}>{t('camera')}</Btn><Btn type="button" onClick={() => choose.current.click()}>{t('pick')}</Btn></div>
         </div>
         {files.map((file, i) => <div key={`${file.name}-${i}`} className="flex items-center justify-between gap-3 rounded-lg bg-paper-3 p-3"><span className="min-w-0 break-all text-sm">{file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB</span><Btn type="button" onClick={() => onChange(files.filter((_, index) => index !== i))}>{t('remove')}</Btn></div>)}

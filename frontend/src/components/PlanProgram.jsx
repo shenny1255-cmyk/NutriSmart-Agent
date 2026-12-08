@@ -705,6 +705,13 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     }
   }
   const programTarget = plan?.program?.target_weight_kg;
+  const durationChange = plan?.program ? (plan.meta || plan.content?.meta)?.duration_change : null;
+  // Thực đơn phần còn lại được sinh ở nền sau khi Expert duyệt: tự tải lại cho tới khi xong
+  useEffect(() => {
+    if (durationChange?.status !== 'UPDATING') return undefined;
+    const timer = setInterval(() => setRefreshTick((tick) => tick + 1), 15000);
+    return () => clearInterval(timer);
+  }, [durationChange?.status]);
   useEffect(() => {
     if (!durationOpen || !(Number(durationForm.current_weight_kg) >= 20)) { setDurationRisk(null); return undefined; }
     let cancelled = false;
@@ -1064,6 +1071,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
           )}
 
           <ProgramSummary plan={plan} profileWeight={profileWeight} />
+          {durationChange && (
+            <p role="status" className={`rounded-md p-3 text-sm font-medium ${durationChange.status === 'APPLIED' ? 'bg-accent-soft text-ink' : 'bg-warning-soft text-warning-strong'}`}>
+              {trf(DURATION_CHANGE_TEXT[durationChange.status] || DURATION_CHANGE_TEXT.FAILED,
+                durationChange.from_date.split('-').reverse().join('/'), durationChange.kcal_before, durationChange.kcal_after)}
+            </p>
+          )}
           {plan.program?.status === 'ACTIVE' && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-paper-2 p-3 text-sm">
               <span className="text-ink-2">
@@ -1127,6 +1140,16 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         )}
       >
         <div className="space-y-3 text-sm">
+          <dl className="grid grid-cols-2 gap-3 rounded-sm bg-paper-3 p-3">
+            <div>
+              <dt className="text-xs text-ink-2">{tr("Mục tiêu hiện tại")}</dt>
+              <dd className="font-semibold text-ink">{tr(GOAL_INFO[plan?.goal]?.label || plan?.goal)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-2">{tr("Cân nặng đầu → mục tiêu")}</dt>
+              <dd className="font-semibold text-ink">{plan?.program?.start_weight_kg ?? '?'} → {programTarget ?? '?'} kg</dd>
+            </div>
+          </dl>
           <p className="text-ink-2">{tr("Mục tiêu giữ nguyên. Nhập lại cân nặng hiện tại để hệ thống cộng dồn tiến độ và tính lại cho thời gian còn lại. Trong lúc chờ duyệt bạn vẫn chạy lộ trình hiện tại.")}</p>
           <label className="block space-y-1">
             <span className="font-medium text-ink">{tr("Cân nặng hiện tại (kg)")}</span>
@@ -1142,7 +1165,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             <div className={`space-y-2 rounded-sm p-3 ${durationRisk.level === 'RED' ? 'bg-danger-soft text-danger' : durationRisk.level === 'YELLOW' ? 'bg-warning-soft text-warning-strong' : 'bg-accent-soft text-ink'}`}>
               <p>{tr("Gợi ý hệ thống:")} {tr("tối thiểu")} {durationRisk.recommended_weeks} {tr("tuần")} ({durationRisk.weekly_rate_kg} kg/{tr("tuần")})</p>
               {durationRisk.messages.map((message) => <p key={message}>{message}</p>)}
-              {durationRisk.level !== 'GREEN' && <p className="flex flex-wrap gap-3">{durationRisk.sources.map((id) => <SourceButton key={id} sourceId={id} />)}</p>}
+              {durationRisk.level !== 'GREEN' && <p className="flex flex-wrap gap-3">{[...durationRisk.sources, 'duration-change'].map((id) => <SourceButton key={id} sourceId={id} />)}</p>}
               {durationRisk.level === 'YELLOW' && (
                 <label className="flex cursor-pointer items-start gap-2 font-medium">
                   <input type="checkbox" className="mt-1" checked={durationForm.accept_risk} onChange={(e) => setDurationForm((f) => ({ ...f, accept_risk: e.target.checked }))} />
@@ -1174,7 +1197,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             <Field type="number" inputMode="decimal" min="20" max="300" step="0.1" value={finishWeight}
               onChange={(e) => { setFinishWeight(e.target.value); setFinishWarning(''); }} />
           </label>
-          {finishWarning && <p className="rounded-sm bg-warning-soft px-3 py-2 font-medium text-warning-strong">{finishWarning}</p>}
+          {finishWarning && <div className="space-y-1 rounded-sm bg-warning-soft px-3 py-2 font-medium text-warning-strong"><p>{finishWarning}</p><SourceButton sourceId="goal-progress" /></div>}
         </div>
       </Modal>
       <Modal
@@ -1360,6 +1383,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     </div>
   );
 }
+
+const DURATION_CHANGE_TEXT = {
+  UPDATING: 'Đã duyệt đổi thời lượng: calo từ {1} thành {2} kcal/ngày. Thực đơn và lịch tập từ ngày {0} đang được cập nhật.',
+  APPLIED: 'Đã cập nhật phần còn lại từ ngày {0}: calo từ {1} thành {2} kcal/ngày. Các ngày trước giữ nguyên.',
+  FAILED: 'Chưa sinh được thực đơn mới từ ngày {0}, bạn tiếp tục dùng thực đơn cũ (calo từ {1} thành {2} kcal/ngày).',
+};
 
 // Nhãn mục tiêu phải khớp GOAL_ADJUST trong backend/app/services/calorie.py.
 const GOAL_INFO = {

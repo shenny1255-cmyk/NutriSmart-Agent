@@ -293,7 +293,7 @@ class ConsentUpdateIn(BaseModel):
     """Cập nhật trạng thái đồng ý/rút lại cho từng mục đích tùy chọn (Nghị định 13/2023)."""
     consent_type: Literal["CLOUD_AI", "MEDICAL_REVIEW", "CLOUD_AI_MEDICAL"]
     granted: bool
-    source: Literal["PROFILE", "PLAN"] = "PROFILE"
+    source: Literal["PROFILE", "PLAN", "MEDICAL_UPLOAD", "MEDICAL_SUBMIT"] = "PROFILE"
 
 
 class RegisterIn(BaseModel):
@@ -919,6 +919,8 @@ class DocumentOut(BaseModel):
     image_credit: str | None = None
     status: str
     created_at: datetime
+    author_name: str | None = None
+    source_organization: str | None = None
 
 
 class DocumentReviewIn(BaseModel):
@@ -969,6 +971,12 @@ class DocPreviewOut(BaseModel):
     category_id: int | None = None
     status: str
     raw_text: str
+    content: str = ""
+    summary: str | None = None
+    cover_image_url: str | None = None
+    image_credit: str | None = None
+    author_name: str | None = None
+    source_organization: str | None = None
     estimated_chunks: list[DocPreviewChunkOut]
 
 
@@ -1222,6 +1230,7 @@ class ArticleOut(BaseModel):
     cover_image_url: str | None = None
     image_credit: str | None = None
     reading_minutes: int = 1
+    citation_line: str | None = None   # "Tên bài — Tác giả — Tổ chức"
 
 
 class ArticleDetailOut(ArticleOut):
@@ -1351,6 +1360,7 @@ class ExpertMedicalReviewListOut(BaseModel):
     checkin_id: UUID | None = None
     created_at: datetime
     reviewed_at: datetime | None = None
+    document_count: int = 0
 
 
 class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
@@ -1365,6 +1375,7 @@ class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
 
 class ExpertMedicalDecisionIn(BaseModel):
     documents_verified: bool = False
+    document_ids: list[UUID] | None = Field(default=None, max_length=50)
     decision: Literal["APPROVED", "ADJUSTED", "SEE_DOCTOR", "NEED_MORE_INFO", "CLEARED"]
     approved_kcal_target: int | None = None
     guideline_notes: str | None = Field(default=None, max_length=2000)

@@ -76,6 +76,11 @@ def profile_from_user(user) -> GuardProfile:
         for item in (getattr(info, "custom_allergens", None) or [])
     ]
     dislikes = normalize_valid_codes(getattr(info, "food_dislikes", None))
+    # Bệnh nền / dị ứng đọc được từ hồ sơ y tế đã tải lên (kể cả mục tiêu thường).
+    from app.services import medical_findings
+    record = medical_findings.for_user(user)
+    conditions += [c for c in record["conditions"] if c not in conditions]
+    allergens += [a for a in record["allergens"] if a not in allergens]
     return GuardProfile(
         gender=getattr(info, "gender", None),
         allergens=tuple(a for a in allergens if a and a.strip()),
