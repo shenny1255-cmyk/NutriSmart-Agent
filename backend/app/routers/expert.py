@@ -341,8 +341,9 @@ def create_manual_document(
     )
 
 
-async def _doc_file_upload(file: UploadFile):
-    du_lieu = await file.read()
+def _doc_file_upload(file: UploadFile):
+    # Các endpoint gọi hàm này khai báo `def` để việc tách PDF/Word chạy trong threadpool.
+    du_lieu = file.file.read()
     if len(du_lieu) > KICH_THUOC_TOI_DA:
         raise HTTPException(413, f"File vượt quá {KICH_THUOC_TOI_DA // (1024 * 1024)} MB.")
     try:
@@ -352,12 +353,12 @@ async def _doc_file_upload(file: UploadFile):
 
 
 @router.post("/documents/extract", response_model=DocExtractOut)
-async def extract_document(
+def extract_document(
     file: UploadFile = File(...),
     _: User = expert_only,
 ):
     """Tách chữ, tiêu đề mục và ảnh từ file PDF/Word/TXT/Markdown để Chuyên gia chỉnh trong trình soạn trước khi gửi."""
-    ket_qua = await _doc_file_upload(file)
+    ket_qua = _doc_file_upload(file)
     tieu_de = ket_qua.title or next(
         (dong[3:].strip() for dong in ket_qua.text.split("\n") if dong.startswith("## ")),
         (file.filename or "").rsplit(".", 1)[0].replace("-", " ").replace("_", " ").strip(),
@@ -371,19 +372,19 @@ async def extract_document(
 
 
 @router.post("/documents/images", response_model=ImageUploadOut, status_code=201)
-async def upload_article_image(
+def upload_article_image(
     file: UploadFile = File(...),
     _: User = expert_only,
 ):
     """Tải ảnh bìa hoặc ảnh chèn trong bài (JPG/PNG/WEBP, tối đa 5 MB)."""
     try:
-        return ImageUploadOut(url=luu_anh_bai_viet(await file.read()))
+        return ImageUploadOut(url=luu_anh_bai_viet(file.file.read()))
     except AnhKhongHopLe as e:
         raise HTTPException(400, str(e))
 
 
 @router.post("/documents/upload", response_model=DocumentOut, status_code=201)
-async def upload_document(
+def upload_document(
     title: str = Form(...),
     source_name: str = Form(...),
     source_url: str | None = Form(None),
@@ -399,7 +400,7 @@ async def upload_document(
     """Đăng bài: tải file PDF/Word/TXT/Markdown hoặc tự viết nội dung; bắt buộc có tác giả/nguồn."""
     noi_dung = raw_text or ""
     if file and file.filename:
-        noi_dung = (await _doc_file_upload(file)).text
+        noi_dung = _doc_file_upload(file).text
 
     return luu_tai_lieu_upload(
         db, actor, title=title, raw_text=noi_dung,

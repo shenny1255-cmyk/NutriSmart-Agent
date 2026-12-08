@@ -47,7 +47,7 @@ def list_documents(db: Session = Depends(get_db), user: User = user_only):
 
 
 @router.post('/medical/documents', status_code=201)
-async def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = user_only):
+def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = user_only):
     _consent(db, user.id)
     if not plan_access.can_enter_medical_queue(user):
         raise HTTPException(403, 'Hàng đợi duyệt y tế chưa được bật cho tài khoản này.')
@@ -55,7 +55,7 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
     db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
     if db.query(MedicalAttachment).filter(MedicalAttachment.user_id == user.id).count() >= 20:
         raise HTTPException(409, 'Tối đa 20 tài liệu trong hồ sơ. Xóa tệp nháp không còn dùng trước khi tải thêm.')
-    data = await file.read(medical_documents.MAX_BYTES + 1)
+    data = file.file.read(medical_documents.MAX_BYTES + 1)
     mime = medical_documents.validate_file(file.filename or '', data)
     row = MedicalAttachment(user_id=user.id, mime_type=mime, size_bytes=len(data), content=data,
                             extraction_status='UPLOADED', extraction=[])

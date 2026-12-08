@@ -130,26 +130,28 @@ def search_external(message, hits, user):
     query = public_query(message)
     if not query:
         return []
+    # Khóa chỉ bảo vệ cache: gọi mạng nằm ngoài để câu hỏi này không chặn câu hỏi khác.
     with _lock:
         cached = _cache.get(query)
         if cached and time.monotonic() - cached[0] < 3600:
             return [dict(c) for c in cached[1]]
+    try:
+        sources = google_search(query)
+    except Exception:
+        # Do not log query, key, or raw response.
+        log.warning('Medical Google search unavailable')
+        sources = []
+    if not sources and settings.MEDICAL_PUBMED_FALLBACK:
         try:
-            sources = google_search(query)
+            sources = pubmed_search(query)
         except Exception:
-            # Do not log query, key, or raw response.
-            log.warning('Medical Google search unavailable')
-            sources = []
-        if not sources and settings.MEDICAL_PUBMED_FALLBACK:
-            try:
-                sources = pubmed_search(query)
-            except Exception:
-                log.warning('Medical PubMed search unavailable')
-        if sources:
-            if len(_cache) >= 128:
+            log.warning('Medical PubMed search unavailable')
+    if sources:
+        with _lock:
+            if query not in _cache and len(_cache) >= 128:
                 _cache.pop(next(iter(_cache)))
             _cache[query] = (time.monotonic(), sources)
-        return sources
+    return [dict(c) for c in sources]
 
 def source_instruction(message, hits, external):
     if not is_medical(message):

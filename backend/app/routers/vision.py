@@ -90,7 +90,7 @@ def _save_prediction(db: Session, user: User, analysis: dict):
 
 
 @router.post("/analyze-meal", response_model=MealAnalyzeOut)
-async def analyze_meal_image(
+def analyze_meal_image(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -114,7 +114,8 @@ async def analyze_meal_image(
                     "hoặc ghi món vào Nhật ký thủ công."),
         )
 
-    contents = await file.read()
+    # Hàm `def`: FastAPI chạy trong threadpool nên chờ Gemini không chặn các request khác.
+    contents = file.file.read()
     t0 = time.perf_counter()
     try:
         analysis_result = analyze_food_image(contents, mime_type=file.content_type or "image/jpeg")
