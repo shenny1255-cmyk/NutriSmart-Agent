@@ -21,6 +21,7 @@ import ExpertDurationRequests from './pages/ExpertDurationRequests.jsx';
 import Articles from './pages/Articles.jsx';
 import ArticleDetail from './pages/ArticleDetail.jsx';
 import Profile from './pages/Profile.jsx';
+import StaffAccount from './pages/StaffAccount.jsx';
 import Verify from './pages/Verify.jsx';
 import Privacy from './pages/Privacy.jsx';
 import { Modal, Btn } from './components/ui.jsx';
@@ -69,6 +70,12 @@ function RequireRole({ roles }) {
   const role = localStorage.getItem('role') || 'USER';
   if (!roles.includes(role)) return <Navigate to="/" replace />;
   return <Outlet />;
+}
+
+// Hồ sơ sức khỏe chỉ dành cho người dùng; Chuyên gia và Quản trị viên chỉ có thông tin tài khoản
+function ProfileRoute() {
+  const role = localStorage.getItem('role') || 'USER';
+  return role === 'USER' ? <Profile /> : <StaffAccount />;
 }
 
 function NavList({ nav, onNavigate, collapsed = false, id }) {
@@ -170,7 +177,7 @@ function Shell() {
 
   const expertPaths = ['/expert/review', '/expert/chat-flags', '/expert/medical-reviews', '/expert/plan-reviews', '/expert/duration-requests', '/articles', '/profile'];
   if (role === 'EXPERT' && !expertPaths.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) return <Navigate to="/expert/review" replace />;
-  if (role === 'ADMIN' && !['/admin/audit', '/admin/users', '/admin/pending-articles', '/admin/flagged-ai'].includes(location.pathname)) return <Navigate to="/admin/audit" replace />;
+  if (role === 'ADMIN' && !['/admin/audit', '/admin/users', '/admin/pending-articles', '/admin/flagged-ai', '/profile'].includes(location.pathname)) return <Navigate to="/admin/audit" replace />;
   return (
     <div className="nutri-shell min-h-screen font-body text-ink">
       {/* Mobile top bar - 320-767px */}
@@ -236,9 +243,9 @@ function Shell() {
           {!collapsed && <p className="nutri-nav-caption">{t('Menu')}</p>}
           <NavList nav={nav} collapsed={collapsed} id="desktop-navigation" />
           <div className="nutri-sidebar-footer">
-            {role !== 'ADMIN' && <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#dcefe6] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>
+            <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#dcefe6] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>
               <UserCircle size={19} className="shrink-0" />{!collapsed && <span>{t('Hồ sơ cá nhân')}</span>}
-            </NavLink>}
+            </NavLink>
             {logoutButton(collapsed)}
           </div>
         </aside>
@@ -336,7 +343,7 @@ export default function App() {
           <Route path="/chat" element={<Chat />} />
           <Route path="/articles" element={<Articles />} />
           <Route path="/articles/:id" element={<ArticleDetail />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/profile" element={<ProfileRoute />} />
           <Route element={<RequireRole roles={['USER']} />}><Route path="/medical-documents" element={<MedicalDocuments />} /></Route>
           <Route element={<RequireRole roles={['EXPERT']} />}>
           <Route path="/expert/review" element={<ExpertReview />} />
