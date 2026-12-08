@@ -60,6 +60,18 @@ def _get_or_create_session(db: Session, user: User) -> ChatSession:
     return session
 
 
+def _release_connection(db: Session, user: User):
+    """Trả kết nối về pool trước khi chờ mạng/AI (có thể vài chục giây), tránh cạn pool.
+
+    Nạp sẵn hồ sơ vì sau khi đóng, `user` tách khỏi session và không tải lười được nữa.
+    `db` vẫn dùng tiếp được: truy vấn sau đó sẽ tự mượn kết nối mới.
+    """
+    guard_profile = guardrails.profile_from_user(user)  # nạp profile, bệnh nền, dị ứng
+    _ = user.id
+    db.close()
+    return guard_profile
+
+
 def _citations_by_message(db: Session, message_ids: list[int]) -> dict[int, list[CitationOut]]:
     """Nạp nguồn trích dẫn cho nhiều tin nhắn một lượt (tránh N+1)."""
     if not message_ids:
@@ -251,6 +263,7 @@ def send_message(
     user: User = Depends(get_current_user),
 ):
     session = _get_or_create_session(db, user)
+    session_id = session.id
 
     # Lưu tin nhắn người dùng NGAY (kể cả khi AI lỗi vẫn còn trong lịch sử)
     db.add(ChatMessage(session_id=session.id, role="user", content=payload.message))
@@ -266,13 +279,6 @@ def send_message(
         db.commit()
         return ChatReplyOut(reply=refusal_for(payload.language), citations=[], warnings=[])
 
-    external = medical_sources.search_external(payload.message, hits, user)
-    rag_block = retrieval.render_context_block(hits)
-    rag_block += medical_sources.source_instruction(payload.message, hits, external)
-    # Chỉ thị dược phẩm chỉ chèn khi câu hỏi về thuốc - nó ra lệnh ghi đè lên RAG nên
-    # gắn vô điều kiện sẽ làm trợ lý từ chối trả lời câu hỏi dinh dưỡng.
-    system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
-
     recent = (
         db.query(ChatMessage)
         .filter(ChatMessage.session_id == session.id, ChatMessage.role != "system")  # type: ignore
@@ -282,10 +288,18 @@ def send_message(
     )
     recent.reverse()   # cũ -> mới
 
-    messages = [{"role": "system", "content": system_prompt}]
     moderation = _flags_by_message(db, [int(m.id) for m in recent])
-    messages += [{"role": m.role, "content": m.content} for m in recent
-                 if not (moderation.get(int(m.id)) and moderation[int(m.id)].hide_ai_answer)]
+    history_messages = [{"role": m.role, "content": m.content} for m in recent
+                        if not (moderation.get(int(m.id)) and moderation[int(m.id)].hide_ai_answer)]
+    guard_profile = _release_connection(db, user)
+
+    external = medical_sources.search_external(payload.message, hits, user)
+    rag_block = retrieval.render_context_block(hits)
+    rag_block += medical_sources.source_instruction(payload.message, hits, external)
+    # Chỉ thị dược phẩm chỉ chèn khi câu hỏi về thuốc - nó ra lệnh ghi đè lên RAG nên
+    # gắn vô điều kiện sẽ làm trợ lý từ chối trả lời câu hỏi dinh dưỡng.
+    system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
+    messages = [{"role": "system", "content": system_prompt}, *history_messages]
     # Reinforce selected language on the current turn without changing stored user text.
     if messages[-1]["role"] == "user":
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + language_instruction(payload.language)}
@@ -299,7 +313,7 @@ def send_message(
             service_error(payload.language),
         )
 
-    answer = ChatMessage(session_id=session.id, role="assistant", content=reply)
+    answer = ChatMessage(session_id=session_id, role="assistant", content=reply)
     db.add(answer)
     db.flush()   # lấy answer.id để gắn trích dẫn
 
@@ -315,7 +329,7 @@ def send_message(
     db.commit()
 
     # Guardrail chạy SAU LLM: dị nguyên trong câu trả lời, thiếu trích dẫn đã duyệt
-    warnings = localized_chat_warnings(reply, guardrails.profile_from_user(user), len(hits), payload.language)
+    warnings = localized_chat_warnings(reply, guard_profile, len(hits), payload.language)
 
     warnings += medical_sources.missing_source_warning(payload.message, hits, external, payload.language)
     return ChatReplyOut(
@@ -333,6 +347,7 @@ def stream_message(
 ):
     """Stream token phản hồi từ AI qua Server-Sent Events (SSE)."""
     session = _get_or_create_session(db, user)
+    session_id = session.id
 
     # 1. Lưu tin nhắn người dùng
     db.add(ChatMessage(session_id=session.id, role="user", content=payload.message))
@@ -354,13 +369,7 @@ def stream_message(
             yield f"data: {json.dumps({'done': True, 'message_id': refusal_id, 'citations': [], 'warnings': []}, ensure_ascii=False)}\n\n"
         return StreamingResponse(refusal_events(), media_type="text/event-stream")
 
-    guard_profile = guardrails.profile_from_user(user)
     cites = _citations_for_hits(db, hits)
-    external = medical_sources.search_external(payload.message, hits, user)
-    rag_block = retrieval.render_context_block(hits)
-    rag_block += medical_sources.source_instruction(payload.message, hits, external)
-    system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
-
     recent = (
         db.query(ChatMessage)
         .filter(ChatMessage.session_id == session.id, ChatMessage.role != "system")  # type: ignore
@@ -370,10 +379,16 @@ def stream_message(
     )
     recent.reverse()
 
-    messages = [{"role": "system", "content": system_prompt}]
     moderation = _flags_by_message(db, [int(m.id) for m in recent])
-    messages += [{"role": m.role, "content": m.content} for m in recent
-                 if not (moderation.get(int(m.id)) and moderation[int(m.id)].hide_ai_answer)]
+    history_messages = [{"role": m.role, "content": m.content} for m in recent
+                        if not (moderation.get(int(m.id)) and moderation[int(m.id)].hide_ai_answer)]
+    guard_profile = _release_connection(db, user)
+
+    external = medical_sources.search_external(payload.message, hits, user)
+    rag_block = retrieval.render_context_block(hits)
+    rag_block += medical_sources.source_instruction(payload.message, hits, external)
+    system_prompt = render_system_prompt(ctx, payload.language) + rag_block + "\n" + language_instruction(payload.language)
+    messages = [{"role": "system", "content": system_prompt}, *history_messages]
     # Reinforce selected language on the current turn without changing stored user text.
     if messages[-1]["role"] == "user":
         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + language_instruction(payload.language)}
@@ -396,7 +411,7 @@ def stream_message(
         answer_id = None
         full_text = "".join(full_reply).strip()
         if full_text:
-            answer = ChatMessage(session_id=session.id, role="assistant", content=full_text)
+            answer = ChatMessage(session_id=session_id, role="assistant", content=full_text)
             db.add(answer)
             db.flush()
             answer_id = int(answer.id)  # type: ignore[arg-type]
