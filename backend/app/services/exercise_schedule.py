@@ -1,6 +1,7 @@
 """Xếp lịch vận động theo mục tiêu, sở thích và thể trạng.
 
-Số ngày/số phút là quy tắc của ứng dụng, dựa trên khuyến nghị trong kho nguồn (pa-*),
+Bám cẩm nang hoạt động thể lực của Bộ Y tế (pa-moh-vn): ít nhất 5 buổi và 150 phút mỗi tuần,
+tăng cơ từ 2 buổi, từ 60 tuổi thêm thăng bằng 3 buổi. Chi tiết số phút là quy tắc của ứng dụng,
 không phải phác đồ y khoa. Mỗi buổi tập: 70% thời lượng cho môn yêu thích (hoặc bài chính
 theo mục tiêu), 30% cho bài bổ trợ khác loại. An toàn luôn đứng trước sở thích.
 """
@@ -17,6 +18,9 @@ LIGHT = ("Đi bộ", "Yoga", "Giãn cơ", "Thái cực quyền", "Pilates")
 HIGH_IMPACT = ("Nhảy dây", "HIIT", "Chạy bền", "Chạy bộ", "Leo cầu thang", "Chống đẩy")
 LIGHT_MINUTES = 20
 MAIN_SHARE = 0.7
+# Giảm cân/giữ cân: bài chính hiếu khí đủ 30 phút thì 5 buổi đạt 150 phút hiếu khí mỗi tuần.
+AEROBIC_FLOOR_GOALS = ("LOSE_WEIGHT", "MAINTAIN")
+MIN_AEROBIC_MAIN = 30
 
 PREFERENCE_EXERCISES = {
     "WALKING": ("Đi bộ nhanh", "Đi bộ"),
@@ -45,27 +49,31 @@ PREFERENCE_EXERCISES = {
 }
 
 # Mẫu tuần: T = buổi tập, L = tập nhẹ tùy chọn, R = nghỉ.
-PATTERNS = {
-    "LOSE_WEIGHT": "TTTLTTR",
-    "MAINTAIN": "TLTRTTL",
-    "GAIN_MUSCLE": "TTRTTLR",
-    "GAIN_WEIGHT": "TRTRTLR",
-    "MEDICAL": "TLTRTTL",
+PATTERN = "TTTLTTR"
+# Các buổi (0..4) trong tuần có bài sức mạnh; từ 60 tuổi các buổi còn lại là thăng bằng.
+STRENGTH_SESSIONS = {
+    "LOSE_WEIGHT": (0, 1, 2, 3, 4),
+    "MAINTAIN": (0, 1, 3, 4),
+    "GAIN_MUSCLE": (0, 1, 3, 4),
+    "GAIN_WEIGHT": (0, 2, 4),
+    "MEDICAL": (0, 1, 3, 4),
 }
+OLDER_STRENGTH_SESSIONS = (1, 3)
+OLDER_AGE = 60
 # (phút khởi đầu, phút tối đa) theo mức vận động 1..5 trong hồ sơ.
 MINUTES = {
     "LOSE_WEIGHT": ((30, 50), (40, 60), (50, 60), (60, 60), (60, 60)),
     "MAINTAIN": ((30, 40), (40, 40), (40, 50), (50, 50), (50, 50)),
     "GAIN_MUSCLE": ((30, 40), (40, 50), (50, 50), (50, 50), (50, 50)),
-    "GAIN_WEIGHT": ((30, 50), (40, 50), (50, 50), (50, 50), (50, 50)),
+    "GAIN_WEIGHT": ((30, 30), (30, 40), (30, 40), (40, 40), (40, 40)),
     "MEDICAL": ((30, 40),) * 5,
 }
 GOAL_NOTES = {
     "LOSE_WEIGHT": "Giảm cân: 5 buổi tập mỗi tuần, hướng tới 250–300 phút.",
-    "MAINTAIN": "Giữ cân: 4 buổi tập mỗi tuần, hướng tới từ 150 phút.",
-    "GAIN_MUSCLE": "Tăng cơ: 4 buổi tập mỗi tuần, có sức mạnh để phát triển cơ.",
-    "GAIN_WEIGHT": "Tăng cân: 3 buổi tập mỗi tuần, tránh tiêu hao quá nhiều năng lượng.",
-    "MEDICAL": "Theo dõi y tế: cường độ nhẹ đến vừa, tăng chậm.",
+    "MAINTAIN": "Giữ cân: 5 buổi tập mỗi tuần, từ 150 phút.",
+    "GAIN_MUSCLE": "Tăng cơ: 5 buổi tập mỗi tuần, ưu tiên bài sức mạnh để phát triển cơ.",
+    "GAIN_WEIGHT": "Tăng cân: 5 buổi ngắn mỗi tuần, tránh tiêu hao quá nhiều năng lượng.",
+    "MEDICAL": "Theo dõi y tế: 5 buổi mỗi tuần, cường độ nhẹ đến vừa, tăng chậm.",
 }
 
 
@@ -90,9 +98,9 @@ def _kind(name: str) -> str:
 
 def build(profile: dict, catalog: list[dict], days: int) -> dict:
     """Trả {"days": [mục exercise của từng ngày], "meta": {...}}."""
-    goal = profile.get("goal") if profile.get("goal") in PATTERNS else "MAINTAIN"
+    goal = profile.get("goal") if profile.get("goal") in MINUTES else "MAINTAIN"
     age = int(profile.get("age") or 30)
-    older = age >= 65
+    older = age >= OLDER_AGE
     conditions = tuple(profile.get("conditions") or ())
     level = min(5, max(1, int(profile.get("activity_level_id") or 1)))
     weight = float(profile.get("weight_kg") or 0) or 60.0
@@ -163,16 +171,23 @@ def build(profile: dict, catalog: list[dict], days: int) -> dict:
     output: list[dict] = []
     trained = light_count = 0
     for index in range(days):
-        slot = PATTERNS[goal][index % 7]
+        slot = PATTERN[index % 7]
         if slot == "T":
             total = min(top, start + (index // 14) * 10)
             main = mains[trained % len(mains)] if mains else "Đi bộ"
-            # Bài bổ trợ khác loại với bài chính; người từ 65 tuổi xen kẽ thăng bằng.
-            if older and balance and trained % 2 == 0:
+            wants_strength = trained % 5 in (OLDER_STRENGTH_SESSIONS if older else STRENGTH_SESSIONS[goal])
+            # Tăng cơ/tăng cân chưa chọn sở thích: buổi không có sức mạnh dùng bài hiếu khí.
+            if not favorites and not wants_strength and main in STRENGTH:
+                main = aerobic[trained % len(aerobic)]
+            if older and balance and not wants_strength:
                 pool = balance
             else:
-                pool = aerobic if main in STRENGTH else strength
+                pool = strength if wants_strength and main not in STRENGTH else aerobic
             others = [n for n in pool if n not in favorites and n != main] or [n for n in pool if n != main]
+            # Bài bổ trợ không tính hiếu khí (sức mạnh/thăng bằng) thì kéo dài buổi, vẫn giữ 7:3.
+            if (goal in AEROBIC_FLOOR_GOALS and others and _kind(main) == "AEROBIC"
+                    and _kind(others[0]) != "AEROBIC"):
+                total = max(total, round(MIN_AEROBIC_MAIN / MAIN_SHARE))
             main_minutes = round(total * MAIN_SHARE)
             if others:
                 parts = [activity(main, main_minutes), activity(others[trained % len(others)], total - main_minutes)]
@@ -186,20 +201,33 @@ def build(profile: dict, catalog: list[dict], days: int) -> dict:
         else:
             output.append(entry("REST", [], "Ngày nghỉ"))
 
-    sources = ["pa-who"]
+    sources = ["pa-moh-vn", "pa-who"]
     if goal == "LOSE_WEIGHT":
         sources += ["pa-weight-loss", "pa-weight-health"]
     elif goal == "MAINTAIN":
         sources += ["pa-weight-health"]
     if any(a["kind"] == "STRENGTH" for day in output for a in day["activities"]):
         sources.append("pa-strength")
-    if older:
+    if age >= 65:
         sources.append("pa-older")
 
     if conditions:
         notes.append("Có bệnh nền: chỉ dùng bài cường độ nhẹ đến vừa (MET dưới 6). Hãy hỏi bác sĩ trước khi tăng mức tập.")
-    if days > 14 and top > start:
+    if goal in AEROBIC_FLOOR_GOALS:
+        first_week, last_week = (sum(d["duration_min"] for d in w if d["type"] == "TRAIN")
+                                 for w in (output[:7], output[-7:]))
+        notes.append("Buổi có bài chính hiếu khí kèm sức mạnh hoặc thăng bằng dài ít nhất "
+                     f"{round(MIN_AEROBIC_MAIN / MAIN_SHARE)} phút, để phần hiếu khí đủ {MIN_AEROBIC_MAIN} phút.")
+        notes.append(f"Tổng thời gian buổi tập: {first_week} phút ở tuần đầu, {last_week} phút ở tuần cuối.")
+    elif days > 14 and top > start:
         notes.append(f"Bắt đầu {start} phút mỗi buổi, tăng 10 phút sau mỗi 2 tuần, tối đa {top} phút.")
+    def aerobic_minutes(week_days):
+        return sum(a["duration_min"] for d in week_days if d["type"] == "TRAIN" for a in d["activities"]
+                   if a["kind"] == "AEROBIC" and met_by_name.get(a["name"], 3.5) >= 3)
+
+    notes.append(f"Phút hiếu khí mỗi tuần (không tính sức mạnh, thăng bằng): "
+                 f"{aerobic_minutes(output[:7])} ở tuần đầu, {aerobic_minutes(output[-7:])} ở tuần cuối. "
+                 f"Bộ Y tế khuyến nghị 150–300 phút.")
     notes.append("Số ngày và số phút là quy tắc của ứng dụng dựa trên các nguồn bên dưới, không phải chỉ định y khoa.")
 
     week = [d for d in output[-7:] if d["type"] == "TRAIN"]
@@ -208,7 +236,7 @@ def build(profile: dict, catalog: list[dict], days: int) -> dict:
     favorite_pct = round(sum(a["duration_min"] for a in parts if a["favorite"]) * 100 / total_minutes) if total_minutes else 0
     return {"days": output, "meta": {
         "sources": sources, "notes": notes, "favorites": favorites,
-        "train_days_per_week": PATTERNS[goal].count("T"),
+        "train_days_per_week": PATTERN.count("T"),
         "weekly_minutes": sum(d["duration_min"] for d in week),
         "favorite_minutes_pct": favorite_pct,
     }}

@@ -6,6 +6,7 @@ import { localizePlanText } from '../lib/planText.js';
 import SourceButton from './SourceButton.jsx';
 
 const SOURCE_LABELS = {
+  'pa-moh-vn': 'Nguồn: Bộ Y tế Việt Nam',
   'pa-who': 'Nguồn: WHO',
   'pa-weight-loss': 'Nguồn: giảm cân (ACSM)',
   'pa-weight-health': 'Nguồn: cân nặng (CDC)',
