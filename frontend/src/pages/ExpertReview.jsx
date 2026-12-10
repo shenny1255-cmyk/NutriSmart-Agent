@@ -8,6 +8,7 @@ import {
 import { api } from '../lib/api.js';
 import { Btn, Select, Alert, Card, Modal } from '../components/ui.jsx';
 import ArticlePreview from '../components/ArticlePreview.jsx';
+import { OriginalChatModal } from '../components/FlagShared.jsx';
 
 const STATUS_FILTERS = [
   ['ALL', 'Tất cả'], ['DRAFT', 'Nháp'], ['PENDING', 'Chờ duyệt'], ['APPROVED', 'Đã duyệt'], ['REJECTED', 'Từ chối'],
@@ -20,6 +21,14 @@ const STATUS_BADGE = {
 };
 const plainText = (value) => (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 const sourceLabel = (name) => (/^Kho nguồn nội bộ/.test(name || '') ? 'HealthyRoute' : name);
+const isCorrection = (d) => /^(Đính chính chuyên môn|Chuyên gia dinh dưỡng)\b.*(HealthyRoute|NutriSmart)/.test(d.source_name || '');
+// Bộ lọc trạng thái dùng chung cho tab Đính chính AI
+const FLAG_BY_FILTER = { ALL: ['SUBMITTED', 'RETURNED', 'RESOLVED'], PENDING: ['SUBMITTED'], APPROVED: ['RESOLVED'], REJECTED: ['RETURNED'], DRAFT: [] };
+const FLAG_BADGE = {
+  SUBMITTED: ['Chờ Admin duyệt', 'bg-info-soft text-info'],
+  RETURNED: ['Bị trả lại', 'bg-danger-soft text-danger'],
+  RESOLVED: ['Đã duyệt', 'bg-accent-soft text-accent-strong'],
+};
 
 // "Kho tài liệu" của Chuyên gia và "Bài viết chờ duyệt" của Admin.
 export default function ExpertReview() {
@@ -49,7 +58,19 @@ export default function ExpertReview() {
   const canReview = (doc) => isAdmin && doc.status === 'PENDING';
   const canSubmit = (doc) => !isAdmin && (doc.status === 'DRAFT' || doc.status === 'REJECTED');
   const filters = STATUS_FILTERS.filter(([key]) => !isAdmin || key !== 'DRAFT');
-  const visible = docs.filter((d) => plainText(d.title).includes(plainText(query.trim())));
+  const [tab, setTab] = useState('docs'); // 'docs' = bài viết & tài liệu, 'ai' = đính chính AI
+  const [flags, setFlags] = useState([]);
+  const [chatFlag, setChatFlag] = useState(null);
+  const matches = (value) => plainText(value).includes(plainText(query.trim()));
+  const corrections = flags.filter((f) => f.add_to_rag && FLAG_BY_FILTER[reviewStatus].includes(f.status)
+    && matches(`${f.rag_question} ${f.expert_reply}`));
+  // Tài liệu đính chính đã gắn với một báo cáo thì hiện bằng thẻ đính chính, không lặp lại
+  const linked = new Set(flags.map((f) => f.document_id).filter(Boolean));
+  const inTab = (d) => (tab === 'docs' ? !isCorrection(d) : isCorrection(d) && !linked.has(d.id));
+  const visible = docs.filter((d) => inTab(d) && matches(d.title));
+  const docTotal = docs.filter((d) => !isCorrection(d)).length;
+  const aiTotal = corrections.length + docs.filter((d) => isCorrection(d) && !linked.has(d.id)).length;
+  const total = visible.length + (tab === 'ai' ? corrections.length : 0);
   const selectable = visible.filter(canReview);
 
   // Document preview modal state
@@ -77,6 +98,14 @@ export default function ExpertReview() {
     loadDocs();
     loadCats();
   }, [reviewStatus]);
+
+  useEffect(() => {
+    api.expertChatFlags('ALL').then((rows) => setFlags(rows || [])).catch((e) => setErr(e.message));
+  }, []);
+
+  function openFlag(flagId) {
+    navigate(isAdmin ? '/admin/flagged-ai' : '/expert/chat-flags', { state: { flagId } });
+  }
 
   function titleOf(id) {
     return docs.find((d) => d.id === id)?.title || (previewData?.id === id ? previewData.title : trAdmin("tài liệu"));
@@ -207,11 +236,21 @@ export default function ExpertReview() {
       {msg && <Alert tone="success">{msg}</Alert>}
       {err && <Alert tone="warning">{trAdmin(err)}</Alert>}
 
+      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-md bg-paper-2 p-1">
+        {[['docs', 'Bài viết & tài liệu', docTotal], ['ai', 'Đính chính AI', aiTotal]].map(([key, label, count]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key}
+            onClick={() => { setTab(key); setSelectedIds([]); }}
+            className={`rounded-sm px-3 py-2.5 text-sm font-semibold ${tab === key ? 'bg-accent-strong text-white' : 'text-ink-2 hover:bg-paper-3'}`}>
+            {trAdmin(label)} ({count})
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
         <label className="relative min-w-[14rem] flex-1">
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
           <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setSelectedIds([]); }}
-            aria-label={trAdmin("Tìm theo tên tài liệu")} placeholder={trAdmin("Tìm theo tên tài liệu")}
+            aria-label={trAdmin(tab === 'ai' ? "Tìm theo câu hỏi hoặc nội dung đính chính" : "Tìm theo tên tài liệu")} placeholder={trAdmin(tab === 'ai' ? "Tìm theo câu hỏi hoặc nội dung đính chính" : "Tìm theo tên tài liệu")}
             className="w-full rounded-md border border-rule-2 bg-paper-2 py-2.5 pl-9 pr-3 text-sm text-ink" />
         </label>
         <Select aria-label={trAdmin("Trạng thái tài liệu")} value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
@@ -234,7 +273,7 @@ export default function ExpertReview() {
             )}
             {selectedIds.length === selectable.length ? trAdmin("Bỏ chọn tất cả") : trAdmin("Chọn tất cả")}
           </button>}
-          <span className="text-sm font-medium text-ink-2">{trAdmin("Số tài liệu:")} <strong className="text-base text-ink">{visible.length}</strong>{selectedIds.length > 0 && trAdmin(" (Đã chọn {0})", selectedIds.length)}</span>
+          <span className="text-sm font-medium text-ink-2">{trAdmin("Số tài liệu:")} <strong className="text-base text-ink">{total}</strong>{selectedIds.length > 0 && trAdmin(" (Đã chọn {0})", selectedIds.length)}</span>
         </div>
 
         {isAdmin && selectedIds.length > 0 && (
@@ -250,9 +289,33 @@ export default function ExpertReview() {
         )}
       </div>
 
-      {visible.length === 0 && (
+      {total === 0 && (
         <Card className="p-10 text-center text-base text-muted">{trAdmin("Không có tài liệu nào trong mục này.")}</Card>
       )}
+
+      {tab === 'ai' && corrections.map((f) => {
+        const [label, tone] = FLAG_BADGE[f.status];
+        return (
+          <Card key={f.id} className="space-y-3 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="min-w-0 text-base font-bold text-ink [overflow-wrap:anywhere]">{f.rag_question}</p>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${tone}`}>{trAdmin(label)}</span>
+            </div>
+            <p className="line-clamp-3 whitespace-pre-wrap text-sm text-ink">{f.expert_reply}</p>
+            {!!f.sources?.length && <p className="text-xs text-muted">{trAdmin("Nguồn:")} {f.sources.map((s) => s.title).join(' · ')}</p>}
+            {f.status === 'RETURNED' && f.return_reason && (
+              <p className="rounded-md bg-danger-soft p-3 text-sm text-danger">{trAdmin("Admin trả lại:")} {f.return_reason}</p>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Btn variant="subtle" size="md" onClick={() => setChatFlag(f)} className="text-sm font-medium">{trAdmin("Xem hội thoại gốc")}</Btn>
+              {f.document_id && <Btn variant="subtle" size="md" onClick={() => handlePreview(f.document_id)} className="text-sm font-medium">
+                <Eye size={15} />{trAdmin("Xem trước")}</Btn>}
+              {isAdmin && f.status === 'SUBMITTED' && <Btn variant="primary" size="md" onClick={() => openFlag(f.id)} className="text-sm font-semibold">{trAdmin("Mở để duyệt")}</Btn>}
+              {!isAdmin && f.status === 'RETURNED' && <Btn variant="primary" size="md" onClick={() => openFlag(f.id)} className="text-sm font-semibold">{trAdmin("Sửa và gửi lại")}</Btn>}
+            </div>
+          </Card>
+        );
+      })}
 
       {/* Danh sách tài liệu, mới nhất trước */}
       <div className="space-y-4">
@@ -368,6 +431,8 @@ export default function ExpertReview() {
           </div>
         </Modal>
       )}
+
+      <OriginalChatModal flag={chatFlag} onClose={() => setChatFlag(null)} trAdmin={trAdmin} />
 
       {/* Modal Reset */}
       <Modal

@@ -320,10 +320,16 @@ function FlagControl({ messageId, flag, onFlagged }) {
     );
   }
 
-  if (flag?.status === 'PENDING') {
+  if (flag && flag.status !== 'RESOLVED' && flag.status !== 'DISMISSED') {
+    const choDuyet = flag.status === 'SUBMITTED' || flag.status === 'RETURNED';
     return (
-      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-medium text-warning-strong">
-        <Clock size={12} />{tr("Đã gửi chuyên gia kiểm tra")}{' '}</p>
+      <div className="mt-1.5 space-y-1">
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-3 py-1 text-xs font-medium text-warning-strong">
+          <Clock size={12} />{choDuyet ? tr("Đính chính đang chờ duyệt") : tr("Đã gửi chuyên gia kiểm tra")}</p>
+        {flag.reason === 'UNSAFE_CONDITION' && (
+          <p className="text-xs text-warning-strong">{tr("Câu trả lời này đang được kiểm tra. Chưa nên làm theo, nhất là khi bạn có bệnh nền.")}</p>
+        )}
+      </div>
     );
   }
 
@@ -350,6 +356,12 @@ function FlagControl({ messageId, flag, onFlagged }) {
 
   return (
     <div className="mt-1.5">
+      {flag?.status === 'DISMISSED' && (
+        <div className="mb-1.5 rounded-xl border border-rule-2 bg-paper-2 p-3 text-sm text-ink">
+          <p className="text-xs font-bold">{tr("Chuyên gia đã kiểm tra: câu trả lời được giữ nguyên")}</p>
+          {flag.reject_reason && <p className="mt-1 text-xs text-muted">{flag.reject_reason}</p>}
+        </div>
+      )}
       {!open ? (
         <button
           type="button"

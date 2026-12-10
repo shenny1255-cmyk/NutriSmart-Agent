@@ -21,7 +21,7 @@ from app.schemas import (
     DocumentOut, DocumentCreateIn, DocumentReviewIn, DocumentCategoryUpdateIn, CrawlIn, CrawlOut, CrawlPresetIn,
     DocPreviewOut, CrawlSourceOut, CrawlSourceCreateIn, DocExtractOut, ImageUploadOut,
     VisionFeedbackReviewOut, VisionFeedbackReviewIn, FewShotExampleOut, FewShotExampleUpdateIn,
-    ExpertChatFlagOut, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
+    ExpertChatFlagOut, ExpertChatFlagReviewIn, ExpertChatFlagResolveIn, ExpertChatFlagResolveOut,
     ExpertMedicalDecisionIn, ExpertMedicalDecisionOut,
     ExpertMedicalReviewDetailOut, ExpertMedicalReviewListOut,
     ExpertPlanReviewListOut, ExpertPlanReviewDetailOut, ExpertPlanReviewUpdateIn,
@@ -664,7 +664,7 @@ def _preceding_user_question(db: Session, session_id, message_id: int) -> str | 
 
 @router.get("/chat-flags", response_model=list[ExpertChatFlagOut])
 def list_chat_flags(
-    status: str = Query("PENDING", pattern="^(PENDING|RESOLVED|DISMISSED|ALL)$"),
+    status: str = Query("PENDING", pattern="^(PENDING|DRAFT|SUBMITTED|RETURNED|RESOLVED|DISMISSED|ALL)$"),
     db: Session = Depends(get_db),
     _: User = expert_reader,
 ):
@@ -676,7 +676,12 @@ def list_chat_flags(
     )
     if status != "ALL":
         q = q.filter(ChatMessageFlag.status == status)  # type: ignore[arg-type]
-    rows = q.order_by(ChatMessageFlag.created_at.desc()).limit(100).all()
+    rows = q.order_by(ChatMessageFlag.created_at.desc()).limit(500).all()
+    nguon_ids = {i for flag, _msg in rows for i in (flag.source_ids or [])}
+    ten_nguon = (
+        dict(db.query(Document.id, Document.title).filter(Document.id.in_(nguon_ids)).all())  # type: ignore[arg-type]
+        if nguon_ids else {}
+    )
 
     msg_ids = [int(msg.id) for _, msg in rows]  # type: ignore[arg-type]
     cites_map = _citations_by_message(db, msg_ids)
@@ -704,9 +709,16 @@ def list_chat_flags(
                 user_note=_anonymize_text(flag.user_note, owner_name),  # type: ignore[arg-type]
                 status=str(flag.status),
                 hide_ai_answer=bool(flag.hide_ai_answer),
-                expert_reply=flag.expert_reply,  # type: ignore[arg-type]
+                # Admin chỉ đọc nội dung sau khi Chuyên gia gửi duyệt, không xem bản nháp
+                expert_reply=None if _.role == "ADMIN" and flag.status == "DRAFT" else flag.expert_reply,  # type: ignore[arg-type]
                 expert_note=flag.expert_note,  # type: ignore[arg-type]
                 add_to_rag=bool(flag.add_to_rag),
+                rag_question=flag.rag_question,  # type: ignore[arg-type]
+                sources=[{"id": str(i), "title": ten_nguon[i]} for i in (flag.source_ids or []) if i in ten_nguon],
+                reject_reason=flag.reject_reason,  # type: ignore[arg-type]
+                return_reason=flag.return_reason,  # type: ignore[arg-type]
+                document_id=flag.document_id,  # type: ignore[arg-type]
+                submitted_at=flag.submitted_at,  # type: ignore[arg-type]
                 user_health_summary={} if _.role == "ADMIN" else _anonymized_health_summary(owner),
                 created_at=flag.created_at,  # type: ignore[arg-type]
                 resolved_at=flag.resolved_at,  # type: ignore[arg-type]
@@ -715,106 +727,15 @@ def list_chat_flags(
     return out
 
 
-@router.patch("/chat-flags/{flag_id}/resolve", response_model=ExpertChatFlagResolveOut)
-def resolve_chat_flag(
-    flag_id: UUID,
-    payload: ExpertChatFlagResolveIn,
-    db: Session = Depends(get_db),
-    actor: User = moderator_only,
-):
-    """Chuyên gia đính chính (RESOLVE -> lưu & index RAG từ rag_question phi định danh) hoặc bỏ qua (DISMISS)."""
-    row = (
-        db.query(ChatMessageFlag, ChatMessage)
-        .join(ChatMessage, ChatMessage.id == ChatMessageFlag.message_id)
-        .filter(ChatMessageFlag.id == flag_id)  # type: ignore[arg-type]
-        .with_for_update(of=ChatMessageFlag)
-        .first()
-    )
-    if not row:
+def _khoa_bao_cao(db: Session, flag_id: UUID) -> ChatMessageFlag:
+    """Lấy báo cáo và khóa dòng để hai người không đổi trạng thái đè lên nhau."""
+    flag = db.query(ChatMessageFlag).filter(ChatMessageFlag.id == flag_id).with_for_update().first()  # type: ignore[arg-type]
+    if not flag:
         raise HTTPException(404, "Không tìm thấy báo cáo phản hồi AI này.")
-    flag, _ai_msg = row
-    if str(flag.status) != "PENDING":
-        raise HTTPException(status_code=409, detail="Báo cáo này đã được xử lý trước đó.")
+    return flag
 
-    now = datetime.now(timezone.utc)
-    note_clean = (payload.expert_note or "").strip() or None
-    doc_id = None
-    rag_indexed = None
 
-    if payload.action == "RESOLVE":
-        reply_clean = (payload.expert_reply or "").strip()
-        if not reply_clean:
-            raise HTTPException(400, "Vui lòng nhập câu trả lời đính chính chuyên môn.")
-
-        rag_question_clean = (payload.rag_question or "").strip()
-        if payload.add_to_rag and not rag_question_clean:
-            raise HTTPException(
-                400,
-                "Vui lòng nhập câu hỏi tổng quát phi định danh (rag_question) để lưu vào kho tri thức RAG.",
-            )
-
-        flag.hide_ai_answer = payload.hide_ai_answer
-        flag.status = "RESOLVED"  # type: ignore
-        flag.expert_reply = reply_clean  # type: ignore
-        flag.expert_note = note_clean  # type: ignore
-        flag.add_to_rag = bool(payload.add_to_rag)  # type: ignore
-        flag.resolved_by = actor.id  # type: ignore
-        flag.resolved_at = now  # type: ignore
-
-        if payload.add_to_rag:
-            owner = db.query(User).filter(User.id == flag.user_id).first()  # type: ignore[arg-type]
-            owner_name = _owner_full_name(owner)
-            if _contains_user_name(rag_question_clean, owner_name) or _contains_user_name(reply_clean, owner_name):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Nội dung lưu kho tri thức vẫn còn chứa tên người dùng, vui lòng viết lại ở dạng tổng quát trước khi lưu.",
-                )
-            safe_q = _mask_contacts(rag_question_clean)
-            safe_a = _mask_contacts(reply_clean)
-            doc = Document(
-                title=f"Đính chính chuyên môn: {safe_q[:120]}",
-                source_name=EXPERT_CORRECTION_SOURCE,
-                raw_text=(
-                    f"## Câu hỏi tổng quát\n{safe_q}\n\n"
-                    f"## Giải đáp chuẩn chuyên môn\n{safe_a}"
-                ),
-                status="PENDING",
-                uploaded_by=actor.id,
-                approved_by=None,
-                approved_at=None,
-            )
-            db.add(doc)
-            db.flush()
-            doc_id = doc.id
-            # Không tự động APPROVED hay index RAG: phải qua bước duyệt tài liệu thủ công
-            rag_indexed = False
-
-        write_audit(
-            db, actor.id, "RESOLVE", "chat_message_flags", str(flag.id),
-            after={
-                "status": "RESOLVED",
-                "hide_ai_answer": flag.hide_ai_answer,
-                "add_to_rag": bool(payload.add_to_rag),
-                "document_id": str(doc_id) if doc_id else None,
-                "document_status": "PENDING" if doc_id else None,
-            },
-        )
-        db.commit()
-        db.refresh(flag)
-    else:
-        flag.hide_ai_answer = False
-        flag.status = "DISMISSED"  # type: ignore
-        flag.expert_note = note_clean  # type: ignore
-        flag.add_to_rag = False  # type: ignore
-        flag.resolved_by = actor.id  # type: ignore
-        flag.resolved_at = now  # type: ignore
-        write_audit(
-            db, actor.id, "DISMISS", "chat_message_flags", str(flag.id),
-            after={"status": "DISMISSED"},
-        )
-        db.commit()
-        db.refresh(flag)
-
+def _ket_qua_xu_ly(flag: ChatMessageFlag, document_id: UUID | None = None) -> ExpertChatFlagResolveOut:
     return ExpertChatFlagResolveOut(
         id=flag.id,  # type: ignore[arg-type]
         status=str(flag.status),
@@ -822,11 +743,128 @@ def resolve_chat_flag(
         expert_note=flag.expert_note,  # type: ignore[arg-type]
         hide_ai_answer=bool(flag.hide_ai_answer),
         add_to_rag=bool(flag.add_to_rag),
-        document_id=doc_id,  # type: ignore[arg-type]
-        document_status="PENDING" if doc_id else None,
-        rag_indexed=rag_indexed,
+        document_id=document_id,
+        document_status="APPROVED" if document_id else None,
+        rag_indexed=False if document_id else None,  # index chạy nền sau khi trả lời
         resolved_at=flag.resolved_at,  # type: ignore[arg-type]
     )
+
+
+@router.patch("/chat-flags/{flag_id}/expert", response_model=ExpertChatFlagResolveOut)
+def expert_review_chat_flag(
+    flag_id: UUID,
+    payload: ExpertChatFlagReviewIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_only,
+):
+    """Bước 1: Chuyên gia từ chối báo cáo (đóng luôn), hoặc sửa câu trả lời rồi gửi Admin duyệt."""
+    flag = _khoa_bao_cao(db, flag_id)
+    if str(flag.status) not in ("PENDING", "DRAFT", "RETURNED"):
+        raise HTTPException(409, "Báo cáo này đã được gửi duyệt hoặc đã đóng.")
+
+    now = datetime.now(timezone.utc)
+    if payload.action == "REJECT":
+        ly_do = (payload.reject_reason or "").strip()
+        if not ly_do:
+            raise HTTPException(400, "Vui lòng nhập lý do từ chối báo cáo.")
+        flag.status = "DISMISSED"  # type: ignore
+        flag.reject_reason = ly_do  # type: ignore
+        flag.expert_reply = None  # type: ignore
+        flag.add_to_rag = False  # type: ignore
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+    else:
+        reply = (payload.expert_reply or "").strip()
+        rag_question = (payload.rag_question or "").strip()
+        source_ids = list(dict.fromkeys(payload.source_ids))
+        if payload.action == "SUBMIT":
+            if not reply:
+                raise HTTPException(400, "Vui lòng nhập câu trả lời đính chính chuyên môn.")
+            da_duyet = (
+                db.query(func.count(Document.id))
+                .filter(Document.id.in_(source_ids), Document.status == "APPROVED",  # type: ignore[arg-type]
+                        Document.deleted_at.is_(None))  # type: ignore
+                .scalar()
+            )
+            if not source_ids or da_duyet != len(source_ids):
+                raise HTTPException(400, "Vui lòng chọn ít nhất một nguồn đã duyệt trong Kho tài liệu.")
+            if payload.add_to_rag:
+                if not rag_question:
+                    raise HTTPException(
+                        400, "Vui lòng nhập câu hỏi tổng quát phi định danh (rag_question) để lưu vào kho tri thức RAG.")
+                owner_name = _owner_full_name(db.query(User).filter(User.id == flag.user_id).first())  # type: ignore[arg-type]
+                if _contains_user_name(rag_question, owner_name) or _contains_user_name(reply, owner_name):
+                    raise HTTPException(
+                        400, "Nội dung lưu kho tri thức vẫn còn chứa tên người dùng, vui lòng viết lại ở dạng tổng quát trước khi lưu.")
+            flag.submitted_by = actor.id  # type: ignore
+            flag.submitted_at = now  # type: ignore
+            flag.return_reason = None  # type: ignore
+        flag.status = "SUBMITTED" if payload.action == "SUBMIT" else "DRAFT"  # type: ignore
+        flag.expert_reply = reply or None  # type: ignore
+        flag.rag_question = rag_question or None  # type: ignore
+        flag.source_ids = source_ids  # type: ignore
+        flag.add_to_rag = bool(payload.add_to_rag)  # type: ignore
+
+    write_audit(db, actor.id, "DISMISS" if payload.action == "REJECT" else "UPDATE",
+                "chat_message_flags", str(flag.id), after={"status": flag.status})
+    db.commit()
+    db.refresh(flag)
+    return _ket_qua_xu_ly(flag)
+
+
+@router.patch("/chat-flags/{flag_id}/resolve", response_model=ExpertChatFlagResolveOut)
+def resolve_chat_flag(
+    flag_id: UUID,
+    payload: ExpertChatFlagResolveIn,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    actor: User = moderator_only,
+):
+    """Bước 2: Admin duyệt cuối (gửi người dùng, lưu kho nếu được đề xuất) hoặc trả lại Chuyên gia."""
+    flag = _khoa_bao_cao(db, flag_id)
+    if str(flag.status) != "SUBMITTED":
+        raise HTTPException(409, "Chỉ duyệt được đính chính Chuyên gia đã gửi và chưa có quyết định.")
+
+    now = datetime.now(timezone.utc)
+    doc_id = None
+    if payload.action == "RETURN":
+        ly_do = (payload.return_reason or "").strip()
+        if not ly_do:
+            raise HTTPException(400, "Vui lòng nhập lý do trả lại.")
+        flag.status = "RETURNED"  # type: ignore
+        flag.return_reason = ly_do  # type: ignore
+    else:
+        flag.status = "RESOLVED"  # type: ignore
+        flag.hide_ai_answer = payload.hide_ai_answer
+        flag.resolved_by = actor.id  # type: ignore
+        flag.resolved_at = now  # type: ignore
+        if flag.add_to_rag:
+            safe_q = _mask_contacts(str(flag.rag_question))
+            safe_a = _mask_contacts(str(flag.expert_reply))
+            doc = Document(
+                title=f"Đính chính chuyên môn: {safe_q[:120]}",
+                source_name=EXPERT_CORRECTION_SOURCE,
+                raw_text=f"## Câu hỏi tổng quát\n{safe_q}\n\n## Giải đáp chuẩn chuyên môn\n{safe_a}",
+                status="APPROVED",
+                uploaded_by=flag.submitted_by or actor.id,
+                approved_by=actor.id,
+                approved_at=now,
+            )
+            db.add(doc)
+            db.flush()
+            doc_id = doc.id
+            flag.document_id = doc_id  # type: ignore
+
+    write_audit(
+        db, actor.id, "UPDATE" if payload.action == "RETURN" else "RESOLVE", "chat_message_flags", str(flag.id),
+        after={"status": flag.status, "hide_ai_answer": bool(flag.hide_ai_answer),
+               "return_reason": flag.return_reason, "document_id": str(doc_id) if doc_id else None},
+    )
+    db.commit()
+    db.refresh(flag)
+    if doc_id:
+        background_tasks.add_task(run_indexing_pipeline, str(doc_id))
+    return _ket_qua_xu_ly(flag, doc_id)
 
 
 # ---------- Duyệt hồ sơ y tế Pha 1 (MEDICAL) ----------

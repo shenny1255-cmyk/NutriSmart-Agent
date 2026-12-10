@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(not _db_up(), reason="Cần PostgreSQL")
 def ctx():
     _ensure_auth_schema()
     db = SessionLocal()
-    u1 = u2 = exp = None
+    u1 = u2 = exp = expert = None
     try:
         tag = uuid.uuid4().hex[:8]
         u1 = User(
@@ -46,8 +46,16 @@ def ctx():
             password_hash=hash_password("Pass1234!"),
             role="ADMIN",
         )
-        db.add_all([u1, u2, exp])
+        expert = User(
+            email=f"flag_chuyengia_{tag}@nutrismart.test",
+            password_hash=hash_password("Pass1234!"),
+            role="EXPERT",
+        )
+        db.add_all([u1, u2, exp, expert])
         db.flush()
+        source = Document(title=f"Nguồn tham khảo {tag}", raw_text="Nội dung đã duyệt.",
+                          status="APPROVED", uploaded_by=expert.id)
+        db.add(source)
 
         prof = db.query(UserProfile).filter(UserProfile.user_id == u1.id).one()
         prof.goal = "LOSE_WEIGHT"
@@ -72,6 +80,9 @@ def ctx():
             "u1": u1,
             "u2": u2,
             "exp": exp,
+            "expert": expert,
+            "source": source,
+            "tok_expert": create_access_token(str(expert.id)),
             "tok1": create_access_token(str(u1.id)),
             "tok2": create_access_token(str(u2.id)),
             "tok_exp": create_access_token(str(exp.id)),
@@ -80,10 +91,11 @@ def ctx():
         }
     finally:
         db.rollback()
-        if exp is not None and exp.id is not None:
-            db.execute(text("DELETE FROM audit_logs WHERE actor_id = :eid"), {"eid": str(exp.id)})
-            db.execute(text("DELETE FROM documents WHERE uploaded_by = :eid"), {"eid": str(exp.id)})
-        for u in (u1, u2, exp):
+        for u in (exp, expert):
+            if u is not None and u.id is not None:
+                db.execute(text("DELETE FROM audit_logs WHERE actor_id = :eid"), {"eid": str(u.id)})
+                db.execute(text("DELETE FROM documents WHERE uploaded_by = :eid"), {"eid": str(u.id)})
+        for u in (u1, u2, exp, expert):
             if u is not None and u.id is not None:
                 db.execute(text("DELETE FROM users WHERE id = :i"), {"i": str(u.id)})
         db.commit()
@@ -136,7 +148,7 @@ def test_user_flag_chinh_tin_nhan_chan_trung_va_chan_user_khac(ctx):
     assert r_dup.status_code == 409
 
 
-def test_expert_resolve_tao_document_approved_va_hien_trong_chat(ctx, monkeypatch):
+def test_dinh_chinh_duoc_duyet_tao_document_va_hien_trong_chat(ctx, monkeypatch):
     from app.routers import expert as expert_router
 
     client = TestClient(app)
@@ -174,62 +186,26 @@ def test_expert_resolve_tao_document_approved_va_hien_trong_chat(ctx, monkeypatc
 
     chuan_y_khoa = "Bạn tuyệt đối tránh bơ đậu phộng vì có dị ứng đậu phộng; nên thay bằng bơ hạt hướng dương hoặc dầu ô liu."
 
-    # Bật add_to_rag=True mà thiếu rag_question -> 400
-    r_missing_rag_q = client.patch(
-        f"/api/v1/expert/chat-flags/{flag_id}/resolve",
-        headers=he,
-        json={"action": "RESOLVE", "expert_reply": chuan_y_khoa, "add_to_rag": True},
-    )
-    assert r_missing_rag_q.status_code == 400
-
+    chuan_y_khoa = "Bạn tuyệt đối tránh bơ đậu phộng vì có dị ứng đậu phộng; nên thay bằng bơ hạt hướng dương hoặc dầu ô liu."
     rag_q = "Người bị tiểu đường và dị ứng đậu phộng có nên ăn bơ đậu phộng không?"
-    r_res = client.patch(
-        f"/api/v1/expert/chat-flags/{flag_id}/resolve",
-        headers=he,
-        json={
-            "action": "RESOLVE",
-            "expert_reply": chuan_y_khoa,
-            "add_to_rag": True,
-            "rag_question": rag_q,
-        },
-    )
+    r_res = _resolve(client, ctx, flag_id, action="RESOLVE", expert_reply=chuan_y_khoa,
+                     add_to_rag=True, rag_question=rag_q)
     assert r_res.status_code == 200, r_res.text
     res_body = r_res.json()
     assert res_body["status"] == "RESOLVED"
-    assert res_body["expert_reply"] == chuan_y_khoa
-    assert res_body["document_id"] is not None
-    assert res_body["document_status"] == "PENDING"
-    assert res_body["rag_indexed"] is False
-    assert index_calls == []
+    assert res_body["document_status"] == "APPROVED"
+    assert index_calls == [res_body["document_id"]]
 
     # Chống xử lý lại flag đã RESOLVED -> 409 Conflict
-    r_re_resolve = client.patch(
-        f"/api/v1/expert/chat-flags/{flag_id}/resolve",
-        headers=he,
-        json={"action": "DISMISS"},
-    )
-    assert r_re_resolve.status_code == 409
+    assert _approve(client, ctx, flag_id).status_code == 409
 
-    # Kiểm tra Document PENDING (chờ duyệt thủ công, chưa tự APPROVED) dùng rag_question (không lưu câu hỏi thô có PII)
     db = ctx["db"]
     doc = db.query(Document).filter(Document.id == uuid.UUID(res_body["document_id"])).first()
     assert doc is not None
-    assert doc.status == "PENDING"
-    assert doc.approved_by is None
     assert doc.source_name == "Đính chính chuyên môn HealthyRoute"
     assert rag_q in (doc.raw_text or "")
     assert chuan_y_khoa in (doc.raw_text or "")
     assert "Nguyễn Văn Bí Mật" not in (doc.raw_text or "")
-
-    # Sau khi con người duyệt ở hàng đợi Duyệt tài liệu -> mới APPROVED và đưa vào index RAG
-    r_doc_approve = client.patch(
-        f"/api/v1/expert/documents/{doc.id}/review",
-        headers=he,
-        json={"status": "APPROVED"},
-    )
-    assert r_doc_approve.status_code == 200, r_doc_approve.text
-    assert r_doc_approve.json()["status"] == "APPROVED"
-    assert index_calls == [str(doc.id)]
 
     # Bản đính chính RAG KHÔNG xuất hiện trên Kho bài viết công khai (/articles và /articles/{id})
     r_pub_list = client.get("/api/v1/articles?q=đậu phộng", headers=h1)
@@ -259,18 +235,14 @@ def test_expert_dismiss_flag_khong_tao_document(ctx):
     )
     flag_id = r_flag.json()["id"]
 
-    # Chặn user thường dismiss
+    # Chặn user thường từ chối báo cáo
     assert client.patch(
-        f"/api/v1/expert/chat-flags/{flag_id}/resolve",
+        f"/api/v1/expert/chat-flags/{flag_id}/expert",
         headers=h1,
-        json={"action": "DISMISS"},
+        json={"action": "REJECT", "reject_reason": "x"},
     ).status_code == 403
 
-    r_dis = client.patch(
-        f"/api/v1/expert/chat-flags/{flag_id}/resolve",
-        headers=he,
-        json={"action": "DISMISS", "expert_note": "AI đã trả lời đúng"},
-    )
+    r_dis = _resolve(client, ctx, flag_id, action="DISMISS")
     assert r_dis.status_code == 200, r_dis.text
     body = r_dis.json()
     assert body["status"] == "DISMISSED"
@@ -335,12 +307,31 @@ def _flag(client, ctx, **body):
     return r.json()["id"]
 
 
-def _resolve(client, ctx, flag_id, **body):
+def _expert(client, ctx, flag_id, **body):
+    """Bước 1: Chuyên gia từ chối, lưu nháp hoặc gửi duyệt (mặc định kèm nguồn đã duyệt)."""
+    body.setdefault("source_ids", [str(ctx["source"].id)])
+    return client.patch(
+        f"/api/v1/expert/chat-flags/{flag_id}/expert",
+        headers={"Authorization": f"Bearer {ctx['tok_expert']}"},
+        json=body,
+    )
+
+
+def _approve(client, ctx, flag_id, **body):
+    """Bước 2: Admin duyệt cuối."""
     return client.patch(
         f"/api/v1/expert/chat-flags/{flag_id}/resolve",
         headers={"Authorization": f"Bearer {ctx['tok_exp']}"},
-        json=body,
+        json={"action": "APPROVE", **body},
     )
+
+
+def _resolve(client, ctx, flag_id, action, **body):
+    """Đi hết luồng: DISMISS = Chuyên gia từ chối; RESOLVE = gửi duyệt rồi Admin duyệt."""
+    if action == "DISMISS":
+        return _expert(client, ctx, flag_id, action="REJECT", reject_reason="AI trả lời đúng.")
+    r = _expert(client, ctx, flag_id, action="SUBMIT", **body)
+    return _approve(client, ctx, flag_id) if r.status_code == 200 else r
 
 
 def _song_song(so_luong, viec):
@@ -373,12 +364,12 @@ def test_resolve_dong_thoi_chi_tao_mot_document(ctx, monkeypatch):
     monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda _id: None)
     client = TestClient(app)
     flag_id = _flag(client, ctx)
-    exp_id = ctx["exp"].id
-    codes = _song_song(4, lambda: _resolve(
-        client, ctx, flag_id, action="RESOLVE", expert_reply="Nên hạn chế.",
-        add_to_rag=True, rag_question="Câu hỏi chung?").status_code)
+    assert _expert(client, ctx, flag_id, action="SUBMIT", expert_reply="Nên hạn chế.",
+                   add_to_rag=True, rag_question="Câu hỏi chung?").status_code == 200
+    codes = _song_song(4, lambda: _approve(client, ctx, flag_id).status_code)
     assert sorted(codes) == [200, 409, 409, 409]
-    assert ctx["db"].query(Document).filter(Document.uploaded_by == exp_id).count() == 1
+    assert ctx["db"].query(Document).filter(
+        Document.uploaded_by == ctx["expert"].id, Document.id != ctx["source"].id).count() == 1
 
 
 def test_flag_lai_sau_dismiss_tra_flag_moi_nhat_va_khoa_flag_cu(ctx):
@@ -515,34 +506,6 @@ def test_dinh_chinh_bi_an_khoi_bai_viet_va_link_trich_dan(ctx, monkeypatch, nguo
         db.execute(text("DELETE FROM documents WHERE uploaded_by = :e"), {"e": str(exp_id)})
         db.execute(text("DELETE FROM doc_categories WHERE id = :i"), {"i": cat_id})
         db.commit()
-
-
-def test_resolve_chuyen_document_pending_va_khong_tu_index_rag(ctx, monkeypatch):
-    """Đính chính xong chỉ tạo tài liệu PENDING; phải qua duyệt tài liệu thủ công mới chạy indexer."""
-    from app.routers import expert as expert_router
-
-    indexed_ids: list[str] = []
-    monkeypatch.setattr(expert_router, "run_indexing_pipeline", lambda doc_id: indexed_ids.append(str(doc_id)))
-
-    client = TestClient(app)
-    flag_id = _flag(client, ctx)
-    r = _resolve(client, ctx, flag_id, action="RESOLVE", expert_reply="Nên hạn chế.",
-                 add_to_rag=True, rag_question="Câu hỏi chung?")
-    assert r.status_code == 200, r.text
-    assert r.json()["status"] == "RESOLVED"
-    assert r.json()["document_status"] == "PENDING"
-    assert r.json()["rag_indexed"] is False
-    assert indexed_ids == []
-
-    doc_id = r.json()["document_id"]
-    r_rev = client.patch(
-        f"/api/v1/expert/documents/{doc_id}/review",
-        headers={"Authorization": f"Bearer {ctx['tok_exp']}"},
-        json={"status": "APPROVED"},
-    )
-    assert r_rev.status_code == 200, r_rev.text
-    assert r_rev.json()["status"] == "APPROVED"
-    assert indexed_ids == [doc_id]
 
 
 def test_resolve_khong_luu_rag_thi_khong_co_trang_thai_index(ctx):
