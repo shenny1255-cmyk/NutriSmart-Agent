@@ -1051,7 +1051,8 @@ class ChatFlagSummaryOut(BaseModel):
     status: str
     reason: str
     user_note: str | None = None
-    expert_reply: str | None = None
+    expert_reply: str | None = None   # chỉ có sau khi Admin duyệt
+    reject_reason: str | None = None  # chỉ có khi Chuyên gia từ chối
     created_at: datetime
     resolved_at: datetime | None = None
 
@@ -1080,17 +1081,31 @@ class ExpertChatFlagOut(BaseModel):
     expert_note: str | None = None
     add_to_rag: bool = True
     user_health_summary: dict = {}
+    rag_question: str | None = None
+    sources: list[dict] = []
+    reject_reason: str | None = None
+    return_reason: str | None = None
+    document_id: UUID | None = None
+    submitted_at: datetime | None = None
     created_at: datetime
     resolved_at: datetime | None = None
 
 
-class ExpertChatFlagResolveIn(BaseModel):
-    hide_ai_answer: bool = False
-    action: Literal["RESOLVE", "DISMISS"]
+class ExpertChatFlagReviewIn(BaseModel):
+    """Bước 1 - Chuyên gia: từ chối báo cáo, lưu nháp hoặc gửi Admin duyệt."""
+    action: Literal["REJECT", "SAVE", "SUBMIT"]
     expert_reply: str | None = Field(default=None, max_length=5000)
-    expert_note: str | None = Field(default=None, max_length=1000)
-    add_to_rag: bool = True
+    reject_reason: str | None = Field(default=None, max_length=1000)
+    add_to_rag: bool = False
     rag_question: str | None = Field(default=None, max_length=500)
+    source_ids: list[UUID] = Field(default_factory=list, max_length=10)
+
+
+class ExpertChatFlagResolveIn(BaseModel):
+    """Bước 2 - Admin: duyệt cuối hoặc trả lại kèm lý do."""
+    action: Literal["APPROVE", "RETURN"]
+    hide_ai_answer: bool = False
+    return_reason: str | None = Field(default=None, max_length=1000)
 
 
 class ExpertChatFlagResolveOut(BaseModel):

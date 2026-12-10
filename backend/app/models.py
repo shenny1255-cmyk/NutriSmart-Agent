@@ -6,7 +6,7 @@ from sqlalchemy import (
     Column, String, Boolean, Integer, BigInteger, SmallInteger, Numeric, Date,
     DateTime, ForeignKey, Text, CHAR, Enum as SAEnum, func, FetchedValue, LargeBinary
 )
-from sqlalchemy.dialects.postgresql import UUID, JSONB, INET
+from sqlalchemy.dialects.postgresql import ARRAY, UUID, JSONB, INET
 from sqlalchemy.orm import relationship
 from pgvector.sqlalchemy import Vector
 
@@ -489,6 +489,13 @@ class ChatMessageFlag(Base):
     resolved_by  = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     created_at   = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     resolved_at  = Column(DateTime(timezone=True))
+    rag_question  = Column(Text)
+    source_ids    = Column(ARRAY(UUID(as_uuid=True)), nullable=False, default=list, server_default="{}")
+    reject_reason = Column(Text)
+    return_reason = Column(Text)
+    submitted_by  = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    submitted_at  = Column(DateTime(timezone=True))
+    document_id   = Column(UUID(as_uuid=True), ForeignKey("documents.id", ondelete="SET NULL"))
 
 
 class Exercise(Base):

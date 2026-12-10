@@ -156,7 +156,9 @@ def _flags_by_message(db: Session, message_ids: list[int]) -> dict[int, ChatFlag
                 reason=str(f.reason),
                 user_note=f.user_note,  # type: ignore[arg-type]
                 hide_ai_answer=bool(f.hide_ai_answer),
-                expert_reply=f.expert_reply,  # type: ignore[arg-type]
+                # Bản nháp / bản chờ duyệt không được lộ cho người dùng
+                expert_reply=f.expert_reply if f.status == "RESOLVED" else None,  # type: ignore[arg-type]
+                reject_reason=f.reject_reason if f.status == "DISMISSED" else None,  # type: ignore[arg-type]
                 created_at=f.created_at,  # type: ignore[arg-type]
                 resolved_at=f.resolved_at,  # type: ignore[arg-type]
             )
@@ -221,7 +223,7 @@ def flag_message(
         db.query(ChatMessageFlag)
         .filter(
             ChatMessageFlag.message_id == message_id,  # type: ignore[arg-type]
-            ChatMessageFlag.status.in_(("PENDING", "RESOLVED")),  # type: ignore[arg-type]
+            ChatMessageFlag.status != "DISMISSED",  # type: ignore[arg-type]
         )
         .first()
     )

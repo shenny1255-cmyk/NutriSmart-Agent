@@ -5,6 +5,9 @@ import { useMachineNames } from './machineNames.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
+  "Đính chính đang chờ duyệt": ["Correction awaiting approval", "更正等待审核"],
+  "Câu trả lời này đang được kiểm tra. Chưa nên làm theo, nhất là khi bạn có bệnh nền.": ["This answer is being checked. Do not follow it yet, especially if you have a medical condition.", "此回答正在核查中，请暂勿照做，尤其是患有基础疾病时。"],
+  "Chuyên gia đã kiểm tra: câu trả lời được giữ nguyên": ["An expert checked this: the answer stands", "专家已核查：回答保持不变"],
   "Lộ trình này chưa có gợi ý bữa phụ phù hợp. Bạn vẫn có thể ghi bữa phụ trong Nhật ký.": ["This plan has no suitable snack suggestion yet. You can still log a snack in the diary.", "此计划暂无适合的加餐建议，您仍可在日记中记录加餐。"],
   "Bữa phụ · tùy chọn": ["Snack · optional", "加餐 · 可选"],
   "Bữa phụ không bắt buộc; bỏ qua không ảnh hưởng kết quả hoàn thành ngày.": ["Snacks are optional; skipping one does not affect daily completion.", "加餐为可选，跳过不影响当天完成情况。"],

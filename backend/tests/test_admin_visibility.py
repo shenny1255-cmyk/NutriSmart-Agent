@@ -1,7 +1,7 @@
 """Admin ẩn câu AI gốc, người dùng nhận đính chính; Expert không tự kiểm duyệt."""
 from fastapi.testclient import TestClient
 from app.main import app
-from test_chat_flags import ctx
+from test_chat_flags import ctx, _expert
 
 
 def test_admin_an_cau_ai_goc_nhung_giu_noi_dung_kiem_toan(ctx):
@@ -10,10 +10,11 @@ def test_admin_an_cau_ai_goc_nhung_giu_noi_dung_kiem_toan(ctx):
     ha = {'Authorization': f"Bearer {ctx['tok_exp']}"}
     flagged = client.post(f"/api/v1/chat/messages/{ctx['a_msg'].id}/flag", headers=hu, json={'reason': 'INACCURATE'})
     assert flagged.status_code == 201, flagged.text
-    path = f"/api/v1/expert/chat-flags/{flagged.json()['id']}/resolve"
-    response = client.patch(path, headers=ha, json={
-        'action': 'RESOLVE', 'expert_reply': 'Tránh thực phẩm chứa dị nguyên đã biết.',
-        'add_to_rag': False, 'hide_ai_answer': True})
+    flag_id = flagged.json()['id']
+    assert _expert(client, ctx, flag_id, action='SUBMIT', add_to_rag=False,
+                   expert_reply='Tránh thực phẩm chứa dị nguyên đã biết.').status_code == 200
+    response = client.patch(f"/api/v1/expert/chat-flags/{flag_id}/resolve", headers=ha,
+                            json={'action': 'APPROVE', 'hide_ai_answer': True})
     assert response.status_code == 200, response.text
     messages = client.get('/api/v1/chat/messages', headers=hu).json()
     answer = next(row for row in messages if row['id'] == ctx['a_msg'].id)
@@ -29,5 +30,5 @@ def test_expert_khong_duoc_quyet_dinh_hien_an(ctx):
     ctx['exp'].role = 'EXPERT'
     db.commit()
     response = TestClient(app).patch(f"/api/v1/expert/chat-flags/{ctx['u1'].id}/resolve",
-            headers={'Authorization': f"Bearer {ctx['tok_exp']}"}, json={'action': 'DISMISS'})
+            headers={'Authorization': f"Bearer {ctx['tok_exp']}"}, json={'action': 'APPROVE'})
     assert response.status_code == 403

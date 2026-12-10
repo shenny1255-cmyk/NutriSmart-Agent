@@ -247,6 +247,7 @@ export const api = {
   deleteDocCategory: (id) => request(`/admin/doc-categories/${id}`, { method: 'DELETE' }),
   // Expert
   expertChatFlags: (status = 'PENDING') => request(`/expert/chat-flags?status=${encodeURIComponent(status)}`),
+  reviewExpertChatFlag: (flagId, payload) => request(`/expert/chat-flags/${flagId}/expert`, { method: 'PATCH', body: payload }),
   resolveExpertChatFlag: (flagId, payload) => request(`/expert/chat-flags/${flagId}/resolve`, {
     method: 'PATCH',
     body: payload,
