@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     MEDICAL_WEB_SEARCH_ENABLED: bool = False
     MEDICAL_SERPER_API_KEY: str = ""
     MEDICAL_PUBMED_FALLBACK: bool = True
+    # Tra dinh dưỡng món ngoài bảng VN (USDA FoodData Central). DEMO_KEY giới hạn 30 lượt/giờ,
+    # đăng ký khóa miễn phí tại https://fdc.nal.usda.gov/api-key-signup ; để trống để tắt.
+    FDC_API_KEY: str = "DEMO_KEY"
 
     # AI Provider Adapter (services/llm.py) - GĐ1 ĐATN
     # "ollama": tự host, dữ liệu không rời máy chủ (mặc định) · "gemini": cloud, client không cần Ollama

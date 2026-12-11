@@ -13,6 +13,7 @@ import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx
 import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
 import TdeeReferenceModal from '../components/TdeeReferenceModal.jsx';
 import SourceButton from '../components/SourceButton.jsx';
+import AvatarSetting from '../components/AvatarSetting.jsx';
 import { ACTIVITY_LEVELS, findActivityLevel } from '../lib/activityLevels.js';
 import { FOOD_PREFERENCE_LABELS } from '../lib/foodPreferences.js';
 import MedicalAttachmentPicker from '../components/MedicalAttachmentPicker.jsx';
@@ -31,7 +32,7 @@ const GOALS = [
   { value: 'MEDICAL', label: 'Theo chỉ định y tế' },
 ];
 
-const ROLE_LABELS = { ADMIN: 'Quản trị viên', EXPERT: 'Chuyên gia', USER: 'Người dùng' };
+const TABS = [['account', 'Tài khoản'], ['health', 'Hồ sơ sức khỏe'], ['privacy', 'Quyền riêng tư']];
 
 export default function Profile() {
   const { tr, lang, locale, trf } = usePageTranslation();
@@ -42,6 +43,7 @@ export default function Profile() {
   const { toast, show } = useToast();
 
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('account'); // các mục chỉ ẩn đi, không gỡ, để giữ dữ liệu đang sửa
   const [saving, setSaving] = useState(false);
   const [savedRecently, setSavedRecently] = useState(false);
   const [pendingTarget, setPendingTarget] = useState(null);
@@ -61,6 +63,7 @@ export default function Profile() {
     condition_ids: [], allergen_ids: [],
     custom_conditions: [], custom_allergens: [],
     food_preferences: [], food_dislikes: [], custom_exercise_preferences: [],
+    food_favorite_items: [], food_dislike_items: [],
     exercise_preferences: [],
     daily_calorie_target: null,
     ai_local_only: false,
@@ -115,6 +118,8 @@ export default function Profile() {
         food_preferences: (p?.food_preferences || []).filter((c) => Boolean(FOOD_PREFERENCE_LABELS[c])),
         food_dislikes: (p?.food_dislikes || []).filter((c) => Boolean(FOOD_PREFERENCE_LABELS[c])),
         custom_exercise_preferences: p?.custom_exercise_preferences || [],
+        food_favorite_items: p?.food_favorite_items || [],
+        food_dislike_items: p?.food_dislike_items || [],
         exercise_preferences: p?.exercise_preferences || [],
         daily_calorie_target: p?.daily_calorie_target ?? null,
         ai_local_only: Boolean(p?.ai_local_only),
@@ -279,6 +284,9 @@ export default function Profile() {
       for (const key of ['custom_conditions', 'custom_allergens', 'food_preferences', 'food_dislikes', 'custom_exercise_preferences']) {
         if (JSON.stringify(form[key]) !== JSON.stringify(initial[key])) payload[key] = form[key];
       }
+      for (const [items, codes] of [['food_favorite_items', 'food_favorite_codes'], ['food_dislike_items', 'food_dislike_codes']]) {
+        if (JSON.stringify(form[items]) !== JSON.stringify(initial[items])) payload[codes] = form[items].map((i) => i.code);
+      }
       const updated = await api.updateProfile(payload);
 
       // Cập nhật lại form với dữ liệu mới từ server (bao gồm calo mục tiêu đã tính lại)
@@ -389,12 +397,23 @@ export default function Profile() {
         >
           <ArrowLeft size={18} />
         </button>
-        <h1 className="font-display text-2xl font-bold tracking-tight">{tr("Thông tin cá nhân")}</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">{tr("Cài đặt")}</h1>
       </header>
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <div role="tablist" className="grid grid-cols-3 gap-1 rounded-md bg-paper-2 p-1">
+        {TABS.map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`min-h-11 rounded-sm px-2 text-sm font-semibold ${tab === key ? 'bg-accent-strong text-white' : 'text-ink-2 hover:bg-paper-3'}`}>
+            {tr(label)}
+          </button>
+        ))}
+      </div>
+
+      <div hidden={tab !== 'account'}><AvatarSetting /></div>
+
+      <form onSubmit={handleSave} noValidate className="space-y-6">
         {/* ── Thông tin tài khoản ─────────────────────────────────── */}
-        <section className="rounded-md bg-paper-2 p-5 shadow-hairline sm:p-6">
+        <section hidden={tab !== 'account'} className="rounded-md bg-paper-2 p-5 shadow-hairline sm:p-6">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
               <User size={20} />
@@ -422,15 +441,11 @@ export default function Profile() {
             <FieldGroup label="Email" hint={tr("Không thể thay đổi")}>
               <TextInput value={form.email} disabled className="w-full" />
             </FieldGroup>
-
-            <FieldGroup label={tr("Vai trò")}>
-              <TextInput value={tr(ROLE_LABELS[form.role] || form.role)} disabled className="w-full" />
-            </FieldGroup>
           </div>
         </section>
 
         {/* ── Hồ sơ sức khỏe & Thể chất ─────────────────────────── */}
-        <section className="rounded-md bg-paper-2 p-5 shadow-hairline sm:p-6">
+        <section hidden={tab !== 'health'} className="rounded-md bg-paper-2 p-5 shadow-hairline sm:p-6">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-warning-soft text-warning-strong">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3.332.835-4.5 2.165C10.832 3.835 9.24 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
@@ -621,7 +636,7 @@ export default function Profile() {
             </FieldGroup>
 
             <FieldGroup
-              label={countLabel('Sở thích ăn uống & nhóm không ăn', form.food_preferences.length + form.food_dislikes.length)}
+              label={countLabel('Sở thích ăn uống & nhóm không ăn', form.food_preferences.length + form.food_dislikes.length + form.food_favorite_items.length + form.food_dislike_items.length)}
               hint={tr("Không bắt buộc. Hệ thống ưu tiên món ăn yêu thích phù hợp và an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình.")}
             >
               <FoodPreferencePicker
@@ -631,12 +646,16 @@ export default function Profile() {
                 foodDislikes={form.food_dislikes}
                 onChangePreferences={(v) => set('food_preferences', v)}
                 onChangeDislikes={(v) => set('food_dislikes', v)}
+                favoriteItems={form.food_favorite_items}
+                dislikeItems={form.food_dislike_items}
+                onChangeFavoriteItems={(v) => set('food_favorite_items', v)}
+                onChangeDislikeItems={(v) => set('food_dislike_items', v)}
               />
             </FieldGroup>
           </div>
         </section>
 
-        <section className="rounded-md bg-paper-2 p-5 shadow-hairline sm:p-6" aria-labelledby="privacy-heading">
+        <section hidden={tab !== 'privacy'} className="rounded-md bg-paper-2 p-5 shadow-hairline sm:p-6" aria-labelledby="privacy-heading">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
               <ShieldCheck size={18} aria-hidden="true" />
@@ -707,15 +726,21 @@ export default function Profile() {
 
         {err && <Alert tone="danger">{tr(err)}</Alert>}
 
-        <div className="sticky bottom-3 z-10 flex justify-end gap-3 rounded-md border border-rule-2 bg-paper-2 p-3 shadow-card">
-          <Btn type="button" variant="subtle" className="min-w-24 text-base" onClick={() => requestLeave(-1)}>
-            {tr("Huỷ")}
-          </Btn>
-          <Btn type="submit" variant="primary" className="text-base" disabled={saving || !fullNameValid || !birthDateValid || !metricsValid || targetBlocked}>
-            {savedRecently ? <Check size={16} /> : <Save size={16} />}
-            {saving ? tr('Đang lưu…') : savedRecently ? tr('Đã lưu') : tr('Lưu thay đổi')}
-          </Btn>
-        </div>
+        {tab === 'account' && dirty && (!birthDateValid || !metricsValid) && (
+          <Alert tone="warning">{tr("Điền đủ mục Hồ sơ sức khỏe thì mới lưu được thay đổi.")}</Alert>
+        )}
+
+        {(tab !== 'privacy' || dirty) && (
+          <div className="sticky bottom-3 z-10 flex justify-end gap-3 rounded-md border border-rule-2 bg-paper-2 p-3 shadow-card">
+            <Btn type="button" variant="subtle" className="min-w-24 text-base" onClick={() => requestLeave(-1)}>
+              {tr("Huỷ")}
+            </Btn>
+            <Btn type="submit" variant="primary" className="text-base" disabled={saving || !fullNameValid || !birthDateValid || !metricsValid || targetBlocked}>
+              {savedRecently ? <Check size={16} /> : <Save size={16} />}
+              {saving ? tr('Đang lưu…') : savedRecently ? tr('Đã lưu') : tr('Lưu thay đổi')}
+            </Btn>
+          </div>
+        )}
       </form>
 
       {attachmentOpen && <MedicalAttachmentPicker files={medicalFiles} onChange={setMedicalFiles} onClose={()=>setAttachmentOpen(false)} />}

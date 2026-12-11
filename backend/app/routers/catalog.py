@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.deps import get_db
+from app.deps import get_db, get_current_user
 from app.models import MedicalCondition, Allergen, Food, Exercise
 from app.schemas import ItemOut, FoodOut, ExerciseOut, FoodCompositionOut, FoodCompositionDetailOut
-from app.services import food_composition
+from app.services import food_composition, food_lookup
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -59,6 +59,15 @@ def food_composition_detail(
     if grams is not None:
         out.per_portion = food_composition.scale(row, grams)
     return out
+
+
+@router.get("/food-lookup")
+def external_food_lookup(
+    name: str = Query(..., min_length=2, max_length=80),
+    user=Depends(get_current_user),
+):
+    """Tra dinh dưỡng món không có trong bảng VN, kèm tên mục và đường dẫn nguồn (USDA)."""
+    return {"result": food_lookup.lookup(user, name)}
 
 
 @router.get("/food-preference-rules")

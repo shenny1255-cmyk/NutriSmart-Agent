@@ -1,3 +1,4 @@
+import TrainingEntry from './TrainingEntry.jsx';
 import { requiredPlanKeys, isPlanDayComplete } from '../lib/planCompletion.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { usePreferences } from '../lib/preferences.jsx';
@@ -1036,6 +1037,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       );
                     })()}
                   </ol>
+                  <TrainingEntry />
 
                   {activeDate && !outsidePeriod && !futureDate && (
                     <PlanSnacks key={`${plan.id}:${activeDate}:${refreshTick}`} planId={plan.id} date={activeDate}

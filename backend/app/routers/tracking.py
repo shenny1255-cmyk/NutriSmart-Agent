@@ -522,6 +522,7 @@ def danh_sach_van_dong(db: Session, user: User, ngay: date) -> list[ActivityLogO
                 ActivityLog.exercise_id.isnot(None),  # type: ignore
                 ActivityLog.source_type == "PLAN",  # type: ignore
                 ActivityLog.source_type == "MOBILE",  # type: ignore
+                ActivityLog.source_type == "GYM",  # type: ignore
             ),
         )
         .order_by(ActivityLog.id)  # type: ignore

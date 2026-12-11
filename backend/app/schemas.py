@@ -444,11 +444,14 @@ class ProfileOut(BaseModel):
     custom_allergens: list[CustomAllergenItem] = []
     food_preferences: list[str] = []
     food_dislikes: list[str] = []
+    food_favorite_items: list[dict] = []
+    food_dislike_items: list[dict] = []
     custom_exercise_preferences: list[str] = []
     exercise_preferences: list[str] = []
     ai_local_only: bool = False
 
-    @field_validator("exercise_preferences", "food_preferences", "food_dislikes", "custom_exercise_preferences", mode="before")
+    @field_validator("exercise_preferences", "food_preferences", "food_dislikes", "food_favorite_items",
+                     "food_dislike_items", "custom_exercise_preferences", mode="before")
     @classmethod
     def _none_la_rong(cls, value):
         # Hồ sơ chưa flush xuống DB thì cột JSONB chưa có default → None nghĩa là chưa chọn
@@ -464,6 +467,12 @@ class ProfileOut(BaseModel):
 class MeOut(UserOut):
     """GET /auth/me trả về kèm hồ sơ sức khỏe để frontend dùng."""
     profile: ProfileOut | None = None
+    avatar: str | None = None
+
+
+class AvatarIn(BaseModel):
+    """Ảnh đại diện dạng data URL đã thu nhỏ; null để gỡ ảnh."""
+    avatar: str | None = Field(max_length=210_000)
 
 
 class UserProfileUpdateIn(BaseModel):
@@ -485,6 +494,9 @@ class UserProfileUpdateIn(BaseModel):
     custom_allergens: list[CustomAllergen] | None = Field(default=None, max_length=10)
     food_preferences: list[FoodPreference] | None = Field(default=None, max_length=MAX_FOOD_PREFERENCES)
     food_dislikes: list[FoodPreference] | None = Field(default=None, max_length=MAX_FOOD_DISLIKES)
+    # Mã món cụ thể trong Bảng thành phần thực phẩm VN; tên do máy chủ tra, không nhận tên từ client
+    food_favorite_codes: list[str] | None = Field(default=None, max_length=MAX_FOOD_PREFERENCES)
+    food_dislike_codes: list[str] | None = Field(default=None, max_length=MAX_FOOD_DISLIKES)
     custom_exercise_preferences: list[CustomHealthTerm] | None = Field(default=None, max_length=10)
     exercise_preferences: list[ExercisePreference] | None = Field(default=None, max_length=MAX_EXERCISE_PREFERENCES)
     # Quyền riêng tư: chỉ xử lý bằng AI nội bộ (không gửi dữ liệu ra cloud)
@@ -1476,3 +1488,16 @@ class ExpertPlanReviewApproveIn(BaseModel):
 class ExpertPlanReviewRejectIn(BaseModel):
     expert_review_note: str = Field(..., min_length=2, max_length=2000)
 
+
+
+class TrainingSettingsIn(BaseModel):
+    forms: list[Literal["weight", "calisthenics", "cardio"]] = Field(min_length=1, max_length=2)
+    priority_groups: list[Literal["chest", "back", "shoulders", "arms", "legs", "glutes", "core"]] = Field(default=[], max_length=7)
+    level: Literal["beginner", "intermediate", "advanced"]
+    days_per_week: int = Field(ge=3, le=7)
+    equipment: Literal["gym", "home", "none"]
+
+
+class TrainingProgressIn(BaseModel):
+    exercise_id: str = Field(max_length=40)
+    sets_done: int = Field(ge=0, le=100)

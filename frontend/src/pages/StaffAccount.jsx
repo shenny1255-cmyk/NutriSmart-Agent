@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Save, User } from 'lucide-react';
 import { api } from '../lib/api.js';
+import AvatarSetting from '../components/AvatarSetting.jsx';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { isValidFullName } from '../lib/validation.js';
 import { Btn, Field as TextInput, Alert, useToast, Toast } from '../components/ui.jsx';
-
-const ROLE_LABELS = { ADMIN: 'Quản trị viên', EXPERT: 'Chuyên gia' };
 
 // Hồ sơ cá nhân của Chuyên gia / Quản trị viên: chỉ có thông tin tài khoản, không có hồ sơ sức khỏe.
 export default function StaffAccount() {
@@ -58,7 +57,9 @@ export default function StaffAccount() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-display text-2xl font-bold tracking-tight">{tr('Thông tin cá nhân')}</h1>
+      <h1 className="font-display text-2xl font-bold tracking-tight">{tr('Cài đặt')}</h1>
+
+      <AvatarSetting />
 
       <form onSubmit={handleSave} className="space-y-6">
         <section className="rounded-md bg-paper-2 p-5 shadow-hairline sm:p-6">
@@ -86,9 +87,6 @@ export default function StaffAccount() {
             </Row>
             <Row label="Email" hint={tr('Không thể thay đổi')}>
               <TextInput aria-label="Email" value={me.email} disabled className="w-full" />
-            </Row>
-            <Row label={tr('Vai trò')}>
-              <TextInput aria-label={tr('Vai trò')} value={tr(ROLE_LABELS[me.role] || me.role)} disabled className="w-full" />
             </Row>
           </div>
         </section>

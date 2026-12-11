@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from app.config import settings
-from app.routers import auth, catalog, tracking, plans, chat, demo, admin, expert, vision, notifications, articles, media, sources, food_names
+from app.routers import auth, catalog, tracking, plans, chat, demo, admin, expert, vision, notifications, articles, media, sources, food_names, training
 from app.services import plan_checkin
 from app.services import llm
 
@@ -131,6 +131,7 @@ app.include_router(articles.router, prefix=API)
 app.include_router(sources.router,  prefix=API)
 app.include_router(media.router,   prefix=API)
 app.include_router(food_names.router, prefix=API)
+app.include_router(training.router, prefix=API)
 
 
 @app.get("/", include_in_schema=False)

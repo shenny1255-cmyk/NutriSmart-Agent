@@ -197,6 +197,7 @@
     .nutri-sidebar-footer { flex-shrink: 0; border-top: 1px solid rgba(255,255,255,.18); margin-top: 12px; padding-top: 10px; }
     .nutri-sidebar-toggle { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex-shrink: 0; border: 1px solid #dce7df; border-radius: 10px; color: #275b43; background: white; }
     .nutri-sidebar-toggle:hover { background: #e9f5ed; }
+    .nutri-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
     .nutri-avatar { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; font-weight: 700; color: #195638; background: #dcefe2; }
     /* Responsive grid rules are defined once below using the workspace container. */
     @media (prefers-reduced-motion: reduce) { .nutri-sidebar { transition: none; } }

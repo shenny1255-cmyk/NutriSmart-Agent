@@ -63,7 +63,7 @@ class GuardProfile:
 
 def profile_from_user(user) -> GuardProfile:
     """Gom dị ứng/bệnh nền từ danh mục chuẩn + ô tự khai báo."""
-    from app.services.food_preferences import normalize_valid_codes
+    from app.services.food_preferences import normalize_valid_codes, with_items
 
     info = getattr(user, "profile", None)
     if info is None:
@@ -75,7 +75,7 @@ def profile_from_user(user) -> GuardProfile:
         (item.get("name", "") if isinstance(item, dict) else str(item))
         for item in (getattr(info, "custom_allergens", None) or [])
     ]
-    dislikes = normalize_valid_codes(getattr(info, "food_dislikes", None))
+    dislikes = normalize_valid_codes(with_items(getattr(info, "food_dislikes", None), getattr(info, "food_dislike_items", None)))
     # Bệnh nền / dị ứng đọc được từ hồ sơ y tế đã tải lên (kể cả mục tiêu thường).
     from app.services import medical_findings
     record = medical_findings.for_user(user)
@@ -488,7 +488,7 @@ def check_plan(content: dict | None, profile: GuardProfile) -> list[dict]:
     days = (content or {}).get("days") if isinstance(content, dict) else None
     dislikes = profile.food_dislikes
     if dislikes:
-        from app.services.food_preferences import FOOD_PREFERENCE_LABELS, match_food_codes
+        from app.services.food_preferences import label_of, match_food_codes
     for i, day in enumerate(days or [], start=1):
         meals = (day or {}).get("meals") or []
         total = 0.0
@@ -501,7 +501,7 @@ def check_plan(content: dict | None, profile: GuardProfile) -> list[dict]:
             if dislikes:
                 matched = match_food_codes(meal_name, dislikes)
                 if matched:
-                    labels = ", ".join(FOOD_PREFERENCE_LABELS.get(c, c) for c in matched)
+                    labels = ", ".join(label_of(c) for c in matched)
                     out.append({
                         **_w(
                             "INFO",

@@ -1,6 +1,6 @@
 # NutriSmart Agent
 
-Vietnamese-language nutrition & health-coaching app (Nhóm E15). Users register with a
+Vietnamese-language nutrition & health-coaching app (Nhóm E18). Users register with a
 health profile (goal, height/weight, activity level, medical conditions, allergies); the
 app computes a daily calorie target and provides an **AI nutrition assistant**, meal
 plans, calorie tracking, and admin/expert tooling. **All UI text and code comments are

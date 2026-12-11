@@ -23,6 +23,7 @@ def enforce_admin_scope(role: str, method: str, path: str) -> None:
     allowed = allowed or (method == 'GET' and path == '/api/v1/catalog/document-categories')
     allowed = allowed or (method == 'PATCH' and re.fullmatch(r'/api/v1/expert/(documents/[^/]+/(review|category)|chat-flags/[^/]+/resolve)', path))
     allowed = allowed or (method == 'GET' and re.fullmatch(r'/api/v1/expert/documents/' + identifier + r'/preview', path))
+    allowed = allowed or (method == 'PUT' and path == '/api/v1/auth/me/avatar')
     allowed = allowed or (method == 'POST' and path == '/api/v1/admin/users')
     allowed = allowed or (method == 'DELETE' and path == '/api/v1/admin/users/bulk-delete')
     allowed = allowed or (method == 'DELETE' and re.fullmatch(r'/api/v1/admin/users/' + identifier, path))

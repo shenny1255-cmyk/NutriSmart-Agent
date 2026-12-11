@@ -11,8 +11,8 @@ const SECTIONS = [
   {
     title: '1. HealthyRoute là gì và ai xử lý dữ liệu của bạn',
     body: [
-      'HealthyRoute là sản phẩm đồ án tốt nghiệp của Nhóm E15, hỗ trợ theo dõi dinh dưỡng và gợi ý thực đơn. HealthyRoute không phải dịch vụ y tế và không thay thế chẩn đoán hay tư vấn của bác sĩ.',
-      'Nhóm E15 là bên quyết định mục đích và cách thức xử lý dữ liệu cá nhân của bạn trong ứng dụng.',
+      'HealthyRoute là sản phẩm đồ án tốt nghiệp của Nhóm E18, hỗ trợ theo dõi dinh dưỡng và gợi ý thực đơn. HealthyRoute không phải dịch vụ y tế và không thay thế chẩn đoán hay tư vấn của bác sĩ.',
+      'Nhóm E18 là bên quyết định mục đích và cách thức xử lý dữ liệu cá nhân của bạn trong ứng dụng.',
     ],
   },
   {
