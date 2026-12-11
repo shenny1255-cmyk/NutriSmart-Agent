@@ -1,6 +1,16 @@
 import { usePageTranslation } from './pageTranslations.js';
 
 const dictionary = {
+  "Cần xử lý": ["To do", "待处理"],
+  "Đã xong": ["Done", "已完成"],
+  "Cần duyệt": ["To approve", "待审批"],
+  "Chờ chuyên gia": ["With expert", "等待专家"],
+  "Câu trả lời đính chính": ["Corrected answer", "更正后的回答"],
+  "Nguồn tham khảo (bắt buộc)": ["References (required)", "参考来源（必填）"],
+  "Lưu vào Kho tài liệu sau khi duyệt": ["Save to the document library once approved", "审批后存入资料库"],
+  "Câu hỏi trong kho (bỏ thông tin cá nhân)": ["Library question (remove personal details)", "资料库问题（删除个人信息）"],
+  "Lý do trả lại": ["Reason for returning", "退回原因"],
+  "Xác nhận trả lại": ["Confirm return", "确认退回"],
   "Mới": ["New", "新"],
   "Đang soạn": ["Drafting", "编辑中"],
   "Bị trả lại": ["Returned", "已退回"],

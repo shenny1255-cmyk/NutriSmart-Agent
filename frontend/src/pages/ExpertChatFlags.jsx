@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, Eye, PencilLine, Search, Send, ShieldAlert, Undo2, X } from 'lucide-react';
+import { Check, Search, Send, Undo2, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAdminTranslation } from '../lib/adminTranslations.js';
 import { Alert, Btn, Card, Modal, Select } from '../components/ui.jsx';
@@ -16,9 +16,10 @@ const GOAL_LABELS = {
   MEDICAL: 'Chế độ bệnh lý',
 };
 
-const EXPERT_TABS = ['PENDING', 'DRAFT', 'SUBMITTED', 'RETURNED', 'RESOLVED', 'DISMISSED'];
-const ADMIN_TABS = ['SUBMITTED', 'RETURNED', 'RESOLVED', 'DISMISSED', 'PENDING'];
 const EDITABLE = ['PENDING', 'DRAFT', 'RETURNED'];
+const CLOSED = ['RESOLVED', 'DISMISSED'];
+const EXPERT_TABS = [['Cần xử lý', EDITABLE], ['Chờ duyệt', ['SUBMITTED']], ['Đã xong', CLOSED]];
+const ADMIN_TABS = [['Cần duyệt', ['SUBMITTED']], ['Chờ chuyên gia', EDITABLE], ['Đã xong', CLOSED]];
 const FIELD = 'w-full rounded-md border border-rule-2 bg-paper p-2.5 text-sm text-ink outline-none focus:border-accent-strong';
 
 const plainText = (value) => (value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
@@ -26,8 +27,9 @@ const plainText = (value) => (value || '').normalize('NFD').replace(/[̀-ͯ]/g, 
 const draftFrom = (item) => ({
   reply: item.expert_reply || '',
   sourceIds: (item.sources || []).map((s) => s.id),
-  addToRag: Boolean(item.add_to_rag && item.status !== 'PENDING'),
-  ragQuestion: item.rag_question || '',
+  // Mặc định lưu đính chính vào kho; câu hỏi (đã ẩn danh) điền sẵn để chuyên gia chỉnh cho tổng quát
+  addToRag: item.status === 'PENDING' ? true : Boolean(item.add_to_rag),
+  ragQuestion: item.rag_question || (item.user_question || '').slice(0, 500),
   // Báo cáo liên quan bệnh nền / dị ứng: mặc định ẩn câu trả lời gốc
   hideAi: item.reason === 'UNSAFE_CONDITION',
   returnReason: '',
@@ -40,13 +42,13 @@ export default function ExpertChatFlags() {
   const tabs = isAdmin ? ADMIN_TABS : EXPERT_TABS;
 
   const [items, setItems] = useState([]);
-  const [tab, setTab] = useState(tabs[0]);
+  const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState(incoming?.flagId || null);
   const [draft, setDraft] = useState(null);
+  const [returning, setReturning] = useState(false); // Admin đang nhập lý do trả lại
   const [sources, setSources] = useState([]);
   const [rejectReason, setRejectReason] = useState(null); // null = chưa mở hộp từ chối
-  const [showPreview, setShowPreview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -68,6 +70,7 @@ export default function ExpertChatFlags() {
 
   useEffect(() => {
     setDraft(selected ? draftFrom(selected) : null);
+    setReturning(false);
   }, [selected?.id, selected?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = (changes) => setDraft((prev) => ({ ...prev, ...changes }));
@@ -133,7 +136,7 @@ export default function ExpertChatFlags() {
 
   // Báo cáo liên quan bệnh nền / dị ứng xếp trước, còn lại giữ thứ tự mới nhất
   const visible = items
-    .filter((x) => x.status === tab && plainText(x.user_question).includes(plainText(query.trim())))
+    .filter((x) => tabs[tab][1].includes(x.status) && plainText(x.user_question).includes(plainText(query.trim())))
     .sort((a, b) => Number(b.reason === 'UNSAFE_CONDITION') - Number(a.reason === 'UNSAFE_CONDITION'));
 
   const statusBadge = (status) => {
@@ -141,12 +144,9 @@ export default function ExpertChatFlags() {
     return <Badge className={tone}>{trAdmin(label)}</Badge>;
   };
   const reasonBadge = (reason) => (
-    <>
-      <Badge className={reason === 'UNSAFE_CONDITION' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning-strong'}>
-        {trAdmin(FLAG_REASON_LABELS[reason] || reason)}
-      </Badge>
-      {reason === 'UNSAFE_CONDITION' && <Badge className="bg-danger-soft text-danger"><ShieldAlert size={11} />{trAdmin('Ưu tiên cao')}</Badge>}
-    </>
+    <Badge className={reason === 'UNSAFE_CONDITION' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning-strong'}>
+      {trAdmin(FLAG_REASON_LABELS[reason] || reason)}
+    </Badge>
   );
   const returnNote = (item) => item.status === 'RETURNED' && item.return_reason && (
     <p className="rounded-md bg-danger-soft p-3 text-sm text-danger">{trAdmin('Admin trả lại:')} {item.return_reason}</p>
@@ -157,88 +157,77 @@ export default function ExpertChatFlags() {
   const canDecide = isAdmin && selected?.status === 'SUBMITTED';
 
   const context = selected && (
-    <div className="space-y-3">
-      {!isAdmin && (
-        <Card className="flex flex-wrap items-center gap-2 p-4 text-xs">
-          <span className="font-semibold text-ink">{trAdmin('Hồ sơ ẩn danh:')}</span>
-          {health.goal && <Badge className="bg-paper-3 text-ink">{trAdmin('Mục tiêu:')} {trAdmin(GOAL_LABELS[health.goal] || health.goal)}</Badge>}
-          {health.conditions?.length
-            ? health.conditions.map((c) => <Badge key={c} className="bg-danger-soft text-danger">{trAdmin('Bệnh nền:')} {c}</Badge>)
-            : <span className="text-muted">{trAdmin('Không có bệnh nền')}</span>}
-          {health.allergies?.map((a) => <Badge key={a} className="bg-warning-soft text-warning-strong">{trAdmin('Dị ứng:')} {a}</Badge>)}
-        </Card>
-      )}
-      <Card className="p-4">
+    <Card className="space-y-4 p-4">
+      <div>
         <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">{trAdmin('Câu hỏi người dùng')}</p>
-        <p className="whitespace-pre-wrap text-sm text-ink">{selected.user_question || trAdmin('(Không có câu hỏi liền trước)')}</p>
-        {selected.user_note && <p className="mt-2 rounded bg-warning-soft/60 p-2 text-xs text-ink"><strong>{trAdmin('Ghi chú báo cáo:')}</strong> {selected.user_note}</p>}
-      </Card>
-      <Card className="p-4">
-        <p className="mb-1 text-xs font-bold uppercase tracking-wide text-danger">{trAdmin('Câu trả lời AI bị báo cáo')}</p>
-        <div className="text-sm leading-relaxed text-ink-2"><MarkdownText text={selected.ai_answer} /></div>
-        {!!selected.citations?.length && (
-          <ul className="mt-3 space-y-2 border-t border-rule-2 pt-2">
-            {selected.citations.map((c, i) => (
-              <li key={i} className="break-all text-xs">
-                <p className="font-medium">[{i + 1}] {c.title}</p>
-                <p className="text-muted">{trAdmin(c.source_type === 'EXTERNAL' ? 'Nguồn ngoài — chưa được chuyên gia duyệt' : 'Nguồn từ kho tri thức')}</p>
-                {/^https?:\/\//i.test(c.url || '') && <a className="text-accent-strong underline" href={c.url} target="_blank" rel="noopener noreferrer">{c.url}</a>}
-              </li>
-            ))}
-          </ul>
+        <p className="whitespace-pre-wrap text-sm font-semibold text-ink">{selected.user_question || trAdmin('(Không có câu hỏi liền trước)')}</p>
+        {selected.user_note && <p className="mt-2 text-xs text-ink-2"><strong>{trAdmin('Ghi chú báo cáo:')}</strong> {selected.user_note}</p>}
+        {!isAdmin && (health.goal || health.conditions?.length || health.allergies?.length) && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {health.goal && <Badge className="bg-paper-3 text-ink">{trAdmin('Mục tiêu:')} {trAdmin(GOAL_LABELS[health.goal] || health.goal)}</Badge>}
+            {health.conditions?.map((c) => <Badge key={c} className="bg-danger-soft text-danger">{trAdmin('Bệnh nền:')} {c}</Badge>)}
+            {health.allergies?.map((a) => <Badge key={a} className="bg-warning-soft text-warning-strong">{trAdmin('Dị ứng:')} {a}</Badge>)}
+          </div>
         )}
-      </Card>
-    </div>
+      </div>
+      <div className="border-t border-paper-3 pt-3">
+        <p className="mb-1 text-xs font-bold uppercase tracking-wide text-danger">{trAdmin('Câu trả lời AI bị báo cáo')}</p>
+        <div className="max-h-80 overflow-y-auto text-sm leading-relaxed text-ink-2"><MarkdownText text={selected.ai_answer} /></div>
+        {!!selected.citations?.length && (
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer text-muted">{trAdmin('Nguồn:')} {selected.citations.length}</summary>
+            <ul className="mt-2 space-y-2">
+              {selected.citations.map((c, i) => (
+                <li key={i} className="break-all">
+                  <p className="font-medium">[{i + 1}] {c.title}</p>
+                  <p className="text-muted">{trAdmin(c.source_type === 'EXTERNAL' ? 'Nguồn ngoài — chưa được chuyên gia duyệt' : 'Nguồn từ kho tri thức')}</p>
+                  {/^https?:\/\//i.test(c.url || '') && <a className="text-accent-strong underline" href={c.url} target="_blank" rel="noopener noreferrer">{c.url}</a>}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    </Card>
   );
 
   return (
     <div className="space-y-5">
-      <header>
-        <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{trAdmin('Duyệt phản hồi AI')}</h1>
-        <p className="mt-1 text-base text-ink-2">
-          {trAdmin(isAdmin
-            ? 'Duyệt cuối đính chính do Chuyên gia gửi, hoặc trả lại kèm lý do.'
-            : 'Xem từng báo cáo, từ chối nếu AI trả lời đúng, hoặc sửa lại và gửi Admin duyệt.')}
-        </p>
-      </header>
+      <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{trAdmin('Duyệt phản hồi AI')}</h1>
 
       {notice && <Alert tone="success">{notice}</Alert>}
       {error && <Alert tone="danger">{trAdmin(error)}</Alert>}
 
       {!selected ? (
         <>
-          <label className="relative block">
-            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={trAdmin('Tìm theo câu hỏi')}
-              placeholder={trAdmin('Tìm theo câu hỏi')} className="w-full rounded-md border border-rule-2 bg-paper-2 py-2.5 pl-9 pr-3 text-sm text-ink" />
-          </label>
-          <div className="flex flex-wrap gap-2 border-b border-paper-3 pb-2">
-            {tabs.map((key) => (
-              <button key={key} type="button" onClick={() => { setTab(key); setNotice(null); setError(null); }} aria-pressed={tab === key}
-                className={`rounded-md px-4 py-2 text-sm font-semibold ${tab === key ? 'bg-accent-strong text-white' : 'bg-paper-2 text-ink-2 hover:bg-paper-3'}`}>
-                {trAdmin(FLAG_STATUS[key][0])} ({items.filter((x) => x.status === key).length})
+          <div className="flex flex-wrap items-center gap-2">
+            {tabs.map(([label, statuses], i) => (
+              <button key={label} type="button" onClick={() => { setTab(i); setNotice(null); setError(null); }} aria-pressed={tab === i}
+                className={`rounded-md px-4 py-2 text-sm font-semibold ${tab === i ? 'bg-accent-strong text-white' : 'bg-paper-2 text-ink-2 hover:bg-paper-3'}`}>
+                {trAdmin(label)} ({items.filter((x) => statuses.includes(x.status)).length})
               </button>
             ))}
+            <label className="relative min-w-[12rem] flex-1">
+              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={trAdmin('Tìm theo câu hỏi')}
+                placeholder={trAdmin('Tìm theo câu hỏi')} className="w-full rounded-md border border-rule-2 bg-paper-2 py-2 pl-9 pr-3 text-sm text-ink" />
+            </label>
           </div>
           {loading ? (
             <Card className="p-6 text-center text-sm text-muted">{trAdmin('Đang tải danh sách phản hồi AI…')}</Card>
           ) : visible.length === 0 ? (
             <Card className="p-8 text-center text-sm text-muted">{trAdmin('Không có báo cáo nào ở trạng thái này.')}</Card>
           ) : visible.map((item) => (
-            <Card key={item.id} className={`space-y-2 p-4 ${item.reason === 'UNSAFE_CONDITION' ? 'border-danger/60' : ''}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-2">{reasonBadge(item.reason)}</div>
-                {statusBadge(item.status)}
-              </div>
-              <p className="line-clamp-2 text-sm font-semibold text-ink">{item.user_question || trAdmin('(Không có câu hỏi liền trước)')}</p>
-              {returnNote(item)}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted">{new Date(item.created_at).toLocaleString(adminLocale)}</span>
-                <Btn type="button" size="sm" variant={(isAdmin ? item.status === 'SUBMITTED' : EDITABLE.includes(item.status)) ? 'primary' : 'subtle'} onClick={() => open(item.id)}>
-                  {(isAdmin ? item.status === 'SUBMITTED' : EDITABLE.includes(item.status)) ? trAdmin('Xem & Xử lý') : trAdmin('Xem chi tiết')}
-                </Btn>
-              </div>
-            </Card>
+            <button key={item.id} type="button" onClick={() => open(item.id)} className="block w-full text-left">
+              <Card className="space-y-2 p-4 hover:border-accent-strong">
+                <p className="line-clamp-2 text-sm font-semibold text-ink">{item.user_question || trAdmin('(Không có câu hỏi liền trước)')}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {reasonBadge(item.reason)}
+                  {tabs[tab][1].length > 1 && item.status !== 'PENDING' && statusBadge(item.status)}
+                  <span className="ml-auto text-xs text-muted">{new Date(item.created_at).toLocaleDateString(adminLocale)}</span>
+                </div>
+              </Card>
+            </button>
           ))}
         </>
       ) : draft && (
@@ -253,24 +242,12 @@ export default function ExpertChatFlags() {
             {context}
             {canEdit ? (
               <Card className="space-y-3 border-accent-strong/50 p-4">
-                <p className="text-sm font-semibold text-ink">{trAdmin('Chọn hướng xử lý')}</p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button type="button" onClick={() => setRejectReason('')} className="rounded-md border border-rule-2 p-3 text-left hover:bg-danger-soft">
-                    <span className="flex items-center gap-1.5 text-sm font-bold text-danger"><X size={15} />{trAdmin('Từ chối báo cáo')}</span>
-                    <span className="block text-xs text-muted">{trAdmin('AI trả lời đúng. Kết thúc tại đây.')}</span>
-                  </button>
-                  <div className="rounded-md border border-accent-strong bg-accent-soft/30 p-3">
-                    <span className="flex items-center gap-1.5 text-sm font-bold text-accent-strong"><PencilLine size={15} />{trAdmin('Sửa lại câu trả lời')}</span>
-                    <span className="block text-xs text-muted">{trAdmin('Soạn đính chính rồi gửi Admin duyệt.')}</span>
-                  </div>
-                </div>
-
-                <label className="block text-sm font-semibold text-ink">{trAdmin('Câu trả lời đính chính (người dùng sẽ đọc)')}
+                <label className="block text-sm font-semibold text-ink">{trAdmin('Câu trả lời đính chính')}
                   <textarea rows={6} maxLength={5000} value={draft.reply} onChange={(e) => patch({ reply: e.target.value })} className={`mt-1 font-normal ${FIELD}`} />
                 </label>
 
                 <div className="space-y-2">
-                  <p className="text-sm font-semibold text-ink">{trAdmin('Nguồn tham khảo (bắt buộc, chọn từ Kho tài liệu)')}</p>
+                  <p className="text-sm font-semibold text-ink">{trAdmin('Nguồn tham khảo (bắt buộc)')}</p>
                   <div className="flex flex-wrap gap-2">
                     {draft.sourceIds.map((id) => (
                       <Badge key={id} className="bg-info-soft text-info">
@@ -288,21 +265,21 @@ export default function ExpertChatFlags() {
 
                 <label className="flex items-center gap-2 text-sm text-ink">
                   <input type="checkbox" className="h-4 w-4 accent-accent-strong" checked={draft.addToRag} onChange={(e) => patch({ addToRag: e.target.checked })} />
-                  {trAdmin('Đề xuất đưa vào Kho tài liệu sau khi được duyệt')}
+                  {trAdmin('Lưu vào Kho tài liệu sau khi duyệt')}
                 </label>
                 {draft.addToRag && (
-                  <label className="block text-xs font-semibold text-ink">{trAdmin('Câu hỏi tổng quát để lưu RAG (không chứa thông tin cá nhân)')}
+                  <label className="block text-xs font-semibold text-ink">{trAdmin('Câu hỏi trong kho (bỏ thông tin cá nhân)')}
                     <input type="text" maxLength={500} value={draft.ragQuestion} onChange={(e) => patch({ ragQuestion: e.target.value })} className={`mt-1 font-normal ${FIELD}`} />
                   </label>
                 )}
 
-                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <Btn type="button" variant="danger-subtle" size="md" disabled={busy} onClick={() => setRejectReason('')} className="mr-auto">
+                    <X size={15} />{trAdmin('Từ chối báo cáo')}
+                  </Btn>
                   <Btn type="button" variant="subtle" size="md" disabled={busy}
                     onClick={() => run(() => api.reviewExpertChatFlag(selected.id, expertBody('SAVE')), trAdmin('Đã lưu nháp đính chính.'), false)}>
                     {trAdmin('Lưu nháp')}
-                  </Btn>
-                  <Btn type="button" variant="subtle" size="md" disabled={!draft.reply.trim()} onClick={() => setShowPreview(true)}>
-                    <Eye size={15} />{trAdmin('Xem như người dùng')}
                   </Btn>
                   <Btn type="button" variant="primary" size="md" disabled={busy} onClick={submit}>
                     <Send size={15} />{busy ? trAdmin('Đang xử lý…') : trAdmin('Gửi duyệt')}
@@ -333,12 +310,14 @@ export default function ExpertChatFlags() {
                       <input type="checkbox" className="h-4 w-4 accent-accent-strong" checked={draft.hideAi} onChange={(e) => patch({ hideAi: e.target.checked })} />
                       {trAdmin('Ẩn câu trả lời AI gốc trên giao diện người dùng')}
                     </label>
-                    <label className="block text-xs font-semibold text-ink">{trAdmin('Lý do trả lại (bắt buộc khi trả lại)')}
-                      <textarea rows={2} maxLength={1000} value={draft.returnReason} onChange={(e) => patch({ returnReason: e.target.value })} className={`mt-1 font-normal ${FIELD}`} />
-                    </label>
+                    {returning && (
+                      <label className="block text-xs font-semibold text-ink">{trAdmin('Lý do trả lại')}
+                        <textarea autoFocus rows={2} maxLength={1000} value={draft.returnReason} onChange={(e) => patch({ returnReason: e.target.value })} className={`mt-1 font-normal ${FIELD}`} />
+                      </label>
+                    )}
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Btn type="button" variant="danger-subtle" size="md" disabled={busy} onClick={() => decide('RETURN')}>
-                        <Undo2 size={15} />{trAdmin('Trả lại chuyên gia')}
+                      <Btn type="button" variant="danger-subtle" size="md" disabled={busy} onClick={() => (returning ? decide('RETURN') : setReturning(true))}>
+                        <Undo2 size={15} />{trAdmin(returning ? 'Xác nhận trả lại' : 'Trả lại chuyên gia')}
                       </Btn>
                       <Btn type="button" variant="primary" size="md" disabled={busy} onClick={() => decide('APPROVE')}>
                         <Check size={15} />{trAdmin('Duyệt và gửi người dùng')}
@@ -364,14 +343,6 @@ export default function ExpertChatFlags() {
         <label className="mt-3 block text-sm font-medium text-ink">{trAdmin('Lý do (bắt buộc, người dùng sẽ thấy)')}
           <textarea rows={3} maxLength={1000} value={rejectReason || ''} onChange={(e) => setRejectReason(e.target.value)} className={`mt-1 ${FIELD}`} />
         </label>
-      </Modal>
-
-      <Modal open={showPreview} onClose={() => setShowPreview(false)} icon={<Eye size={22} />} title={trAdmin('Xem như người dùng')}
-        footer={<Btn variant="ghost" size="md" onClick={() => setShowPreview(false)}>{trAdmin('Đóng')}</Btn>}>
-        <div className="max-h-[60vh] overflow-y-auto rounded-md bg-accent-soft/40 p-3 text-sm text-ink">
-          <p className="mb-1 text-xs font-bold">{trAdmin('Chuyên gia dinh dưỡng đã đính chính:')}</p>
-          <MarkdownText text={draft?.reply || ''} />
-        </div>
       </Modal>
     </div>
   );
