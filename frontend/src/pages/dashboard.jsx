@@ -133,7 +133,7 @@ export default function Dashboard() {
     ? (activity.calories_burned || today.kcal_burned || 0)
     : (today.kcal_burned ?? 0));
   const intake = today.kcal_intake ?? 0;
-  const remaining = target - intake + burnedKcal;
+  const remaining = target - intake;
   const over = remaining < 0;
 
   // Phần trăm tiến độ nạp calo so với mục tiêu

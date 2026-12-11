@@ -112,7 +112,54 @@ def _sets(exercise: dict, settings: dict, goal: str, has_condition: bool) -> lis
     return sets
 
 
-def build_week(settings: dict, goal: str, risks: set[str], weight_kg, has_condition: bool | None = None) -> list[dict]:
+def exercise_data(move):
+    return CATALOG[move.get("catalog_id", move["id"])]
+
+
+def move_minutes(move):
+    return float(move.get("duration_min", 10 if move["form"] == "cardio" else len(move["sets"]) * 2))
+
+
+def form_weights(settings):
+    forms = settings["forms"]
+    raw = settings.get("form_weights")
+    return dict(raw) if raw and set(raw) == set(forms) and sum(raw.values()) == 100 else {form: 100 / len(forms) for form in forms}
+
+
+def mix_summary(week, requested):
+    minutes = {key: 0.0 for key in requested}
+    warmup = 0.0
+    for day in week:
+        for move in day["exercises"]:
+            if move.get("role") == "WARMUP":
+                warmup += move_minutes(move)
+            else:
+                minutes[move["form"]] = minutes.get(move["form"], 0) + move_minutes(move)
+    total = sum(minutes.values())
+    return {"requested_pct": requested, "minutes": minutes, "warmup_minutes": warmup,
+            "actual_pct": {k: round(v / total * 100, 1) if total else 0 for k, v in minutes.items()},
+            "note": "Tỷ lệ thời lượng bài chính dự kiến, không tính khởi động. Có thể lệch nhẹ theo số hiệp và bài an toàn."}
+
+
+def recommendation(goal, conditions, equipment="gym"):
+    strength = "calisthenics" if equipment == "none" or conditions or goal == "MEDICAL" else "weight"
+    if goal in {"GAIN_MUSCLE", "GAIN_WEIGHT"}:
+        weights = {strength: 80, "cardio": 20}
+        reason = "Ưu tiên bài sức mạnh có thể tăng dần mức khó; phối hợp cardio và dinh dưỡng phù hợp mục tiêu."
+    elif goal == "LOSE_WEIGHT":
+        weights = {"cardio": 60, strength: 40}
+        reason = "Kết hợp vận động hiếu khí và sức mạnh, đồng thời theo dõi khẩu phần theo lộ trình."
+    else:
+        weights = {"cardio": 50, strength: 50}
+        reason = "Phối hợp vận động hiếu khí và sức mạnh để xây dựng thói quen vận động cân bằng."
+    if conditions or goal == "MEDICAL":
+        reason += " Có bệnh nền: cần chuyên viên đối chiếu trước khi tăng cường độ."
+    return {"forms": list(weights), "form_weights": weights, "reason": reason,
+            "sources": ["pa-who", "pa-strength", "pa-weight-health"],
+            "note": "Tỷ lệ là đề xuất của ứng dụng, không phải tỷ lệ do WHO/ACSM quy định. Bạn có thể đổi theo sở thích và dụng cụ."}
+
+
+def _legacy_week(settings: dict, goal: str, risks: set[str], weight_kg, has_condition: bool | None = None) -> list[dict]:
     has_condition = bool(risks) if has_condition is None else has_condition
     days = min(int(settings["days_per_week"]), max_days(has_condition))
     usable = _usable(settings, risks)
@@ -146,7 +193,59 @@ def build_week(settings: dict, goal: str, risks: set[str], weight_kg, has_condit
                       "sets": _sets(CATALOG[i], settings, goal, has_condition),
                       "rest_seconds": _REPS.get(goal, ("", 75))[1]} for i in moves]
         minutes = sum(10 if m["form"] == "cardio" else len(m["sets"]) * 2 for m in exercises)
-        met = sum(CATALOG[i]["met"] for i in moves) / len(moves)
+        kcal = sum(calories_burned(CATALOG[m["id"]]["met"], weight_kg or 60, move_minutes(m)) for m in exercises)
         week.append({"weekday": _WEEKDAYS[days][index], "focus": focus, "exercises": exercises,
-                     "minutes": minutes, "kcal": round(calories_burned(met, weight_kg or 60, minutes))})
+                     "minutes": minutes, "kcal": round(kcal)})
+    for day in week:
+        if day["exercises"]:
+            day["exercises"][0]["role"] = "WARMUP"
+    return week
+
+
+def build_week(settings: dict, goal: str, risks: set[str], weight_kg, has_condition: bool | None = None) -> list[dict]:
+    if not settings.get("form_weights"):
+        return _legacy_week(settings, goal, risks, weight_kg, has_condition)
+    has_condition = bool(risks) if has_condition is None else has_condition
+    days = min(int(settings["days_per_week"]), max_days(has_condition))
+    usable = _usable(settings, risks)
+    weights = form_weights(settings)
+    priority = set(settings.get("priority_groups") or [])
+    spent = {form: 0.0 for form in weights}
+    elapsed = 0.0
+    week = []
+    for index, (key, focus, groups) in enumerate(_SPLITS[days]):
+        target = 4 if key == "light" else min(8, 5 + (days >= 5) + bool(priority & set(groups)))
+        candidates = [i for i in usable if CATALOG[i]["form"] in weights and (CATALOG[i]["group"] in groups or CATALOG[i]["form"] == "cardio")]
+        candidates.sort(key=lambda i: CATALOG[i]["group"] not in priority)
+        picked = []
+        for turn in range(target):
+            choices = []
+            for form, pct in weights.items():
+                pool = [i for i in candidates if CATALOG[i]["form"] == form and i not in picked]
+                if not pool:
+                    continue
+                move = pool[(index + turn) % len(pool)]
+                duration = 10 if form == "cardio" else len(_sets(CATALOG[move], settings, goal, has_condition)) * 2
+                deficit = pct / 100 * (elapsed + duration) - spent[form]
+                choices.append((deficit, move, duration))
+            if not choices:
+                break
+            _, move, duration = max(choices, key=lambda item: item[0])
+            picked.append(move)
+            spent[CATALOG[move]["form"]] += duration
+            elapsed += duration
+        # Dữ liệu cũ chưa có dụng cụ phù hợp vẫn có bài nhẹ, không bịa tỷ lệ đã đạt.
+        if not picked:
+            picked = [i for i in usable if CATALOG[i]["form"] == "calisthenics"][:4] or ["walking"]
+        exercises = [{"id": i, "catalog_id": i, "role": "MAIN", **{k: CATALOG[i][k] for k in ("name", "group", "form", "pose", "cue")},
+                      "sets": _sets(CATALOG[i], settings, goal, has_condition),
+                      "rest_seconds": _REPS.get(goal, ("", 75))[1]} for i in picked]
+        warmup = {"id":"warmup-walking", "catalog_id":"walking", "role":"WARMUP",
+                  **{k: CATALOG["walking"][k] for k in ("name", "group", "form", "pose", "cue")},
+                  "duration_min":5, "sets":[{"reps":"5 phút", "rir":None}], "rest_seconds":0}
+        exercises.insert(0, warmup)
+        minutes = sum(move_minutes(m) for m in exercises)
+        kcal = sum(calories_burned(exercise_data(m)["met"], weight_kg or 60, move_minutes(m)) for m in exercises)
+        week.append({"weekday":_WEEKDAYS[days][index], "focus":focus, "exercises":exercises,
+                     "minutes":round(minutes), "kcal":round(kcal)})
     return week

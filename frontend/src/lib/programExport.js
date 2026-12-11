@@ -1,3 +1,4 @@
+import { withTraining } from './trainingProgress.js';
 import { planDayIndex } from './planCalendar.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,7 +13,7 @@ function addDays(key, n) {
 export function buildProgramRows(plan, range) {
   return Array.from({ length: range.totalDays }, (_, i) => {
     const date = addDays(range.start, i);
-    const day = plan.content?.days?.[planDayIndex(plan, date)];
+    const day = withTraining(plan, plan.content?.days?.[planDayIndex(plan, date)], date);
     const meals = (day?.meals || []).map((meal) => ({ name: meal.name || '', kcal: Number(meal.kcal) || 0 }));
     return { index: i + 1, date, meals, totalKcal: meals.reduce((sum, meal) => sum + meal.kcal, 0), exercise: day?.exercise };
   });

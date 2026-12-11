@@ -1,3 +1,4 @@
+import TrainingProgressSummary from '../components/TrainingProgressSummary.jsx';
 import TrainingEntry from '../components/TrainingEntry.jsx';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
@@ -639,6 +640,7 @@ function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
         </p>
         <p className="mt-1 text-sm text-ink-2">{checkin.recommendation_reason}</p>
       </div>
+      <TrainingProgressSummary summary={checkin.training_summary} />
       {hasSafety && (
         <ul className="list-inside list-disc text-sm text-warning-strong">
           {checkin.safety_flags.map((flag) => <li key={flag}>{SAFETY_LABELS[flag] ?? flag}{' '}<SourceButton sourceId={SAFETY_SOURCES[flag] || 'checkin-safety'} /></li>)}
@@ -692,6 +694,7 @@ function CheckinHistory({ items }) {
               <>
                 <p className="text-sm font-medium text-ink-2">
                   {item.baseline_weight_kg} kg → {item.actual_weight_kg} kg · {tr(adherenceLabel(item.adherence_pct))} · {item.meal_log_days}{' '}{tr("ngày nhật ký")}{' '}</p>
+                <TrainingProgressSummary summary={item.training_summary} />
                 {item.ai_feedback && <p className="text-sm leading-relaxed text-ink-2">{item.ai_feedback}</p>}
               </>
             )}

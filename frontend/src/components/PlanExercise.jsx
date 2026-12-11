@@ -4,6 +4,7 @@ import { usePageTranslation } from '../lib/pageTranslations.js';
 import { usePreferences } from '../lib/preferences.jsx';
 import { localizeFoodName } from '../lib/planText.js';
 import SourceButton from './SourceButton.jsx';
+import SourceDisclosure from './SourceDisclosure.jsx';
 
 const SOURCE_LABELS = {
   'pa-moh-vn': 'Nguồn: Bộ Y tế Việt Nam',
@@ -16,10 +17,11 @@ const SOURCE_LABELS = {
 
 function Sources({ ids = [] }) {
   const { tr } = usePageTranslation();
+  if (!ids.length) return null;
   return (
-    <span className="flex flex-wrap gap-3">
+    <SourceDisclosure><div className="flex flex-wrap gap-3">
       {ids.map((id) => <SourceButton key={id} sourceId={id} label={tr(SOURCE_LABELS[id] || 'Xem nguồn')} />)}
-    </span>
+    </div></SourceDisclosure>
   );
 }
 
@@ -72,7 +74,8 @@ export function PlanExerciseSummary({ meta }) {
       <p className="font-semibold text-ink">{tr('Kế hoạch vận động')}</p>
       <div className="flex flex-wrap gap-2 text-xs">
         <span className="rounded-full bg-paper-2 px-2.5 py-1 font-medium">{meta.train_days_per_week} {tr('buổi tập/tuần')}</span>
-        <span className="rounded-full bg-paper-2 px-2.5 py-1 font-medium">{meta.weekly_minutes} {tr('phút ở tuần cuối')}</span>
+        <span className="rounded-full bg-paper-2 px-2.5 py-1 font-medium">{meta.weekly_minutes} {tr(meta.mode === 'ADVANCED' ? 'phút/tuần' : 'phút ở tuần cuối')}</span>
+        {meta.weekly_kcal != null && <span className="rounded-full bg-paper-2 px-2.5 py-1 font-medium">~{meta.weekly_kcal} kcal/tuần (dự kiến)</span>}
         {meta.favorites?.length > 0 && (
           <span className="rounded-full bg-accent-soft px-2.5 py-1 font-medium text-accent-strong">
             {meta.favorite_minutes_pct}% {tr('thời lượng cho môn bạn thích')}
@@ -82,6 +85,11 @@ export function PlanExerciseSummary({ meta }) {
       <ul className="list-disc space-y-0.5 pl-4 text-xs">
         {(meta.notes || []).map((note, index) => <li key={index}>{tr(note)}</li>)}
       </ul>
+      {meta.mix && <div className="space-y-1 rounded-md bg-paper-2 p-3 text-xs">
+        <p className="font-semibold text-ink">{tr('Phân bổ bài chính theo hình thức')}</p>
+        {[...new Set([...Object.keys(meta.mix.requested_pct), ...Object.keys(meta.mix.actual_pct)])].map(key => <p key={key}>{tr(({weight:'Tạ, máy',calisthenics:'Tự trọng',cardio:'Cardio'})[key] || key)}: {tr('mục tiêu')} {meta.mix.requested_pct[key] || 0}% · {tr('lịch thực tế')} {meta.mix.actual_pct[key] || 0}%</p>)}
+        <p className="text-muted">{tr(meta.mix.note)} {tr('Khởi động:')} {meta.mix.warmup_minutes} {tr('phút/tuần')}.</p>
+      </div>}
       <Sources ids={meta.sources} />
     </div>
   );

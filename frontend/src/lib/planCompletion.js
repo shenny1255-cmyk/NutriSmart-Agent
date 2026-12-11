@@ -16,6 +16,7 @@ export function eatenKcal(day, checked = [], snackKcal = 0) {
 }
 
 export function isPlanDayComplete(day, checked = [], { snackKcal = 0, targetKcal = 0 } = {}) {
+  if (day?.training && !day.training.complete) return false;
   const required = requiredPlanKeys(day);
   if (!required.length) return false;
   if (required.every(key => checked.includes(key))) return true;

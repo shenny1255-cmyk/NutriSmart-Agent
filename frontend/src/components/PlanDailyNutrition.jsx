@@ -5,6 +5,7 @@ import { remainingEnergy, summaryTarget } from '../lib/dailyOverview.js';
 import { nutrientTotal } from '../lib/planCalendar.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import SourceButton from './SourceButton.jsx';
+import SourceDisclosure from './SourceDisclosure.jsx';
 
 export default function PlanDailyNutrition({ date, refreshKey }) {
   const { tr, locale } = usePageTranslation();
@@ -61,10 +62,10 @@ export default function PlanDailyNutrition({ date, refreshKey }) {
       </dl>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold">{tr('Dinh dưỡng đã nạp hôm nay')}</h2>
-        <div className="flex flex-wrap items-center gap-3">
+        <SourceDisclosure><div className="flex flex-wrap items-center gap-3">
           <SourceButton sourceId="CALC_MACRO_VN" label={tr('Nguồn khuyến nghị')} />
           <SourceButton sourceId="FOOD_DB_VN" label={tr('Bảng thực phẩm')} />
-        </div>
+        </div></SourceDisclosure>
       </div>
       <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {nutrients.map(([title, field, Icon]) => {

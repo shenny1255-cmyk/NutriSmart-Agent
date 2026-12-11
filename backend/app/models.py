@@ -310,6 +310,7 @@ class PlanCheckin(Base):
     recommendation: str | None = Column(String(30))  # type: ignore
     recommendation_reason: str | None = Column(Text)  # type: ignore
     proposed_kcal_target: int | None = Column(Integer)  # type: ignore
+    training_summary = Column(JSONB)
     ai_feedback: str | None = Column(Text)  # type: ignore
     feedback_status: str    = Column(String(20), nullable=False, default="NOT_REQUESTED")  # type: ignore
     status: str             = Column(String(20), nullable=False, default="OPEN")  # type: ignore
@@ -514,6 +515,9 @@ class TrainingProgram(Base):
     __tablename__ = "training_programs"
     user_id    = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     settings   = Column(JSONB, nullable=False)
+    enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    schedule_history = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
+    energy_state = Column(JSONB)
     progress   = Column(JSONB, nullable=False, default=dict, server_default="'{}'::jsonb")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

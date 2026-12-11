@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { usePageTranslation } from '../lib/pageTranslations.js';
+import artwork from '../data/trainingArtwork.json';
 // Hình minh họa động tác do nhóm tự vẽ bằng SVG (hai tư thế đầu và cuối), không dùng ảnh bên ngoài.
 // Mỗi tư thế: [đầu, vai, hông, gối, bàn chân, khuỷu, bàn tay] trong khung 120×110.
 const STAND = [[60, 16], [60, 30], [60, 60], [60, 80], [60, 100], [62, 46], [63, 60]];
@@ -42,7 +45,25 @@ function Figure({ points, weighted, pose }) {
   );
 }
 
-export default function ExerciseFigure({ pose, weighted, labels, alt, compact = false }) {
+export default function ExerciseFigure({ exerciseId, pose, weighted, labels = ['Tư thế đầu','Tư thế cuối'], alt, compact = false }) {
+  const { tr } = usePageTranslation();
+  const [failed, setFailed] = useState(false);
+  const art = artwork[exerciseId];
+  if (art && !failed) {
+    const frameLabel = frame => tr(({start:'Tư thế đầu',mid:'Bước giữa',end:'Tư thế cuối',hold:'Tư thế giữ'})[frame.label] || frame.label);
+    if (compact) return <div aria-hidden="true" className="h-14 w-14 shrink-0 overflow-hidden rounded-md bg-[#192629]"><img src={art.frames.at(-1).src} alt="" loading="lazy" className="h-full w-full object-contain" onError={() => setFailed(true)} /></div>;
+    return <div className="space-y-2" aria-label={alt}>
+      <div className={`grid gap-2 ${art.frames.length === 3 ? 'grid-cols-3' : art.frames.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+        {art.frames.map(frame => <figure key={frame.src} className="overflow-hidden rounded-lg border border-rule-2 bg-paper-3">
+          <div className="bg-[#192629]"><img src={frame.src} alt={`${alt || exerciseId} · ${frameLabel(frame)}`} loading="lazy" className="mx-auto h-56 w-full object-contain sm:h-72" onError={() => setFailed(true)} /></div>
+          <figcaption className="p-2 text-center text-xs font-semibold text-muted">{frameLabel(frame)}</figcaption>
+        </figure>)}
+      </div>
+      <p className="text-xs text-muted">{art.license === 'CC0-1.0'
+        ? <><a href={art.source} target="_blank" rel="noreferrer" className="underline">Open Exercise Illustrations</a> · <a href="/training/open-exercise/LICENSE-CC0.txt" target="_blank" rel="noreferrer" className="underline">CC0 1.0</a> · {tr('Ảnh minh họa tạo bằng AI.')}</>
+        : tr(art.ai_generated ? 'Minh họa 3D do HealthyRoute tạo bằng AI.' : 'Minh họa vector do HealthyRoute tự vẽ.')} {tr('Đối chiếu mô tả kỹ thuật khi tập.')}</p>
+    </div>;
+  }
   const [start, end] = POSES[pose] || POSES.stand;
   if (compact) {
     return <div aria-hidden="true" className="h-12 w-12 shrink-0 text-accent-strong"><Figure points={end} weighted={weighted} pose={pose} /></div>;

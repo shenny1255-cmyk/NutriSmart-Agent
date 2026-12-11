@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.models import NutritionPlan, PlanCheckin, PlanCheckinSeries, PlanDailyProgress, User
-from app.services import goal_risk, plan_meals, plan_progress
+from app.services import goal_risk, plan_meals, plan_progress, training_tracking
 from app.services.program_schedule import period_lengths
 
 SERIES_STATUS = {"ACTIVE": "ACTIVE", "COMPLETED": "COMPLETED", "CLOSED": "CANCELLED"}
@@ -121,6 +121,10 @@ def _series_days(db: Session, series, checkins: list, progress: list, today: dat
     plan_ids = {c.plan_id for c in by_period.values()}
     plans = {p.id: p for p in db.query(NutritionPlan).filter(NutritionPlan.id.in_(plan_ids)).all()} if plan_ids else {}
     contents = {pid: plan_meals.with_nutrition(p.content or {}) for pid, p in plans.items()}
+    from app.models import TrainingProgram
+    training_program = db.get(TrainingProgram, series.user_id)
+    training_user = db.get(User, series.user_id)
+    training_cache = {}
     by_date = {row.progress_date: row for row in progress}
 
     days: list[dict] = []
@@ -149,7 +153,13 @@ def _series_days(db: Session, series, checkins: list, progress: list, today: dat
                 status = "UPCOMING" if str(series.status) == "ACTIVE" else "NOT_STARTED"
             else:
                 status = "TODAY" if day == today and str(series.status) == "ACTIVE" else "MISSED"
-            days.append(_day(index, number, day, template, row, status))
+            state = training_tracking.state_on(db, training_user, day, program=training_program, cache=training_cache) if training_program else None
+            template = training_tracking.effective_day(template, state)
+            detail = _day(index, number, day, template, row, status)
+            detail["training"] = state
+            if state and not state["complete"] and status == "COMPLETED":
+                detail["status"] = "IN_PROGRESS"
+            days.append(detail)
         cursor = cursor + timedelta(days=length)
     return days
 

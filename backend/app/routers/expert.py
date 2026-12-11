@@ -1191,6 +1191,8 @@ def decide_medical_review(
 
         if kcal is not None and owner.profile is not None:
             owner.profile.daily_calorie_target = kcal  # type: ignore[assignment]
+            from app.services import training_energy
+            training_energy.adopt_directive(db, owner, kcal)
 
         review.directive_id = new_directive.id  # type: ignore[assignment]
         review.status = decision  # type: ignore[assignment]
@@ -1592,6 +1594,8 @@ def approve_expert_plan_review(
         plan.expert_review_note = payload.expert_review_note.strip() or None  # type: ignore[assignment]
     if owner.profile is not None:
         owner.profile.daily_calorie_target = int(plan.daily_kcal_target)  # type: ignore[assignment]
+    from app.services import training_energy
+    training_energy.adopt_approved_plan(db, owner, plan)
 
     db.flush()
     cfg = (plan.content or {}).get("program_config") if isinstance(plan.content, dict) else None

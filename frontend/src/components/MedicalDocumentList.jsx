@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useMedicalCopy } from '../lib/medicalCopy.js';
 import { Btn } from './ui.jsx';
+import MedicalOCRText from './MedicalOCRText.jsx';
 
 const TYPE_LABELS = { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WEBP' };
 
@@ -22,13 +23,14 @@ function Preview({ doc }) {
     : <img src={url} alt="" className="max-h-[28rem] w-full rounded border border-rule-2 object-contain" />;
 }
 
-export default function MedicalDocumentList({ documents, editable = false, expert = false, onReload = () => {} }) {
+export default function MedicalDocumentList({ documents, editable = false, expert = false, onReload = () => {}, readingIds = [] }) {
   const [viewing, setViewing] = useState([]);
   const t = useMedicalCopy();
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [languages,setLanguages] = useState({});
   async function act(action) {
     setBusy(true); setError('');
-    try { await action(); await onReload(); } catch { setError(t('error')); }
+    try { await action(); await onReload(); } catch (e) { setError(e.message || t('error')); }
     finally { setBusy(false); }
   }
   return <div className="space-y-4">
@@ -39,11 +41,16 @@ export default function MedicalDocumentList({ documents, editable = false, exper
       <div className="flex flex-wrap gap-2">
         <Btn type="button" onClick={() => setViewing((ids) => ids.includes(doc.id) ? ids.filter((id) => id !== doc.id) : [...ids, doc.id])}>{t(viewing.includes(doc.id) ? 'hide' : 'view')}</Btn>
         <Btn type="button" disabled={busy} onClick={() => act(() => api.downloadMedicalDocument(doc.id))}>{t('original')}</Btn>
-        {editable && !doc.review_id && <><Btn type="button" disabled={busy} onClick={() => act(() => api.extractMedicalDocument(doc.id))}>{busy ? t('busy') : t('read')}</Btn><Btn type="button" disabled={busy} onClick={() => act(() => api.deleteMedicalDocument(doc.id))}>{t('remove')}</Btn></>}
+        {editable && !doc.review_id && <>
+          <label className="flex items-center gap-2 text-sm">{t('ocrLanguage')}<select aria-label={`${t('ocrLanguage')} ${index + 1}`} value={languages[doc.id] || 'auto'} disabled={busy || readingIds.includes(doc.id)} onChange={e => setLanguages(old => ({...old,[doc.id]:e.target.value}))} className="rounded border border-rule-2 bg-paper p-2">
+            {[['auto',t('ocrAuto')],['vi','Tiếng Việt'],['en','English'],['zh','中文'],['ja','日本語'],['ko','한국어'],['fr','Français'],['de','Deutsch'],['es','Español']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <Btn type="button" disabled={busy || readingIds.includes(doc.id)} onClick={() => act(() => api.extractMedicalDocument(doc.id,languages[doc.id] || 'auto'))}>{busy || readingIds.includes(doc.id) ? t('busy') : t('read')}</Btn><Btn type="button" disabled={busy || readingIds.includes(doc.id)} onClick={() => act(() => api.deleteMedicalDocument(doc.id))}>{t('remove')}</Btn></>}
       </div>
       {viewing.includes(doc.id) && <Preview doc={doc} />}
       {doc.extraction_status === 'MANUAL_REQUIRED' && <p className="text-sm text-warning-strong">{t('manual')}</p>}
-      {!!doc.pages?.length && <div className="space-y-2"><p className="text-sm font-bold">{t('extracted')}</p>{doc.pages.map((page) => <div key={page.page} className="rounded bg-paper-3 p-3 text-sm"><strong>{t('page')} {page.page}</strong><pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words font-sans">{page.text}</pre></div>)}</div>}
+      {doc.extraction_error && <p role="alert" className="text-xs text-warning-strong">{t('ocrUnavailable')}</p>}
+      <MedicalOCRText key={`${doc.id}:${doc.extraction_version}`} doc={doc} editable={editable && !doc.review_id} busy={busy || readingIds.includes(doc.id)} onApply={ids => act(() => api.correctMedicalDocument(doc.id,{correction_ids:ids,extraction_version:doc.extraction_version,confirmed:true}))} />
     </article>)}
     {error && <p role="alert" className="text-danger">{error}</p>}
   </div>;

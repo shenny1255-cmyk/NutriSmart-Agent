@@ -1,3 +1,7 @@
+import TrainingTotals from './TrainingTotals.jsx';
+import TrainingEnergy from './TrainingEnergy.jsx';
+import TrainingProgressSummary from './TrainingProgressSummary.jsx';
+import { withTraining } from '../lib/trainingProgress.js';
 import TrainingEntry from './TrainingEntry.jsx';
 import { requiredPlanKeys, isPlanDayComplete } from '../lib/planCompletion.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
@@ -19,6 +23,7 @@ import PlanSnacks from './PlanSnacks.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
 import WarningList from './WarningList.jsx';
 import SourceButton from './SourceButton.jsx';
+import SourceDisclosure from './SourceDisclosure.jsx';
 import { PlanExerciseDetails, PlanExerciseSummary, PlanRestDay } from './PlanExercise.jsx';
 import PlanMetaSummary from './PlanMetaSummary.jsx';
 import { Btn, Field, Modal, Select, Toast, useToast } from './ui.jsx';
@@ -445,7 +450,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const outsidePeriod = Boolean(activeDate && periodDates.length && !periodDates.includes(activeDate));
   const progressLocked = futureDate || periodLocked || outsidePeriod;
   const templateIndex = planDayIndex(plan, activeDate);
-  const day = plan?.content?.days?.[templateIndex];
+  const day = withTraining(plan, plan?.content?.days?.[templateIndex], activeDate);
   const parsedExercise = exerciseData(day?.exercise);
   // Ưu tiên ngưỡng kcal backend (MET bài tập × cân nặng thật) - cùng con số logic tự tick dùng
   const backendTarget = Number(plan?.exercise_targets?.[templateIndex]) || 0;
@@ -458,7 +463,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   // Bữa phụ ghi tay; bữa phụ do lộ trình tick (meal:3) cũng nằm trong diary_snacks.
   const snackKcalOf = (date) => (plan?.diary_snacks || []).filter((s) => s.date === date).reduce((sum, s) => sum + (Number(s.kcal) || 0), 0);
   const energyOf = (date) => ({ snackKcal: snackKcalOf(date), targetKcal: Number(plan?.daily_kcal_target) || 0 });
-  const isDayDone = (entry, checked, date) => isPlanDayComplete(entry, checked, energyOf(date));
+  const isDayDone = (entry, checked, date) => isPlanDayComplete(withTraining(plan, entry, date), checked, energyOf(date));
   const dayDone = isDayDone(day, checkedItems, activeDate);
   const coveredBySnacks = dayDone && requiredChecked < totalItems;
   // Người dùng được sửa món tự do (kể cả ngày tương lai), không cần duyệt lại.
@@ -900,7 +905,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         </section>
       ) : (
         <>
-          <PlanDailyNutrition date={todayKey()} refreshKey={refreshTick} />
+          <PlanDailyNutrition date={todayKey()} refreshKey={`${refreshTick}:${plan.daily_kcal_target}`} />
+          <TrainingEnergy energy={plan.training_energy} />
+          <TrainingTotals totals={plan.exercise_totals} />
 
           {plan.warnings?.length > 0 && (
             <section aria-label={tr("Cảnh báo an toàn của thực đơn")} className="space-y-3 rounded-md bg-paper-2 p-5 shadow-hairline">
@@ -985,7 +992,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                     <Lightbulb size={16} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden="true" />
                     <span>
                       <span className="font-semibold text-ink">{tr("Mẹo:")}</span>{' '}{tr("Khi bạn ghi món ăn hoặc buổi tập trong")}{' '}
-                      <Link to="/diary" className="font-semibold text-accent-strong hover:underline">{tr("Nhật ký")}</Link>{' '}{tr("hàng ngày, Lộ trình sẽ tự đánh dấu bữa ăn, và tự đánh dấu vận động khi buổi tập đủ kcal của bài tập hôm đó.")}{' '}</span>
+                      <Link to="/diary" className="font-semibold text-accent-strong hover:underline">{tr("Nhật ký")}</Link>{' '}{day.training ? "hàng ngày. Bạn đã chọn tập nâng cao: vận động thường được thay bằng buổi tập từng hiệp; đạt kcal không thay cho hoàn thành các bài." : tr("hàng ngày, Lộ trình sẽ tự đánh dấu bữa ăn, và tự đánh dấu vận động khi buổi tập đủ kcal của bài tập hôm đó.")}{' '}</span>
                   </p>
                   <p className="mb-3 text-xs text-muted">{tr('Bữa phụ không bắt buộc; bỏ qua không ảnh hưởng kết quả hoàn thành ngày.')}</p>
                   <ol className="relative space-y-1 border-l-2 border-rule-2 pl-5 marker:content-none">
@@ -1007,8 +1014,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                           ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
                       />
                     ))}
-                    {day.exercise && day.exercise.type === 'REST' && <PlanRestDay />}
-                    {day.exercise && day.exercise.type !== 'REST' && (() => {
+                    {!day.training && day.exercise && day.exercise.type === 'REST' && <PlanRestDay />}
+                    {!day.training && day.exercise && day.exercise.type !== 'REST' && (() => {
                       const burnedToday = burnedByDate[activeDate] || 0;
                       const syncedFromDiary = checkedItems.includes('exercise')
                         && (diaryItems.includes('exercise') || (exercise.calories > 0 && burnedToday >= exercise.calories));
@@ -1037,6 +1044,13 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                       );
                     })()}
                   </ol>
+                  {day.training && <div className="mt-3 space-y-2 rounded-md border border-accent-strong bg-accent-soft p-3 text-sm text-ink-2">
+                    <p className="font-semibold text-ink">Luyện tập nâng cao · {day.training.label}</p>
+                    <p>{day.training.replacement_notice}</p>
+                    <p>{day.training.sets_done}/{day.training.sets_total} hiệp {day.training.session ? `· ${day.training.session.focus}` : '· Hôm nay là ngày nghỉ, không cần hoàn thành bài tập.'}</p>
+                    <Link to="/training" className="inline-flex min-h-11 items-center font-semibold text-accent-strong">Mở buổi tập từng hiệp →</Link>
+                  </div>}
+                  <TrainingProgressSummary summary={plan.training_summary} />
                   <TrainingEntry />
 
                   {activeDate && !outsidePeriod && !futureDate && (
@@ -1529,7 +1543,7 @@ function ProgramSummary({ plan, profileWeight }) {
           )}
         </div>
       )}
-      <PlanExerciseSummary meta={plan.content?.exercise_meta} />
+      <PlanExerciseSummary meta={plan.training_meta || plan.content?.exercise_meta} />
       {!(plan.meta || plan.content?.meta) && plan.content?.allocation && <div className="mt-3 rounded-lg bg-paper-3 p-3 text-sm text-ink-2"><strong>{tr("Phân bổ thực tế")}</strong><p>{tr("Món theo sở thích:")}{' '}{Math.round(plan.content.allocation.meal_preference_actual*100)}{tr("% · Vận động theo sở thích:")}{' '}{Math.round(plan.content.allocation.exercise_preference_actual*100)}%</p>{plan.content.allocation.repeated_meals > 0 && <p className="text-warning-strong">{tr("Nguồn món phù hợp còn hạn chế:")}{' '}{plan.content.allocation.repeated_meals}{' '}{tr("lượt món được sử dụng lại. An toàn được ưu tiên.")}</p>}</div>}
       <p className="mt-2 text-xs text-muted">{tr("Thực đơn bên dưới bám sát mức calo này.")}</p>
     </section>
@@ -1621,7 +1635,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
         </span>
         {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
       </label>
-      {meal && <div className="mx-3 mb-1"><SourceButton sourceId="meal-balanced" /></div>}
+      {meal && <div className="mx-3 mb-1"><SourceDisclosure><SourceButton sourceId="meal-balanced" /></SourceDisclosure></div>}
       {extra}
       {skipped && (
         <p role="status" className="mx-3 mb-1 rounded-sm bg-warning-soft px-3 py-1.5 text-xs font-medium text-warning-strong">

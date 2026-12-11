@@ -1,0 +1,546 @@
+{
+  "barbell-squat": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/barbell-squat-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/barbell-squat-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/squat",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "goblet-squat": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/goblet-squat-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/goblet-squat-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/goblet-squat",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "leg-press": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/leg-press-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/leg-press-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/leg-press",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "deadlift": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/deadlift-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/deadlift-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/deadlift",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "romanian-deadlift": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/romanian-deadlift-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/romanian-deadlift-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/dumbbell-romanian-deadlift",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "bodyweight-squat": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/bodyweight-squat-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/bodyweight-squat-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/bodyweight-squat",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "glute-bridge": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/glute-bridge-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/glute-bridge-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/glute-bridge",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "calf-raise": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/calf-raise-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/calf-raise-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/calf-raises",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "bench-press": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/bench-press-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/bench-press-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/bench-press",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "db-press": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/db-press-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/db-press-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/dumbbell-chest-press",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "chest-machine": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/chest-machine-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/chest-machine-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/chest-press-machine",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "push-up": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/push-up-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/push-up-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/push-up",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "db-row": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/db-row-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/db-row-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/dumbbell-row",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "lat-pulldown": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/lat-pulldown-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/lat-pulldown-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/lat-pulldown",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "pull-up": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/pull-up-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/pull-up-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/pull-up",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "superman": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/superman-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/superman-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/superman",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "overhead-press": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/overhead-press-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/overhead-press-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/dumbbell-shoulder-press",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "lateral-raise": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/lateral-raise-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/lateral-raise-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/lateral-raises",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "pike-push-up": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/pike-push-up-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/pike-push-up-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/pike-push-up",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "arm-circle": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/arm-circle-start.webp"
+      },
+      {
+        "label": "mid",
+        "src": "/training/open-exercise/arm-circle-mid.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/arm-circle-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/arm-circles",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "db-curl": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/db-curl-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/db-curl-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/biceps-curl",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "triceps-pushdown": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/triceps-pushdown-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/triceps-pushdown-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/tricep-pushdowns",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "chair-dip": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/chair-dip-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/chair-dip-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/bench-dip",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "plank": {
+    "frames": [
+      {
+        "label": "hold",
+        "src": "/training/open-exercise/plank-hold.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/plank",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "crunch": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/crunch-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/crunch-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/crunches",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "dead-bug": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/dead-bug-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/dead-bug-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/dead-bug",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "cycling": {
+    "frames": [
+      {
+        "label": "hold",
+        "src": "/training/open-exercise/cycling-hold.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/stationary-bike",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "jumping-jack": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/jumping-jack-start.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/jumping-jack-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/jumping-jacks",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "burpee": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/burpee-start.webp"
+      },
+      {
+        "label": "mid",
+        "src": "/training/open-exercise/burpee-mid.webp"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/burpee-end.webp"
+      }
+    ],
+    "creator": "Open Exercise Illustrations",
+    "license": "CC0-1.0",
+    "source": "https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/burpees",
+    "ai_generated": true,
+    "commit": "2786aefa4b36a08faeca8114e0d1eb0af3ef6732"
+  },
+  "walking": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/walking-start-3d.png"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/walking-end-3d.png"
+      }
+    ],
+    "creator": "HealthyRoute",
+    "license": "PROJECT_ORIGINAL",
+    "source": null,
+    "ai_generated": true,
+    "render_tool": "image_gen"
+  },
+  "running": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/running-start-3d.png"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/running-end-3d.png"
+      }
+    ],
+    "creator": "HealthyRoute",
+    "license": "PROJECT_ORIGINAL",
+    "source": null,
+    "ai_generated": true,
+    "render_tool": "image_gen"
+  },
+  "lunge": {
+    "frames": [
+      {
+        "label": "start",
+        "src": "/training/open-exercise/lunge-start-3d.png"
+      },
+      {
+        "label": "end",
+        "src": "/training/open-exercise/lunge-end-3d.png"
+      }
+    ],
+    "creator": "HealthyRoute",
+    "license": "PROJECT_ORIGINAL",
+    "source": null,
+    "ai_generated": true,
+    "render_tool": "image_gen"
+  }
+}

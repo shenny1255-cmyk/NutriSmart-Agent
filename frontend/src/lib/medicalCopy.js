@@ -1,6 +1,16 @@
 import { usePreferences } from './preferences.jsx';
 
 const copy = {
+  ocrLanguage: ['Ngôn ngữ tài liệu','Document language','文件语言'],
+  ocrAuto: ['Tự nhận diện','Auto-detect','自动检测'],
+  ocrOriginal: ['Đối chiếu chữ OCR gốc','Compare original OCR text','核对原始 OCR 文本'],
+  ocrReview: ['Bản OCR có thể sai. Đối chiếu bản gốc trước khi dùng; AI không tự sửa số, liều thuốc hay phủ định.','OCR can be incorrect. Check the original; AI does not automatically change numbers, doses or negations.','OCR 可能有误，请核对原件；AI 不会自动修改数字、剂量或否定语义。'],
+  ocrCorrectionUnavailable: ['Đã giữ chữ đọc được; chưa chạy được kiểm tra chính tả. Có thể quét lại sau.','Extracted text retained; spelling review is unavailable. Retry later.','已保留提取文字；暂时无法检查拼写，可稍后重试。'],
+  ocrSuggestion: ['Đề nghị sửa','Suggested edit','修改建议'],
+  ocrApplied: ['Đã xác nhận sửa','Confirmed edit','已确认修改'],
+  ocrConfirm: ['Tôi đã đối chiếu bản gốc và xác nhận những từ được chọn.','I checked the original and confirm the selected words.','我已核对原件并确认所选词语。'],
+  ocrApply: ['Áp dụng từ đã chọn','Apply selected edits','应用所选修改'],
+  ocrUnavailable: ['Chưa quét được chữ. Kiểm tra Ollama và model hỗ trợ ảnh, rồi thử lại hoặc gửi bản rõ hơn. Bản gốc và kết quả trước vẫn được giữ.','Could not scan text. Check Ollama and a vision model, then retry or upload a clearer copy. The original and previous text are retained.','无法扫描文字。请检查 Ollama 及视觉模型，然后重试或上传更清晰的副本。原件和此前文字均保留。'],
   profileDocuments: ['Chọn giấy chỉ định trước khi lưu mục tiêu y tế. Sau khi lưu, kiểm tra nội dung AI đọc và gửi chuyên viên.', 'Choose medical documents before saving this goal. After saving, check the AI text and submit to an expert.', '保存医疗目标前请先选择医嘱文件。保存后核对 AI 提取内容并提交专家。'],
   documentsRequired: ['Cần ít nhất một tài liệu mới trước khi chuyển sang chỉ định y tế.', 'At least one new document is required before switching to medical guidance.', '切换为按医嘱目标前，至少需要一个新文件。'],
   consentRequired: ['Cần đồng ý cho EXPERT xem hồ sơ và tài liệu trước khi tải lên.', 'Consent to EXPERT review is required before uploading.', '上传前需同意 EXPERT 查看档案和文件。'],
