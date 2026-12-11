@@ -83,11 +83,22 @@ def media_fields(doc: Document) -> dict:
     }
 
 
+# Bài chỉ dẫn liên kết tới tài liệu ngoài: tác giả và nơi xuất bản lấy từ trang bìa của tài liệu
+LINKED_SOURCES = {
+    "https://www.fao.org/fileadmin/templates/food_composition/documents/pdf/VTN_FCT_2007.pdf": (
+        "Nguyễn Công Khẩn, Hà Thị Anh Đào và ban biên soạn",
+        "Viện Dinh dưỡng (Bộ Y tế), Nhà xuất bản Y học",
+    ),
+}
+
+
 def article_citation_line(doc) -> str:
     """Dòng nguồn thống nhất cho thẻ và trang đọc: Tên bài — Tác giả — Tổ chức."""
     internal = source_library.citation(doc.source_name)
     if internal:
         return internal["citation_line"]
+    if linked := LINKED_SOURCES.get(doc.source_url or ""):
+        return source_library.citation_line(doc.title, *linked)
     return source_library.citation_line(doc.title, doc.author_name, display_source(doc.source_name, doc.source_url))
 
 

@@ -7,7 +7,7 @@ from sqlalchemy import (
     DateTime, ForeignKey, Text, CHAR, Enum as SAEnum, func, FetchedValue, LargeBinary
 )
 from sqlalchemy.dialects.postgresql import ARRAY, UUID, JSONB, INET
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, deferred
 from pgvector.sqlalchemy import Vector
 
 from app.database import Base
@@ -32,6 +32,8 @@ class User(Base):
     password_hash: str = Column(String(255), nullable=False)  # type: ignore
     google_sub: str | None = Column(String(255), nullable=True)  # type: ignore
     token_version: int = Column(Integer, nullable=False, default=1, server_default="1")  # type: ignore
+    # Ảnh đại diện (data URL); deferred để các truy vấn danh sách người dùng không phải tải ảnh
+    avatar        = deferred(Column(Text, nullable=True))  # type: ignore
     role: str     = Column(
         user_role,
         ForeignKey("role_permissions.role"),
@@ -94,6 +96,8 @@ class UserProfile(Base):
     # Sở thích luyện tập & món ăn (mã cố định)
     food_preferences = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     food_dislikes    = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
+    food_favorite_items = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
+    food_dislike_items  = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     custom_exercise_preferences = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     exercise_preferences = Column(JSONB, nullable=False, default=list, server_default="'[]'::jsonb")
     # Quyền riêng tư (GĐ1): True → chỉ xử lý bằng AI nội bộ, không gửi dữ liệu ra cloud
@@ -504,6 +508,14 @@ class Exercise(Base):
     name: str      = Column(String(150), nullable=False)  # type: ignore
     met_value: float = Column(Numeric(4, 2))  # type: ignore
     category: str | None = Column(String(80))  # type: ignore
+
+
+class TrainingProgram(Base):
+    __tablename__ = "training_programs"
+    user_id    = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    settings   = Column(JSONB, nullable=False)
+    progress   = Column(JSONB, nullable=False, default=dict, server_default="'{}'::jsonb")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class ActivityLog(Base):

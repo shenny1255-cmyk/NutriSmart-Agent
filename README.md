@@ -4,7 +4,7 @@
 
 <h1 align="center">HealthyRoute</h1>
 <p align="center"><strong>Your Path to a Healthier Life</strong></p>
-<p align="center">Trợ lý dinh dưỡng và sức khỏe cá nhân hóa bằng AI · Nhóm E15</p>
+<p align="center">Trợ lý dinh dưỡng và sức khỏe cá nhân hóa bằng AI · Nhóm E18</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/React-19-149ECA" alt="React" />

@@ -206,20 +206,47 @@ def validate_no_pref_dislike_overlap(
         )
 
 
+# Món cụ thể người dùng tự chọn đi cùng đường với mã nhóm, dưới dạng "ITEM:<tên món>"
+ITEM_PREFIX = "ITEM:"
+
+
+def with_items(codes, items) -> list[str]:
+    """Gộp mã nhóm đã chọn với các món cụ thể trong hồ sơ."""
+    return list(codes or []) + [ITEM_PREFIX + i["name"] for i in items or [] if i.get("name")]
+
+
+def _item(code: str) -> FoodPreferenceItem | None:
+    if code in FOOD_PREFERENCE_BY_CODE:
+        return FOOD_PREFERENCE_BY_CODE[code]
+    if not code.startswith(ITEM_PREFIX):
+        return None
+    name = code[len(ITEM_PREFIX):].strip()
+    # "Thịt bò, loại I (...)" → so khớp theo "thịt bò"
+    keyword = re.split(r"[,(]", name)[0].strip().lower()
+    if not keyword:
+        return None
+    return FoodPreferenceItem(code=code, label=name, group="item", keywords=(keyword,), allergen_probe=keyword)
+
+
+def label_of(code: str) -> str:
+    item = _item(code)
+    return item.label if item else code
+
+
 def normalize_valid_codes(values: list[str] | tuple[str, ...] | None) -> list[str]:
     """Lọc an toàn các mã hợp lệ khi đọc dữ liệu cũ từ DB (không làm 500 nếu còn chuỗi cũ)."""
     out: list[str] = []
     seen: set[str] = set()
     for val in values or ():
         code = str(val).strip()
-        if code in FOOD_PREFERENCE_BY_CODE and code not in seen:
+        if _item(code) and code not in seen:
             seen.add(code)
             out.append(code)
     return out
 
 
 def labels_for_codes(codes: list[str] | tuple[str, ...] | None) -> list[str]:
-    return [f"{FOOD_PREFERENCE_LABELS[c]} ({c})" for c in normalize_valid_codes(codes)]
+    return [label_of(c) if c.startswith(ITEM_PREFIX) else f"{label_of(c)} ({c})" for c in normalize_valid_codes(codes)]
 
 
 def match_food_codes(dish_name: str | None, codes: list[str] | tuple[str, ...]) -> list[str]:
@@ -230,7 +257,7 @@ def match_food_codes(dish_name: str | None, codes: list[str] | tuple[str, ...]) 
         return []
     matched: list[str] = []
     for code in normalize_valid_codes(codes):
-        item = FOOD_PREFERENCE_BY_CODE[code]
+        item = _item(code)
         if guardrails._first_match(dish_name, item.keywords, item.negatives):
             matched.append(code)
     return matched
@@ -253,7 +280,7 @@ def filter_conflicting_preferences(
     kept: list[str] = []
     reasons: list[str] = []
     for code in clean_prefs:
-        item = FOOD_PREFERENCE_BY_CODE[code]
+        item = _item(code)
         if code in clean_dislikes:
             reasons.append(f"Đã bỏ sở thích '{item.label}' ({code}) vì đang nằm trong danh sách Không ăn.")
             continue
@@ -573,7 +600,7 @@ _PREFERENCE_RISK_EXAMPLES = {
 
 def preference_direct_warnings(code, profile):
     from app.services import guardrails
-    item = FOOD_PREFERENCE_BY_CODE[code]
+    item = _item(code)
     # Do not interpret a cooking style or a broad category as a specific ingredient.
     probe = item.allergen_probe or ({"SWEET_POTATO": "khoai lang", "RICE": "cơm", "OATS": "yến mạch"}.get(code))
     return guardrails.check_food_text(probe, profile) if probe else []

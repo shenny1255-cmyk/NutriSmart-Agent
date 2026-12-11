@@ -142,9 +142,17 @@ export default function ArticleDetail() {
                 <p className="text-ink [overflow-wrap:anywhere]">{article.citation_line}</p>
                 {approved && <p className="text-ink-2">{trf('Chuyên gia duyệt ngày {0}', approved)}</p>}
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent-strong">
-                <ShieldCheck size={14} aria-hidden="true" /> {tr('Chuyên gia đã duyệt')}
-              </span>
+              {approved && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent-strong">
+                  <ShieldCheck size={14} aria-hidden="true" /> {tr('Chuyên gia đã duyệt')}
+                </span>
+              )}
+              {/^https:\/\//.test(article.source_url || '') && (
+                <a href={article.source_url} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center rounded-sm bg-accent-strong px-4 text-sm font-bold text-paper">
+                  {tr('Mở tài liệu gốc')}
+                </a>
+              )}
             </div>
           </header>
 

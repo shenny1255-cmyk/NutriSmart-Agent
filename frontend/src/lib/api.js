@@ -93,6 +93,13 @@ export const api = {
     document.body.appendChild(link); link.click(); link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
+  updateAvatar: (avatar) => request('/auth/me/avatar', { method: 'PUT', body: { avatar } }),
+  training: () => request('/training'),
+  saveTraining: (payload) => request('/training', { method: 'PUT', body: payload }),
+  stopTraining: () => request('/training', { method: 'DELETE' }),
+  trainingProgress: (exerciseId, setsDone) => request('/training/progress', { method: 'PUT', body: { exercise_id: exerciseId, sets_done: setsDone } }),
+  completeTraining: () => request('/training/complete', { method: 'POST' }),
+  foodLookup: (name) => request(`/catalog/food-lookup?name=${encodeURIComponent(name)}`),
   googleChallenge: () => request('/auth/google/challenge'),
   googleLink: (body) => request('/auth/google/link', { method: 'POST', body }),
   requestPasswordReset: (email) => request('/auth/password-reset/request', { method: 'POST', body: { email } }),

@@ -1265,12 +1265,13 @@ def _validate_draft_plan(
                              "message": "Mức năng lượng khác chỉ định cấp 1; cần cập nhật chỉ định trước.", "context": "Chỉ định y tế"})
 
     info = getattr(owner, "profile", None)
-    dislikes = food_preferences.normalize_valid_codes(getattr(info, "food_dislikes", None))
+    dislikes = food_preferences.normalize_valid_codes(food_preferences.with_items(
+        getattr(info, "food_dislikes", None), getattr(info, "food_dislike_items", None)))
     days = (content or {}).get("days") if isinstance(content, dict) else []
     if dislikes and isinstance(days, list):
         for day_idx, day in enumerate(days, start=1):
             for _meal_idx, meal_name, matched_codes in food_preferences.check_day_dislike_violations(day, dislikes):
-                labels = ", ".join(food_preferences.FOOD_PREFERENCE_LABELS.get(c, c) for c in matched_codes)
+                labels = ", ".join(food_preferences.label_of(c) for c in matched_codes)
                 reasons_list.append({
                     "level": "DANGER",
                     "code": "FOOD_DISLIKE_VIOLATION",
@@ -1300,7 +1301,8 @@ def _recompute_edited_meta(owner: User, content: dict[str, Any]) -> dict[str, An
     """Cập nhật lại metadata 30% sở thích / đa dạng 7 ngày sau khi chuyên viên sửa lộ trình."""
     info = getattr(owner, "profile", None)
     gp = guardrails.profile_from_user(owner)
-    raw_dislikes = food_preferences.normalize_valid_codes(getattr(info, "food_dislikes", None))
+    raw_dislikes = food_preferences.normalize_valid_codes(food_preferences.with_items(
+        getattr(info, "food_dislikes", None), getattr(info, "food_dislike_items", None)))
     raw_prefs = food_preferences.normalize_valid_codes(getattr(info, "food_preferences", None))
     active_prefs, pref_reasons = food_preferences.filter_conflicting_preferences(
         raw_prefs, gp.allergens, raw_dislikes,

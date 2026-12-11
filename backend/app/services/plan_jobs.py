@@ -102,6 +102,8 @@ def profile_version_token(
         "custom_allergens": custom_alls,
         "food_preferences": sorted(str(x) for x in (getattr(info, "food_preferences", None) or [])),
         "food_dislikes": sorted(str(x) for x in (getattr(info, "food_dislikes", None) or [])),
+        "food_items": [sorted(i.get("code", "") for i in (getattr(info, f, None) or []))
+                       for f in ("food_favorite_items", "food_dislike_items")],
         "exercise_preferences": sorted(str(x) for x in (getattr(info, "exercise_preferences", None) or [])),
         "custom_exercise_preferences": sorted(str(x) for x in (getattr(info, "custom_exercise_preferences", None) or [])),
         "active_plan_id": str(active_plan_id) if active_plan_id else None,

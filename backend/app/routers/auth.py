@@ -1,3 +1,6 @@
+import base64
+import re
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 import secrets
 
@@ -14,7 +17,7 @@ from app.schemas import (
     RegisterIn, LoginIn, TokenOut, UserOut, MeOut, ProfileOut, UserProfileUpdateIn,
     EmailAvailabilityIn, EmailAvailabilityOut, ConsentOut, ConsentUpdateIn,
     SendPinIn, VerifyPinIn, VerifyPinOut, GoogleStartIn, GoogleCompleteIn,
-    PasswordResetRequestIn, PasswordResetConfirmIn, GoogleLinkIn,
+    PasswordResetRequestIn, PasswordResetConfirmIn, GoogleLinkIn, AvatarIn,
     validate_body_metrics,
 )
 from app.security import (
@@ -25,9 +28,10 @@ from app.security import (
 from app.services.calorie import resolve_calorie_target
 from app.services import goal_risk
 from app.services.email import send_pin_email
+from app.services.doc_upload import _duoi_anh
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services.activity_levels import get_activity_level
-from app.services import consent, email_policy, food_preferences as food_pref_service, plan_access, password_reset
+from app.services import consent, email_policy, food_preferences as food_pref_service, plan_access, password_reset, food_composition, food_lookup
 from app.config import settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -349,7 +353,43 @@ def me(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
         staff_profile=user.staff_profile,
         role_permission=user.role_permission,
         profile=profile_out,
+        avatar=user.avatar,
     )
+
+
+_ANH_DAI_DIEN_TOI_DA = 150 * 1024
+
+
+@router.put("/me/avatar")
+def update_avatar(payload: AvatarIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Đổi hoặc gỡ ảnh đại diện của chính mình (JPG/PNG/WEBP, đã thu nhỏ ở trình duyệt)."""
+    if payload.avatar is not None:
+        khop = re.fullmatch(r"data:image/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})", payload.avatar)
+        try:
+            du_lieu = base64.b64decode(khop.group(1), validate=True) if khop else b""
+        except ValueError:
+            du_lieu = b""
+        # Xét chữ ký file, không tin khai báo trong data URL
+        if not _duoi_anh(du_lieu) or len(du_lieu) > _ANH_DAI_DIEN_TOI_DA:
+            raise HTTPException(400, "Ảnh đại diện phải là JPG, PNG hoặc WEBP và không quá 150 KB.")
+    db.query(User).filter(User.id == user.id).update({User.avatar: payload.avatar})
+    db.commit()
+    return {"avatar": payload.avatar}
+
+
+def _mon_cu_the(db: Session, user: User, code: str, da_luu: list[dict]) -> dict | None:
+    """Mã trong Bảng thành phần thực phẩm, hoặc "custom:<tên>" cho món người dùng tự nhập (không có số liệu)."""
+    if code.startswith("custom:"):
+        name = " ".join(unicodedata.normalize("NFC", code[len("custom:"):]).split())
+        # Tên này đi vào câu nhắc cho AI nên chỉ nhận chữ, số và vài dấu thường gặp
+        if not re.fullmatch(r"[\w ,.()\-]{2,80}", name):
+            return None
+        code = f"custom:{name.lower()}"
+        # Món đã lưu giữ nguyên nguồn cũ, không tra lại
+        cu = next((i for i in da_luu if i.get("code") == code), None)
+        return cu or {"code": code, "name": name, "book_page": None, **(food_lookup.lookup(user, name) or {})}
+    row = food_composition.get(db, code)
+    return {"code": row.code, "name": row.name_vi, "book_page": row.book_page} if row else None
 
 
 @router.put("/me", response_model=MeOut)
@@ -470,6 +510,24 @@ def update_me(
         db.rollback()
         raise HTTPException(422, str(exc)) from exc
 
+    items: dict[str, list[dict]] = {}
+    for field, codes in (("food_favorite_items", payload.food_favorite_codes),
+                         ("food_dislike_items", payload.food_dislike_codes)):
+        if codes is None:
+            items[field] = list(getattr(info, field, None) or [])
+            continue
+        da_luu = list(getattr(info, field, None) or [])
+        rows = [_mon_cu_the(db, user, code, da_luu) for code in codes]
+        if any(row is None for row in rows):
+            db.rollback()
+            raise HTTPException(422, "Tên món không hợp lệ hoặc mã không có trong Bảng thành phần thực phẩm Việt Nam.")
+        items[field] = list({r["code"]: r for r in rows}.values())
+    if {i["code"] for i in items["food_favorite_items"]} & {i["code"] for i in items["food_dislike_items"]}:
+        db.rollback()
+        raise HTTPException(422, "Một món không thể vừa yêu thích vừa không ăn.")
+    info.food_favorite_items = items["food_favorite_items"]
+    info.food_dislike_items = items["food_dislike_items"]
+
     if payload.food_preferences is not None:
         setattr(info, "food_preferences", list(payload.food_preferences))
     if payload.food_dislikes is not None:
@@ -520,6 +578,7 @@ def update_me(
         staff_profile=user.staff_profile,
         role_permission=user.role_permission,
         profile=profile_out,
+        avatar=user.avatar,
     )
 
 

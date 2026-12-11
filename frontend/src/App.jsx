@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route, NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutDashboard, CalendarCheck, Camera, MessageSquare, LogOut, Menu, X, NotebookPen, UserCircle } from 'lucide-react';
+import { Routes, Route, Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { LayoutDashboard, CalendarCheck, Camera, MessageSquare, LogOut, Menu, X, NotebookPen, Dumbbell } from 'lucide-react';
 import Dashboard from './pages/dashboard.jsx';
 import Plan from './pages/Plan.jsx';
+import Training from './pages/Training.jsx';
 import PlanHistory from './pages/PlanHistory.jsx';
 import Diary from './pages/Diary.jsx';
 import MealScan from './pages/mealscan.jsx';
@@ -10,7 +11,7 @@ import Chat from './pages/Chat.jsx';
 import Login from './pages/login.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import Register from './pages/register.jsx';
-import { Shield, FileCheck, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed } from 'lucide-react';
+import { Shield, FileCheck, BookOpen, ClipboardCheck, Stethoscope, UtensilsCrossed, UserCircle } from 'lucide-react';
 import AdminAudit from './pages/AdminAudit.jsx';
 import AdminUsers from './pages/AdminUsers.jsx';
 import ExpertReview from './pages/ExpertReview.jsx';
@@ -27,6 +28,7 @@ import Verify from './pages/Verify.jsx';
 import Privacy from './pages/Privacy.jsx';
 import { Modal, Btn } from './components/ui.jsx';
 import { Logo, LogoMark } from './components/Logo.jsx';
+import AccountMenu from './components/AccountMenu.jsx';
 import VerifyBanner from './components/VerifyBanner.jsx';
 import { api } from './lib/api.js';
 import { PreferenceControls } from './lib/preferences.jsx';
@@ -37,6 +39,7 @@ const baseNav = [
   { to: '/', label: 'Tổng quan', icon: LayoutDashboard, roles: ['USER'] },
   { to: '/medical-documents', label: 'Hồ sơ y tế', icon: Stethoscope, roles: ['USER'] },
   { to: '/plan', label: 'Lộ trình', icon: CalendarCheck, roles: ['USER'] },
+  { to: '/training', label: 'Luyện tập', icon: Dumbbell, roles: ['USER'] },
   { to: '/diary', label: 'Nhật ký', icon: NotebookPen, roles: ['USER'] },
   { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER'] },
   { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER'], badge: 'AI' },
@@ -133,8 +136,18 @@ function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nutri_sidebar_collapsed') === 'true');
   const { pathname } = useLocation();
-  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Kho bài viết' : pathname === '/profile' ? 'Hồ sơ cá nhân' : pathname === '/plan/history' ? 'Lộ trình' : 'HealthyRoute');
+  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Kho bài viết' : pathname === '/profile' ? 'Cài đặt' : pathname === '/plan/history' ? 'Lộ trình' : 'HealthyRoute');
   useEffect(() => { localStorage.setItem('nutri_sidebar_collapsed', String(collapsed)); }, [collapsed]);
+  // Người dùng vào một mục riêng thì ẩn menu cho rộng chỗ; nút trên thanh đầu trang mở lại tạm thời
+  const isUser = role === 'USER';
+  const focused = isUser && pathname !== '/';
+  const [peekAt, setPeekAt] = useState(null); // trang đang được mở tạm menu
+  useEffect(() => { setPeekAt(null); }, [pathname]); // đổi trang thì đóng menu mở tạm
+  const hidden = focused && peekAt !== pathname;
+  const narrow = collapsed && !focused;
+  const toggleSidebar = () => (focused ? setPeekAt(hidden ? pathname : null) : setCollapsed((value) => !value));
+  // Người dùng bấm logo hoặc chữ HealthyRoute là về Tổng quan
+  const homeLink = (children) => (isUser ? <Link to="/" aria-label={t('Về Tổng quan')} onClick={() => setMobileOpen(false)}>{children}</Link> : children);
   useEffect(() => {
     if (!mobileOpen) return;
     const closeOnEscape = (event) => { if (event.key === 'Escape') setMobileOpen(false); };
@@ -143,12 +156,18 @@ function Shell() {
   }, [mobileOpen]);
   const [emailVerified, setEmailVerified] = useState(true);   // mặc định true → tránh nháy banner
   const [userName, setUserName] = useState('');                // tên người dùng hiện tại
-  const navigate = useNavigate();
+  const [avatar, setAvatar] = useState(null);
+  useEffect(() => {
+    const onChange = (event) => setAvatar(event.detail);
+    window.addEventListener('avatar-changed', onChange);
+    return () => window.removeEventListener('avatar-changed', onChange);
+  }, []);
 
   useEffect(() => {
     api.me().then((me) => {
       setEmailVerified(me.is_verified);
       setUserName(me.full_name || me.email || '');
+      setAvatar(me.avatar || null);
     }).catch(() => {});
   }, []);
 
@@ -160,20 +179,13 @@ function Shell() {
 
   const brand = (
     <div className="mb-8 px-2">
-      <Logo size={36} subtitle="Nhóm E15" dark />
+      {homeLink(<Logo size={36} subtitle="Nhóm E18" dark />)}
     </div>
   );
 
-  const logoutButton = (compact = false) => (
-    <button
-      onClick={() => setConfirmLogout(true)}
-      aria-label={t('Đăng xuất')}
-      title={compact ? t('Đăng xuất') : undefined}
-      className={`flex min-h-11 shrink-0 items-center rounded-lg py-2.5 text-sm font-medium text-[#dcefe6] transition-colors duration-short hover:bg-white/10 hover:text-white ${compact ? 'justify-center px-2' : 'gap-3 px-3'}`}
-    >
-      <LogOut size={18} className="shrink-0" />
-      {!compact && <span>{t('Đăng xuất')}</span>}
-    </button>
+  const accountMenu = (compact = false) => (
+    <AccountMenu compact={compact} name={userName} avatar={avatar} onLogout={() => setConfirmLogout(true)}
+      roleLabel={t(role === 'ADMIN' ? 'Quản trị viên' : role === 'EXPERT' ? 'Chuyên gia' : 'Thành viên')} />
   );
 
   const expertPaths = ['/expert/review', '/expert/library', '/expert/chat-flags', '/expert/medical-reviews', '/expert/plan-reviews', '/expert/duration-requests', '/articles', '/profile'];
@@ -183,24 +195,17 @@ function Shell() {
     <div className="nutri-shell min-h-screen font-body text-ink">
       {/* Mobile top bar - 320-767px */}
       <header className="nutri-mobile-header glass-panel flex items-center justify-between gap-2 border-b px-4 py-3 md:hidden">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <LogoMark size={28} />
-          <h1 className="font-display text-base font-bold text-ink">
-            Healthy<span className="text-accent-strong">Route</span>
-          </h1>
-        </div>
+        {homeLink(
+          <div className="flex min-w-0 items-center gap-2.5">
+            <LogoMark size={28} />
+            <h1 className="font-display text-base font-bold text-ink">
+              Healthy<span className="text-accent-strong">Route</span>
+            </h1>
+          </div>
+        )}
         <div className="flex shrink-0 items-center gap-2">
           <PreferenceControls />
-          {/* Lời chào người dùng - mobile */}
-          {userName && (
-            <button
-              onClick={() => navigate('/profile')}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-ink-2 transition-colors duration-short ease-out hover:bg-paper-3 hover:text-accent-strong"
-            >
-              <UserCircle size={18} />
-              <span className="nutri-mobile-name max-w-[100px] truncate">{userName.split(' ').pop()}</span>
-            </button>
-          )}
+          {accountMenu(true)}
           <button
             onClick={() => setMobileOpen(true)}
             aria-label="Mở menu điều hướng"
@@ -230,36 +235,30 @@ function Shell() {
               </button>
             </div>
             <NavList nav={nav} onNavigate={() => setMobileOpen(false)} />
-            {logoutButton()}
           </aside>
         </div>
       )}
 
       <div className="nutri-workspace flex">
         {/* Desktop sidebar: giữ nguyên phân quyền, hỗ trợ thu gọn */}
-        <aside id="desktop-sidebar" className={`nutri-sidebar dark-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r md:flex ${collapsed ? 'is-collapsed' : ''}`}>
+        <aside id="desktop-sidebar" className={`nutri-sidebar dark-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r ${hidden ? '' : 'md:flex'} ${narrow ? 'is-collapsed' : ''}`}>
           <div className="nutri-brand flex shrink-0 items-center">
-            {collapsed ? <LogoMark size={36} /> : <Logo size={36} subtitle="Nhóm E15" dark />}
+            {homeLink(narrow ? <LogoMark size={36} /> : <Logo size={36} subtitle="Nhóm E18" dark />)}
           </div>
-          {!collapsed && <p className="nutri-nav-caption">{t('Menu')}</p>}
-          <NavList nav={nav} collapsed={collapsed} id="desktop-navigation" />
-          <div className="nutri-sidebar-footer">
-            <NavLink to="/profile" title={collapsed ? 'Hồ sơ cá nhân' : undefined} aria-label="Hồ sơ cá nhân" className={`flex min-h-11 items-center rounded-lg py-2.5 text-sm font-medium text-[#dcefe6] hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'}`}>
-              <UserCircle size={19} className="shrink-0" />{!collapsed && <span>{t('Hồ sơ cá nhân')}</span>}
-            </NavLink>
-            {logoutButton(collapsed)}
-          </div>
+          {!narrow && <p className="nutri-nav-caption">{t('Menu')}</p>}
+          <NavList nav={nav} collapsed={narrow} id="desktop-navigation" />
         </aside>
 
         <main className="nutri-main min-w-0 flex-1">
           <div className="nutri-topbar sticky top-0 z-nav hidden items-center justify-between gap-3 border-b px-5 md:flex">
             <div className="flex min-w-0 items-center gap-3">
-              <button type="button" onClick={() => setCollapsed(value => !value)} aria-controls="desktop-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} title={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} className="nutri-sidebar-toggle">
+              <button type="button" onClick={toggleSidebar} aria-controls="desktop-sidebar" aria-expanded={!hidden && !narrow} aria-label={hidden || narrow ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} title={hidden || narrow ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} className="nutri-sidebar-toggle">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" />
-                  {collapsed ? <path d="m13 9 3 3-3 3" /> : <path d="m16 9-3 3 3 3" />}
+                  {hidden || narrow ? <path d="m13 9 3 3-3 3" /> : <path d="m16 9-3 3 3 3" />}
                 </svg>
               </button>
+              {hidden && homeLink(<Logo size={32} />)}
               <div className="min-w-0"><p className="text-xs text-muted">{t('Không gian sức khỏe')}</p><p className="truncate text-sm font-bold text-ink">{t(pageLabel)}</p></div>
             </div>
             <div className="nutri-header-actions">
@@ -268,33 +267,7 @@ function Shell() {
 
   <div className="nutri-header-divider" />
 
-  <button
-    type="button"
-    onClick={() => navigate('/profile')}
-    className="nutri-account flex min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-paper-3"
-    aria-label={t('Hồ sơ cá nhân')}
-  >
-    <span className="nutri-avatar" aria-hidden="true">
-      {(userName.trim().charAt(0) || 'U').toUpperCase()}
-    </span>
-
-    <span className="min-w-0">
-      <span className="block max-w-[180px] truncate text-sm font-bold text-ink">
-        {userName || t('Tài khoản')}
-      </span>
-
-      <span className="block text-xs text-muted">
-        {t(
-          role === 'ADMIN'
-            ? 'Quản trị viên'
-            : role === 'EXPERT'
-              ? 'Chuyên gia'
-              : 'Thành viên'
-        )}
-      </span>
-    </span>
-
-  </button>
+  {accountMenu()}
 
 </div>
           </div>
@@ -339,6 +312,7 @@ export default function App() {
         <Route element={<Shell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/plan" element={<Plan />} />
+          <Route element={<RequireRole roles={['USER']} />}><Route path="/training" element={<Training />} /></Route>
           <Route path="/plan/history" element={<PlanHistory />} />
           <Route path="/diary" element={<Diary />} />
           <Route path="/scan" element={<MealScan />} />

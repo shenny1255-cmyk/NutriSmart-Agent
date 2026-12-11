@@ -1,3 +1,4 @@
+import TrainingEntry from '../components/TrainingEntry.jsx';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -271,6 +272,7 @@ function LegacyPlan() {
                   />
                 )}
               </ol>
+              {day.exercise && <TrainingEntry />}
             </section>
           )}
         </>
