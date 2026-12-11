@@ -239,7 +239,7 @@ export default function ExpertReview() {
       <div role="tablist" className="grid grid-cols-2 gap-1 rounded-md bg-paper-2 p-1">
         {[['docs', 'Bài viết & tài liệu', docTotal], ['ai', 'Đính chính AI', aiTotal]].map(([key, label, count]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key}
-            onClick={() => { setTab(key); setSelectedIds([]); }}
+            onClick={() => { setTab(key); setSelectedIds([]); if (key === 'ai') setReviewStatus('ALL'); }}
             className={`rounded-sm px-3 py-2.5 text-sm font-semibold ${tab === key ? 'bg-accent-strong text-white' : 'text-ink-2 hover:bg-paper-3'}`}>
             {trAdmin(label)} ({count})
           </button>
