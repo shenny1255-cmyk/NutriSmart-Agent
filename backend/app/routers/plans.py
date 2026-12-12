@@ -39,6 +39,9 @@ from app.services import (
     plan_snacks,
     llm,
     plan_progress,
+    training_tracking,
+    training_energy,
+    training_totals,
     goal_risk,
     plan_change,
     plan_history,
@@ -253,6 +256,21 @@ def active_plan(
         and (latest_review is None or str(latest_review.status) != "ADJUSTED")
     )
     res["program"] = program_data
+    from datetime import timedelta
+    from app.models import TrainingProgram
+    training_program = db.get(TrainingProgram, user.id)
+    res["training_energy"] = training_program.energy_state if training_program else None
+    res["training_meta"] = training_energy.week_meta(db, user, training_program)
+    res["exercise_totals"] = training_totals.programme(db, user, series, plan)
+    res["training_days"] = {}
+    if training_program:
+        training_cache = {}
+        for offset in range(min(366, (series.planned_end_date - series.started_at).days + 1)):
+            day = series.started_at + timedelta(days=offset)
+            state = training_tracking.state_on(db, user, day, program=training_program, cache=training_cache)
+            if state is not None:
+                res["training_days"][day.isoformat()] = state
+    res["training_summary"] = training_tracking.summary(db, user, current.start_date, current.period_end)
     res["daily_progress"] = plan_progress.list_progress(db, user, current)
     # Màn hình toàn bộ lộ trình: tiến độ mọi ngày + kết quả từng Đợt của chương trình này
     res["program_days"] = plan_progress.program_days(db, user, series.id)
@@ -757,6 +775,7 @@ def _save_generation_metrics(
         height_cm=payload.height_cm,
         weight_kg=payload.weight_kg,
     )
+    target = training_energy.preview_target(db, user, target)
     # Chỉ Expert duyệt mới áp dụng mục tiêu calo của bản nháp.
     db.commit()
     profile_snapshot = dict(gather_context(db, user).get("profile") or {})

@@ -22,7 +22,7 @@ def test_so_buoi_va_nhom_uu_tien():
 
 def test_khong_dung_cu_thi_khong_co_bai_ta():
     week = training.build_week({**BASE, "forms": ["calisthenics"], "equipment": "none"}, "MAINTAIN", set(), 70)
-    assert all(training.CATALOG[m["id"]]["equipment"] == "none" for m in _moves(week))
+    assert all(training.exercise_data(m)["equipment"] == "none" for m in _moves(week))
 
 
 def test_tang_huyet_ap_va_khop_bo_bai_rui_ro_va_khong_failure():
@@ -31,7 +31,7 @@ def test_tang_huyet_ap_va_khop_bo_bai_rui_ro_va_khong_failure():
     week = training.build_week({**BASE, "forms": ["weight", "cardio"], "days_per_week": 7}, "LOSE_WEIGHT", risks, 70)
     assert len(week) == 5
     for move in _moves(week):
-        assert not (training.CATALOG[move["id"]]["avoid"] & risks), move["id"]
+        assert not (training.exercise_data(move)["avoid"] & risks), move["id"]
         assert all(s["rir"] != 0 for s in move["sets"])
 
 
@@ -47,6 +47,10 @@ def test_bat_tap_ghi_hiep_hoan_thanh_vao_nhat_ky_roi_tat(ctx):
     first = today["exercises"][0]
     r = client.put("/api/v1/training/progress", headers=h, json={"exercise_id": first["id"], "sets_done": 99})
     assert r.json()["done"][first["id"]] == len(first["sets"])
+    done = client.post("/api/v1/training/complete", headers=h)
+    assert done.status_code == 200 and done.json()["completed_today"] is False
+    for move in today["exercises"]:
+        assert client.put("/api/v1/training/progress", headers=h, json={"exercise_id": move["id"], "sets_done": len(move["sets"])}).status_code == 200
     done = client.post("/api/v1/training/complete", headers=h)
     assert done.status_code == 200 and done.json()["completed_today"] is True
     assert client.post("/api/v1/training/complete", headers=h).status_code == 409

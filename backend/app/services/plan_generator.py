@@ -848,6 +848,8 @@ def persist_generated_plan(
     - Nếu `status == "PENDING_EXPERT_REVIEW"`: giữ nguyên lộ trình đang ACTIVE cũ, chỉ hủy các bản nháp chưa duyệt cũ.
     Không commit - caller quyết định thời điểm commit.
     """
+    from app.services import training_energy
+    content = training_energy.tag_draft(db, user, content, target)
     effective_start = start_date or date.today()
     latest = (
         db.query(NutritionPlan)

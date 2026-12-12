@@ -125,9 +125,11 @@ def summary(
             "kcal_intake": kcal_intake,
             "kcal_burned": kcal_burned,
             "daily_calorie_target": target,
-            "kcal_remaining": float(target) - kcal_intake + kcal_burned,
+            "kcal_remaining": float(target) - kcal_intake,
         })
         rows.sort(key=lambda x: x["day"])
+    from app.services import training_energy
+    training_energy.summary_targets(db, user, rows)
     return rows
 
 

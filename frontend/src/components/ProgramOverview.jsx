@@ -95,6 +95,7 @@ export default function ProgramOverview({
     if (date > today) return 'future';
     if (date === today) return 'today';
     if (!p || p.count === 0) return 'missed';
+    if (plan.training_days?.[date]) return plan.training_days[date].complete && p.status === 'COMPLETED' ? 'done' : 'partial';
     return p.status === 'COMPLETED' || p.count >= need ? 'done' : 'partial';
   }
 

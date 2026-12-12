@@ -56,7 +56,7 @@ export function summaryTarget(rows, date) {
 }
 export function remainingEnergy(target, intake, burned) {
   return positiveNumber(target) === null || !Number.isFinite(intake) || !Number.isFinite(burned)
-    ? null : Number(target) - intake + burned;
+    ? null : Number(target) - intake;
 }
 export function isSyncedSteps(activity) {
   return activity?.source_type === 'MOBILE' && Number.isFinite(Number(activity.steps)) && activity.steps != null && Number(activity.steps) >= 0;

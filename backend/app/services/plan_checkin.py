@@ -207,6 +207,7 @@ def checkin_to_dict(checkin: PlanCheckin, today: date | None = None) -> dict:
         "actual_waist_cm": float(checkin.actual_waist_cm) if checkin.actual_waist_cm is not None else None,
         "actual_activity_level": checkin.actual_activity_level,
         "adherence_pct": checkin.adherence_pct,
+        "training_summary": getattr(checkin, "training_summary", None),
         "energy_level": checkin.energy_level,
         "hunger_level": checkin.hunger_level,
         "sleep_quality": checkin.sleep_quality,
@@ -417,7 +418,17 @@ def _planned_item_count(db: Session, series: PlanCheckinSeries) -> int:
     if not days:
         return total_days * 4
     optional = [bool(isinstance(d.get("exercise"), dict) and d["exercise"].get("optional")) for d in days]
-    return total_days * 4 - sum(optional[i % len(optional)] for i in range(total_days))
+    from app.services import training_tracking
+    from app.models import TrainingProgram
+    program = db.get(TrainingProgram, series.user_id)
+    user = db.get(User, series.user_id)
+    cache = {}
+    total = total_days * 3
+    for i in range(total_days):
+        day = series.started_at + timedelta(days=i)
+        state = training_tracking.state_on(db, user, day, program=program, cache=cache) if program else None
+        total += int(bool(state["session"])) if state else int(not optional[i % len(optional)])
+    return total
 
 
 def program_summary(
@@ -470,7 +481,9 @@ def program_summary(
     meal_days = {row[0] for row in meal_rows}
     activity_days = {row[0] for row in activity_rows}
     logged_days = meal_days | activity_days
+    from app.services import training_tracking
     return {
+        "training_summary": training_tracking.summary(db, user, series.started_at, series.planned_end_date),
         "series_id": series.id,
         "status": series.status,
         "duration_months": int(series.duration_months),
@@ -706,7 +719,10 @@ def submit_checkin(db: Session, user: User, checkin_id, payload, today: date | N
 
     meal_days, avg_kcal = _tracking_metrics(db, checkin)
     quality = derive_data_quality(True, meal_days)
-    adherence = derive_adherence(payload.adherence_pct)
+    from app.services import training_tracking
+    summary = training_tracking.summary(db, user, checkin.start_date, checkin.period_end)
+    checkin.training_summary = summary
+    adherence = derive_adherence(training_tracking.adherence(payload.adherence_pct, summary))
     outcome = derive_outcome(
         payload.actual_weight_kg,
         float(checkin.expected_weight_min_kg),
@@ -743,6 +759,10 @@ def submit_checkin(db: Session, user: User, checkin_id, payload, today: date | N
     checkin.safety_flags = flags  # type: ignore
     checkin.recommendation = recommendation  # type: ignore
     checkin.recommendation_reason = RECOMMENDATION_REASONS[recommendation]  # type: ignore
+    if summary:
+        checkin.recommendation_reason += (f" Luyện tập: hoàn thành {summary['completed_days']}/{summary['planned_days']} buổi, "
+            f"{summary['sets_done']}/{summary['sets_total']} hiệp ({summary['completion_pct']:g}%). "
+            + summary["assessment"])
     checkin.proposed_kcal_target = propose_kcal_target(  # type: ignore
         checkin.target_kcal_snapshot, str(checkin.goal_snapshot), recommendation,
         gender=user.profile.gender if user.profile else None,
@@ -808,6 +828,7 @@ def reopen_checkin(db: Session, user: User, checkin_id) -> PlanCheckin:
     checkin.status = "OPEN"  # type: ignore
     checkin.feedback_status = "NOT_REQUESTED"  # type: ignore
     checkin.ai_feedback = None  # type: ignore
+    checkin.training_summary = None
     checkin.submitted_at = None  # type: ignore
     checkin.completed_at = None  # type: ignore
     checkin.updated_at = datetime.now(timezone.utc)  # type: ignore
@@ -1095,6 +1116,7 @@ def generate_feedback(checkin: PlanCheckin, user=None) -> tuple[str, str]:
 Chỉ diễn giải kết quả đã được hệ thống quyết định, không thay đổi recommendation và không chẩn đoán bệnh.
 Mục tiêu: {checkin.goal_snapshot}; kcal: {checkin.target_kcal_snapshot};
 thay đổi cân nặng: {checkin.weight_change_kg} kg; tuân thủ: {checkin.adherence_pct}%;
+Luyện tập: {getattr(checkin, "training_summary", None)}. Nhận xét mức thực hiện các hiệp nếu có dữ liệu, không suy ra quan hệ nhân quả với cân nặng.
 năng lượng/đói/ngủ: {checkin.energy_level}/{checkin.hunger_level}/{checkin.sleep_quality};
 recommendation: {checkin.recommendation}; lý do: {checkin.recommendation_reason}."""
     try:

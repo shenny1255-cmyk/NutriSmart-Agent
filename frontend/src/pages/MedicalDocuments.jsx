@@ -14,6 +14,7 @@ export default function MedicalDocuments() {
   const [confirmed, setConfirmed] = useState(false), [permission, setPermission] = useState(false);
   const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [feedback, setFeedback] = useState('');
   const [findings, setFindings] = useState(null);
+  const [readingIds,setReadingIds] = useState([]);
   const autoRead = useRef(false);
   async function load() {
     const [docs, medical, found] = await Promise.all([api.medicalDocuments(), api.medicalStatus(), api.medicalFindings()]);
@@ -37,7 +38,11 @@ export default function MedicalDocuments() {
   // Đọc ảnh bằng AI nội bộ ở nền để người dùng không phải bấm từng tệp.
   function readInBackground(docs) {
     docs.filter((d) => d.extraction_status === 'UPLOADED').reduce(
-      (chain, d) => chain.then(() => api.extractMedicalDocument(d.id)).then(load).catch(() => {}),
+      (chain, d) => chain.then(async () => {
+        setReadingIds(old => [...old,d.id]);
+        try { await api.extractMedicalDocument(d.id); await load(); }
+        finally { setReadingIds(old => old.filter(id => id !== d.id)); }
+      }).catch(() => {}),
       Promise.resolve(),
     );
   }
@@ -64,7 +69,7 @@ export default function MedicalDocuments() {
           throw e;
         } finally { setFiles(stagedMedicalFiles()); }
       })}>{busy ? t('busy') : t('upload')}</Btn>}
-      <MedicalDocumentList documents={documents} editable onReload={load} />
+      <MedicalDocumentList documents={documents} editable onReload={load} readingIds={readingIds} />
     </Card>
     {expertFlow && <Card className="space-y-4 p-5">
       <label className="block text-sm">{t('note')}<textarea maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className="mt-2 min-h-24 w-full rounded-lg border border-rule-2 bg-paper p-3" /></label>

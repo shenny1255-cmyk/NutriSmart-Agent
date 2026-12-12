@@ -646,6 +646,7 @@ class PlanCheckinOut(BaseModel):
     recommendation: str | None = None
     recommendation_reason: str | None = None
     proposed_kcal_target: int | None = None
+    training_summary: dict | None = None
     ai_feedback: str | None = None
     feedback_status: str
     decision: str | None = None
@@ -1492,10 +1493,24 @@ class ExpertPlanReviewRejectIn(BaseModel):
 
 class TrainingSettingsIn(BaseModel):
     forms: list[Literal["weight", "calisthenics", "cardio"]] = Field(min_length=1, max_length=2)
+    form_weights: dict[Literal["weight", "calisthenics", "cardio"], Annotated[int, Field(strict=True, ge=1, le=100)]] | None = None
     priority_groups: list[Literal["chest", "back", "shoulders", "arms", "legs", "glutes", "core"]] = Field(default=[], max_length=7)
     level: Literal["beginner", "intermediate", "advanced"]
     days_per_week: int = Field(ge=3, le=7)
     equipment: Literal["gym", "home", "none"]
+
+    @model_validator(mode="after")
+    def valid_mix(self):
+        if len(set(self.forms)) != len(self.forms):
+            raise ValueError("Không được chọn trùng hình thức tập")
+        if self.form_weights is None:
+            self.form_weights = {form: 100 // len(self.forms) for form in self.forms}
+        if set(self.form_weights) != set(self.forms) or sum(self.form_weights.values()) != 100:
+            raise ValueError("Tỷ lệ phải khớp hình thức đã chọn và có tổng bằng 100%")
+        if self.equipment == "none" and "weight" in self.forms:
+            raise ValueError("Tập với tạ, máy cần dụng cụ. Hãy chọn tạ tại nhà/phòng gym hoặc đổi sang tự trọng.")
+        return self
+
 
 
 class TrainingProgressIn(BaseModel):

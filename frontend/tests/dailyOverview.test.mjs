@@ -28,8 +28,8 @@ test('Vietnam time and remaining kcal use same formula as overview', () => {
   assert.deepEqual(vnClock(new Date('2026-12-03T17:30:00Z')),{date,minute:30});
   assert.equal(summaryTarget([{day:date,daily_calorie_target:1800}],date),1800);
   assert.equal(summaryTarget([],date),null);
-  assert.equal(remainingEnergy(1800,1200,300),900);
-  assert.equal(remainingEnergy(1800,2200,100),-300);
+  assert.equal(remainingEnergy(1800,1200,300),600);
+  assert.equal(remainingEnergy(1800,2200,100),-400);
   assert.equal(remainingEnergy(null,1200,300),null);
 });
 test('mobile step records only; zero-step corrections supported', () => {

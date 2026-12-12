@@ -5,6 +5,8 @@ import { useMachineNames } from './machineNames.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
+  "Tài liệu tham khảo": ["References", "参考资料"],
+  "Nguồn y tế liên quan": ["Related health references", "相关健康资料"],
   "Squat với thanh tạ": ["Barbell squat", "杠铃深蹲"],
   "Giữ lưng thẳng, đầu gối theo hướng mũi chân, hạ đến khi đùi song song sàn.": ["Keep your back flat, knees tracking toes, lower until thighs are parallel to the floor.", "背部挺直，膝盖对准脚尖，下蹲至大腿与地面平行。"],
   "Squat ôm tạ": ["Goblet squat", "高脚杯深蹲"],

@@ -35,7 +35,7 @@ export default function TrainingEntry() {
           <div className="w-full max-w-md space-y-3 rounded-lg bg-paper-2 p-5 shadow-lg">
             <h2 className="font-display text-lg font-bold text-ink">{tr('Tạo lộ trình luyện tập nâng cao?')}</h2>
             <p className="text-sm text-ink-2">{tr('Lịch tập được xếp theo mục tiêu trong hồ sơ của bạn. Ở bước sau bạn chọn nhóm cơ, hình thức tập và số buổi.')}</p>
-            <p className="text-xs text-muted">{tr('Hoàn toàn tùy chọn, tắt bất cứ lúc nào. Đây là gợi ý chung, không thay thế tư vấn y tế.')}</p>
+            <p className="text-xs text-muted">{tr('Tham gia là tùy chọn. Khi bật, luyện tập nâng cao thay thế vận động thường và cần hoàn thành các bài để tính đạt ngày. Có thể tắt; buổi đã ghi vẫn giữ trong Nhật ký.')}</p>
             <div className="flex justify-end gap-2">
               <button type="button" className="min-h-11 rounded-sm px-4 text-sm font-semibold text-ink-2" onClick={() => setAsking(false)}>{tr('Để sau')}</button>
               <button type="button" className="min-h-11 rounded-sm bg-accent-strong px-4 text-sm font-bold text-paper" onClick={() => navigate('/training')}>{tr('Tạo lộ trình')}</button>

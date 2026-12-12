@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "gemma3"
     OLLAMA_CHAT_MODEL: str = "gemma3:1b"
+    # OCR phải dùng model nhận ảnh, tách riêng model chat văn bản nhỏ.
+    OLLAMA_OCR_MODEL: str = "gemma3"
+    OLLAMA_OCR_TIMEOUT_SECONDS: float = Field(default=180, ge=15, le=600)
     OLLAMA_EMBEDDING_MODEL: str = "bge-m3"
     OLLAMA_KEEP_ALIVE: str = "30m"
     # Giới hạn token mỗi câu trả lời chat; 250 làm câu trả lời dài (thực đơn theo bữa) bị cắt cụt

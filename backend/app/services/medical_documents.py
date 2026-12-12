@@ -4,11 +4,12 @@ import io
 import re
 import unicodedata
 from fastapi import HTTPException
-from PIL import Image, ImageStat
+from PIL import Image, ImageStat, ImageOps
 from pypdf import PdfReader
 from sqlalchemy import or_
 from sqlalchemy.orm import defer
 from app.services import ollama_client
+from app.config import settings
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PAGES = 8
@@ -21,7 +22,9 @@ EXTENSIONS = {'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png',
 _MEDICAL_WORDS = re.compile(
     r'\b(chan doan|xet nghiem|benh|don thuoc|toa thuoc|bac si|phong kham|di ung|chi dinh|kham|'
     r'ho so suc khoe|sieu am|x ?quang|huyet ap|duong huyet|mmhg|mmol|mg/dl|diagnosis|patient|'
-    r'prescription|laboratory|medical|hospital|clinic)\b'
+    r'prescription|laboratory|medical|hospital|clinic|diagnostic|diagnostico|paciente|'
+    r'krankenhaus|arzneimittel|diagnose|ordonnance|medecin)\b|'
+    r'诊断|診斷|病历|病歷|处方|處方|検査|診断|処方|진단|처방|검사|병원'
 )
 PROMPT = (
     "Chỉ chép lại chữ nhìn thấy trên giấy, giữ số liệu, đơn vị và dòng. "
@@ -32,7 +35,7 @@ PROMPT = (
 
 def looks_medical(text):
     plain = unicodedata.normalize('NFD', (text or '').lower().replace('đ', 'd'))
-    plain = ''.join(c for c in plain if not unicodedata.combining(c))
+    plain = unicodedata.normalize('NFC', ''.join(c for c in plain if not unicodedata.combining(c)))
     return bool(_MEDICAL_WORDS.search(re.sub(r'\s+', ' ', plain)))
 
 
@@ -106,25 +109,26 @@ def documents_for_review(db, review):
     ).order_by(MedicalAttachment.created_at, MedicalAttachment.id).all()
 
 
-def _read_image(data):
+def _read_image(data, language='auto'):
     with Image.open(io.BytesIO(data)) as img:
-        img = img.convert('RGB')
+        img = ImageOps.exif_transpose(img).convert('RGB')
         img.thumbnail((1800, 1800))
         out = io.BytesIO()
         img.save(out, 'JPEG', quality=85)
     result = ollama_client.chat([
-        {'role': 'system', 'content': PROMPT},
+        {'role': 'system', 'content': PROMPT + f' Ngôn ngữ tài liệu: {language}. Giữ nguyên ngôn ngữ, không dịch.'},
         {'role': 'user', 'content': 'Chép lại nội dung tài liệu này.',
          'images': [base64.b64encode(out.getvalue()).decode('ascii')]},
-    ], options={'temperature': 0, 'num_predict': 2500}, timeout=90)
+    ], model=settings.OLLAMA_OCR_MODEL,
+       options={'temperature': 0, 'num_predict': 4096, 'num_ctx': 8192}, timeout=settings.OLLAMA_OCR_TIMEOUT_SECONDS)
     if not result.strip():
         raise ValueError('Không đọc được tài liệu')
     return result.strip()[:10000]
 
 
-def extract_local(mime, data):
+def extract_local(mime, data, language='auto'):
     if mime != 'application/pdf':
-        return [{'page': 1, 'text': _read_image(data)}]
+        return [{'page': 1, 'text': _read_image(data) if language == 'auto' else _read_image(data, language)}]
     reader = PdfReader(io.BytesIO(data))
     pages = []
     rendered = None
@@ -141,7 +145,7 @@ def extract_local(mime, data):
                     image = bitmap.to_pil()
                     buf = io.BytesIO()
                     image.save(buf, 'PNG')
-                    text = _read_image(buf.getvalue())
+                    text = _read_image(buf.getvalue()) if language == 'auto' else _read_image(buf.getvalue(), language)
                 finally:
                     bitmap.close()
                     pdf_page.close()

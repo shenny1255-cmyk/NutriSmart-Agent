@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, object_session
 
 from app.config import settings
+from app.services import training_tracking as training
 from app.models import (
     ActivityLog,
     Exercise,
@@ -176,7 +177,7 @@ def _context(
     if not days:
         raise ValueError("Lộ trình không có thực đơn")
     template_index = (progress_date - (plan.start_date if (plan.content or {}).get("schedule_version") == 1 else series.started_at)).days % len(days)
-    return plan, checkin, series, days[template_index], template_index
+    return plan, checkin, series, training.overlay(db, user, progress_date, days[template_index]), template_index
 
 
 def _source_logs(db: Session, progress_id) -> tuple[list[MealLog], list[ActivityLog]]:
@@ -307,6 +308,8 @@ def mobile_exercise_status(
     if context is None:
         return None
     plan, checkin, series, day = context
+    if training.state_on(db, user, progress_date) is not None:
+        return None
     from app.services import guardrails, plan_access
     if not plan_access.get_plan_access(db, user, plan=plan)["can_use_current_plan"]:
         return None
@@ -495,6 +498,13 @@ def save_progress(
         )
         db.add(progress)
         db.flush()
+    advanced = day.get("training")
+    if advanced is not None:
+        desired = [key for key in desired if key != "exercise"]
+        if advanced["session"] and advanced["complete"]:
+            desired.append("exercise")
+        progress.status = "IN_PROGRESS"
+        progress.completed_at = None
     old_meals, old_activities = _source_logs(db, progress.id)
     old_intake = sum(float(row.calories_kcal or 0) for row in old_meals)
     old_burned = sum(float(row.calories_burned or 0) for row in old_activities)
@@ -520,7 +530,7 @@ def save_progress(
         if row.source_item_key not in desired_set:
             db.delete(row)
     for row in old_activities:
-        if row.source_item_key not in desired_set:
+        if advanced is not None or row.source_item_key not in desired_set:
             db.delete(row)
 
     meals = day.get("meals") or []
@@ -565,7 +575,7 @@ def save_progress(
                 item_name_snapshot=str(meal.get("name") or "Bữa ăn theo lộ trình"),
             ))
 
-    if "exercise" in desired_set:
+    if "exercise" in desired_set and advanced is None:
         name, duration, calories = _resolve_exercise_data(db, user, day)
         started_at = datetime.combine(progress_date, time(hour=12), tzinfo=LOCAL_TIMEZONE)
         existing_activity = activity_by_key.get("exercise")
@@ -677,6 +687,8 @@ def exercise_required(day: dict) -> bool:
 
 def day_goal_met(day: dict, checked: list[str], eaten_kcal: float, target_kcal: float) -> bool:
     """Buổi tập chính bắt buộc (ngày nghỉ/tập nhẹ thì không); ăn đủ 3 bữa chính hoặc đủ năng lượng."""
+    if day.get("training") and not day["training"]["complete"]:
+        return False
     if exercise_required(day) and "exercise" not in checked:
         return False
     mains = [f"meal:{i}" for i in range(min(3, len(day.get("meals") or [])))]
@@ -698,19 +710,18 @@ def complete_progress(
         db, user, plan_id, progress_date, checked_items, today=today
     )
     progress = db.query(PlanDailyProgress).filter(PlanDailyProgress.id == result["id"]).one()  # type: ignore
-    progress.status = "COMPLETED"  # type: ignore
-    progress.completed_at = datetime.now(timezone.utc)  # type: ignore
-    progress.updated_at = datetime.now(timezone.utc)  # type: ignore
-    db.flush()
     plan, _, _, day, _ = _context(db, user, plan_id, progress_date, today or today_vn())
     eaten = sum(float(row[0] or 0) for row in db.query(MealLog.calories_kcal).filter(
         MealLog.user_id == user.id, MealLog.log_date == progress_date).all())  # type: ignore
     target = float(plan.daily_kcal_target or sum(float(m.get("kcal") or 0) for m in (day.get("meals") or [])[:3]))
-    return {
-        **result,
-        "status": "COMPLETED",
-        "goal_met": day_goal_met(day, result["checked_items"], eaten, target),
-    }
+    goal_met = day_goal_met(day, result["checked_items"], eaten, target)
+    if day.get("training") and not goal_met:
+        raise RuntimeError("Cần đạt tiêu chí ăn uống và hoàn thành đủ mọi hiệp của buổi tập nâng cao để hoàn thành ngày.")
+    progress.status = "COMPLETED"
+    progress.completed_at = datetime.now(timezone.utc)
+    progress.updated_at = datetime.now(timezone.utc)
+    db.flush()
+    return {**result, "status": "COMPLETED", "goal_met": goal_met}
 
 
 def reset_progress(
@@ -916,6 +927,8 @@ def sync_activity_log_with_plan(
         return None
 
     plan, checkin, series, day = context
+    if training.state_on(db, user, pdate) is not None:
+        return None
     if series.status != "ACTIVE" or checkin.status != "OPEN":
         return None
     from app.services import guardrails, plan_access
