@@ -135,7 +135,8 @@ def list_articles(
         escape = lambda s: s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")  # noqa: E731
         pattern = f"%{escape(q)}%"
         base = base.filter(
-            (Document.title.ilike(pattern, escape="\\")) | (Document.source_name.ilike(pattern, escape="\\"))  # type: ignore
+            func.lower(func.f_unaccent(Document.title)).like(func.lower(func.f_unaccent(pattern)), escape="\\")
+            | func.lower(func.f_unaccent(Document.source_name)).like(func.lower(func.f_unaccent(pattern)), escape="\\")
         )
 
     if category_id is not None:

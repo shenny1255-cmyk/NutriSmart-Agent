@@ -925,21 +925,8 @@ def test_schema_migration_va_ensure_auth_schema_giong_het():
             app_eng.dispose()
 
         def _pg_dump(db_name: str) -> str:
-            proc = subprocess.run(
-                ["docker", "exec", "nutrismart-db", "pg_dump", "-s", "-U", "postgres", "-d", db_name],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                check=True,
-            )
-            lines = [
-                line for line in proc.stdout.splitlines()
-                if not line.startswith("-- Dumped")
-                and not line.startswith("SET ")
-                and not line.startswith("\\restrict ")
-                and not line.startswith("\\unrestrict ")
-            ]
-            return "\n".join(lines).strip()
+            from schema_helpers import dump_schema
+            return dump_schema(db_name)
 
         dump_mig = _pg_dump(db_mig)
         dump_app = _pg_dump(db_app)

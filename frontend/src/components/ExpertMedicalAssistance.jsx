@@ -4,11 +4,13 @@ import { api } from '../lib/api.js';
 import { usePreferences } from '../lib/preferences.jsx';
 import { useMedicalCopy } from '../lib/medicalCopy.js';
 import { Alert, Btn } from './ui.jsx';
+import ExpertRecordAssessment from './ExpertRecordAssessment.jsx';
+import MedicalAssessment from './MedicalAssessment.jsx';
 
-export default function ExpertMedicalAssistance({ reviewId, documents }) {
+export default function ExpertMedicalAssistance({ reviewId, documents, onPublished }) {
   const t=useMedicalCopy();
   const { lang }=usePreferences();
-  const [selected,setSelected]=useState(() => documents.slice(0,3).map(d => d.id));
+  const [selected,setSelected]=useState(() => documents.filter(d => d.is_active !== false).slice(0,3).map(d => d.id));
   const [result,setResult]=useState(null), [busy,setBusy]=useState(false), [error,setError]=useState('');
   async function analyze() {
     setBusy(true); setError(''); setResult(null);
@@ -21,7 +23,7 @@ export default function ExpertMedicalAssistance({ reviewId, documents }) {
     <p className="text-sm text-ink-2">{t('assistIntro')}</p>
     <fieldset disabled={busy} className="flex flex-wrap gap-3">
       <legend className="mb-2 text-xs text-muted">{t('assistChoose')}</legend>
-      {documents.map((doc,index) => <label key={doc.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(doc.id)} disabled={!selected.includes(doc.id) && selected.length >= 3} onChange={e => {setResult(null); setSelected(ids => e.target.checked ? [...ids,doc.id] : ids.filter(id => id !== doc.id));}} />{t('file')} {index+1}</label>)}
+      {documents.filter(d => d.is_active !== false).map(doc => <label key={doc.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(doc.id)} disabled={!selected.includes(doc.id) && selected.length >= 3} onChange={e => {setResult(null); setSelected(ids => e.target.checked ? [...ids,doc.id] : ids.filter(id => id !== doc.id));}} />{t('file')} {documents.findIndex(d => d.id === doc.id)+1}</label>)}
     </fieldset>
     <Btn disabled={busy || !selected.length} onClick={analyze}>{busy ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}{busy ? t('assistBusy') : t('assistRun')}</Btn>
     {error && <Alert>{error}</Alert>}
@@ -35,6 +37,8 @@ export default function ExpertMedicalAssistance({ reviewId, documents }) {
       {!!result.questions?.length && <div className="text-sm text-ink-2"><h4 className="font-semibold text-ink">{t('assistQuestions')}</h4><ul className="list-disc space-y-1 pl-5">{result.questions.map((q,index) => <li key={index}>{q}</li>)}</ul></div>}
       {!result.considerations?.length && <p className="text-sm text-muted">{t('assistNoPoints')}</p>}
       <p className="text-xs text-warning-strong">{t('assistVerify')}</p>
+      {result.assessment && <MedicalAssessment result={result.assessment} />}
     </div>}
+    <ExpertRecordAssessment reviewId={reviewId} documentIds={documents.filter(d => d.is_active !== false).map(d => d.id)} draft={result?.assessment} onPublished={onPublished} />
   </section>;
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useMedicalCopy } from '../lib/medicalCopy.js';
 import { Btn } from './ui.jsx';
+import { usePageTranslation } from '../lib/pageTranslations.js';
 
 const TYPE_LABELS = { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WEBP' };
 
@@ -23,6 +24,7 @@ function Preview({ doc }) {
 }
 
 export default function MedicalDocumentList({ documents, editable = false, expert = false, onReload = () => {} }) {
+  const { tr } = usePageTranslation();
   const [viewing, setViewing] = useState([]);
   const t = useMedicalCopy();
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -36,9 +38,11 @@ export default function MedicalDocumentList({ documents, editable = false, exper
     {documents.map((doc, index) => <article key={doc.id} className="space-y-3 rounded-lg border border-rule-2 p-4">
       <p className="font-semibold">{index + 1}. {TYPE_LABELS[doc.mime_type] || doc.mime_type} · {(doc.size_bytes / 1024 / 1024).toFixed(1)} MB</p>
       <p className="text-xs text-ink-2">{t(doc.review_id ? 'sent' : expert ? 'uploadedNotSent' : 'draft')} · {t('uploadedAt')}: {new Date(doc.created_at).toLocaleString('vi-VN')}</p>
+      <p className={`text-sm font-semibold ${doc.is_active !== false ? 'text-accent-strong' : 'text-muted'}`}>{tr(doc.is_active !== false ? 'Đang áp dụng' : 'Ngừng áp dụng')}</p>
       <div className="flex flex-wrap gap-2">
         <Btn type="button" onClick={() => setViewing((ids) => ids.includes(doc.id) ? ids.filter((id) => id !== doc.id) : [...ids, doc.id])}>{t(viewing.includes(doc.id) ? 'hide' : 'view')}</Btn>
         <Btn type="button" disabled={busy} onClick={() => act(() => api.downloadMedicalDocument(doc.id))}>{t('original')}</Btn>
+        {editable && <Btn type="button" disabled={busy} onClick={() => act(() => api.setMedicalDocumentActive(doc.id, doc.is_active === false))}>{tr(doc.is_active === false ? 'Áp dụng hồ sơ' : 'Ngừng áp dụng')}</Btn>}
         {editable && !doc.review_id && <Btn type="button" disabled={busy} onClick={() => act(() => api.deleteMedicalDocument(doc.id))}>{t('remove')}</Btn>}
 
       </div>

@@ -74,6 +74,10 @@ async function request(path, { method = 'GET', body, isForm, blob = false } = {}
 export const api = {
   sourceOriginal: (id) => request(`/sources/${id}/original`, {blob: true}),
   medicalDocuments: () => request('/medical/documents'),
+  setMedicalDocumentActive: (id, is_active) => request(`/medical/documents/${id}`, {method:'PATCH', body:{is_active}}),
+  medicalAssessments: () => request('/medical/assessments'),
+  expertAssessmentContext: (id) => request(`/expert/medical-reviews/${id}/assessment-context`),
+  publishMedicalAssessment: (id, body) => request(`/expert/medical-reviews/${id}/assessment`, {method:'PUT', body}),
   uploadMedicalDocuments: (files) => {
     const fd = new FormData(); files.forEach((file) => fd.append('files', file));
     return request('/medical/documents/batch', {method: 'POST', body: fd, isForm: true});

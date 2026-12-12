@@ -177,7 +177,7 @@ export default function Articles() {
   return (
     <div className="nutri-library space-y-5">
       <header>
-        <h1 className="font-display text-2xl font-bold text-ink">{tr("Kho bài viết dinh dưỡng")}</h1>
+        <h1 className="font-display text-2xl font-bold text-ink">{tr("Bài viết đã được công bố")}</h1>
         <p className="mt-1 text-sm text-ink-2">{tr("Kiến thức dinh dưỡng đã được chuyên gia kiểm duyệt và phê duyệt. Bấm vào bài viết để đọc toàn văn trực tiếp.")}{' '}</p>
       </header>
 

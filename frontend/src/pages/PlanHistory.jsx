@@ -13,7 +13,7 @@ const STATUS = {
   COMPLETED: ['Đã hoàn thành', 'bg-accent-soft text-accent-strong'],
   CANCELLED: ['Đã hủy', 'bg-danger-soft text-danger'],
   REVISED: ['Đã thay thế', 'bg-paper-3 text-ink-2'],
-  PENDING_EXPERT_REVIEW: ['Chờ chuyên gia duyệt', 'bg-warning-soft text-warning-strong'],
+  PENDING_EXPERT_REVIEW: ['Lộ trình đang chờ duyệt', 'bg-warning-soft text-warning-strong'],
 };
 const RESULT = {
   IN_PROGRESS: 'Đang thực hiện',

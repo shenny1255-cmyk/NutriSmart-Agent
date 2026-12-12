@@ -24,7 +24,7 @@ const copy = {
   profileDocuments: ['Chọn giấy chỉ định trước khi lưu mục tiêu y tế. Sau khi lưu, gửi tài liệu nguyên bản cho chuyên viên.', 'Choose medical documents before saving this goal, then submit the originals to an expert.', '保存医疗目标前请选择医嘱文件，再将原件提交专家。'],
   documentsRequired: ['Cần ít nhất một tài liệu mới trước khi chuyển sang chỉ định y tế.', 'At least one new document is required before switching to medical guidance.', '切换为按医嘱目标前，至少需要一个新文件。'],
   consentRequired: ['Cần đồng ý cho EXPERT xem hồ sơ và tài liệu trước khi tải lên.', 'Consent to EXPERT review is required before uploading.', '上传前需同意 EXPERT 查看档案和文件。'],
-  title: ['Hồ sơ theo chỉ định y tế', 'Medical nutrition records', '医疗营养档案'],
+  title: ['Hồ sơ y tế', 'Medical records', '医疗档案'],
   attach: ['Đính kèm tài liệu', 'Attach documents', '添加附件'],
   intro: ['Chụp hoặc tải ảnh/PDF rồi gửi nguyên bản cho Expert đọc, đối chiếu và duyệt hồ sơ.', 'Take a photo or upload images/PDF and send the originals to an Expert for review.', '拍照或上传图片/PDF，将原件提交 Expert 核对和审核。'],
   pick: ['Chọn ảnh / PDF', 'Choose images / PDF', '选择图片 / PDF'],

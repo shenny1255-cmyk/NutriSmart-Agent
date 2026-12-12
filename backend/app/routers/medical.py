@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, defer
 from app.deps import get_db, get_current_user, require_role
 from app.models import MedicalAttachment, MedicalReview, User
-from app.services import consent, medical_documents, plan_access
+from app.services import consent, medical_documents, medical_records, plan_access
 from app.services.audit import write_audit
 
 router = APIRouter(tags=['medical-documents'])
@@ -40,7 +40,7 @@ def _out(doc):
     # Bản gốc chuyển cho Expert; không trả chữ OCR hay nhận định AI cho người dùng.
     return dict(id=str(doc.id), review_id=str(doc.review_id) if doc.review_id else None,
                 mime_type=doc.mime_type, size_bytes=doc.size_bytes,
-                extraction_status='EXPERT_REVIEW', pages=[], created_at=doc.created_at)
+                extraction_status='EXPERT_REVIEW', pages=[], created_at=doc.created_at, is_active=doc.is_active)
 
 
 @router.get('/medical/documents')
@@ -53,9 +53,6 @@ def list_documents(db: Session = Depends(get_db), user: User = user_only):
 
 def _check_can_upload(db, user):
     _consent(db, user.id)
-    # Hàng đợi chuyên viên chỉ liên quan người cần duyệt; mục tiêu thường vẫn được lưu hồ sơ.
-    if plan_access.needs_medical_review(user, db=db) and not plan_access.can_enter_medical_queue(user):
-        raise HTTPException(403, 'Hàng đợi duyệt y tế chưa được bật cho tài khoản này.')
     # Khóa tài khoản để hai lần tải song song không vượt giới hạn lưu trữ.
     db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
 
@@ -65,7 +62,8 @@ def _store(db, user, file):
         raise HTTPException(409, 'Tối đa 20 tài liệu trong hồ sơ. Xóa tệp nháp không còn dùng trước khi tải thêm.')
     data = file.file.read(medical_documents.MAX_BYTES + 1)
     mime = medical_documents.validate_file(file.filename or '', data)
-    row = MedicalAttachment(user_id=user.id, mime_type=mime, size_bytes=len(data), content=data,
+    review = medical_records.queue_upload(db, user)
+    row = MedicalAttachment(user_id=user.id, review_id=review.id, mime_type=mime, size_bytes=len(data), content=data,
                             extraction_status='UPLOADED', extraction=[])
     db.add(row)
     db.flush()
@@ -153,30 +151,42 @@ def submit(payload: SubmitIn, db: Session = Depends(get_db), user: User = user_o
     _consent(db, user.id)
     if not payload.confirmed:
         raise HTTPException(422, 'Bạn cần kiểm tra tài liệu và xác nhận trước khi gửi.')
-    if not plan_access.can_enter_medical_queue(user):
-        raise HTTPException(403, 'Hàng đợi duyệt y tế chưa được bật cho tài khoản này.')
     user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
-    if not plan_access.needs_medical_review(user, db=db):
-        raise HTTPException(422, 'Chọn mục tiêu Theo chỉ định y tế trong Hồ sơ trước khi gửi.')
     ids = set(payload.document_ids)
     docs = db.query(MedicalAttachment).options(defer(MedicalAttachment.content)).filter(
         MedicalAttachment.id.in_(ids), MedicalAttachment.user_id == user.id,
-        MedicalAttachment.review_id.is_(None),
     ).with_for_update().all()
     if len(docs) != len(ids):
         raise HTTPException(409, 'Tài liệu không thuộc tài khoản hoặc đã gửi duyệt.')
-    previous = plan_access.latest_medical_review(db, user.id)
-    row = plan_access.create_or_update_pending_review(
-        db, user, trigger_type='RESUBMIT' if previous and previous.status != 'PENDING' else 'INITIAL',
-        user_submitted={'note': payload.note, 'documents_confirmed': True}, allow_replace_pending=False,
-    )
+    row = medical_records.queue_upload(db, user)
+    row.user_submitted = plan_access.sanitize_user_submitted({'note': payload.note, 'documents_confirmed': True}, full_name=getattr(user.profile, 'full_name', None))
     if row is None:
         raise HTTPException(409, 'Không tạo được hồ sơ chờ duyệt.')
     for doc in docs:
-        doc.review_id = row.id
+        if doc.review_id is None:
+            doc.review_id = row.id
     write_audit(db, user.id, 'SUBMIT_MEDICAL_DOCUMENTS', 'medical_reviews', str(row.id), after={'document_count': len(docs)})
     db.commit()
     return {'review_id': row.id, 'status': row.status}
+
+
+class DocumentStateIn(BaseModel):
+    is_active: bool
+
+
+@router.patch('/medical/documents/{doc_id}')
+def update_document_state(doc_id: UUID, payload: DocumentStateIn, db: Session = Depends(get_db), user: User = user_only):
+    db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+    doc = _owned(db, doc_id, user)
+    doc.is_active = payload.is_active
+    write_audit(db, user.id, 'SET_MEDICAL_ATTACHMENT_ACTIVE', 'medical_attachments', str(doc.id), after={'is_active': payload.is_active})
+    db.commit()
+    return _out(doc)
+
+
+@router.get('/medical/assessments')
+def assessments(db: Session = Depends(get_db), user: User = user_only):
+    return medical_records.published_assessments(db, user)
 
 
 @router.get('/expert/medical-reviews/{review_id}/documents')

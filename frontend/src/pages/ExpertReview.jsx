@@ -122,7 +122,7 @@ export default function ExpertReview() {
         setPreviewData(null);
       }
       setMsg(status === 'APPROVED'
-        ? trAdmin("Đã duyệt \"{0}\". Bài đã có trong Kho bài viết; Trợ lý AI dùng được sau khi hệ thống tạo xong vector RAG (có thể mất vài phút).", title)
+        ? trAdmin("Đã duyệt \"{0}\". Tài liệu đã có trong Bài viết đã được công bố; Trợ lý AI dùng được sau khi hệ thống tạo xong vector RAG (có thể mất vài phút).", title)
         : trAdmin("Đã từ chối \"{0}\".", title));
       loadDocs();
       loadCats();
@@ -237,7 +237,7 @@ export default function ExpertReview() {
       {err && <Alert tone="warning">{trAdmin(err)}</Alert>}
 
       <div role="tablist" className="grid grid-cols-2 gap-1 rounded-md bg-paper-2 p-1">
-        {[['docs', 'Bài viết & tài liệu', docTotal], ['ai', 'Đính chính AI', aiTotal]].map(([key, label, count]) => (
+        {[['docs', 'Tài liệu', docTotal], ['ai', 'Đính chính AI', aiTotal]].map(([key, label, count]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key}
             onClick={() => { setTab(key); setSelectedIds([]); if (key === 'ai') setReviewStatus('ALL'); }}
             className={`rounded-sm px-3 py-2.5 text-sm font-semibold ${tab === key ? 'bg-accent-strong text-white' : 'text-ink-2 hover:bg-paper-3'}`}>
@@ -450,7 +450,7 @@ export default function ExpertReview() {
       >
         <div className="space-y-2 text-sm text-ink-2">
           <p>
-            <span className="font-semibold text-danger">{trAdmin("Thao tác này không hoàn tác được.")}</span>{' '}{trAdmin("Toàn bộ tài liệu sẽ bị xóa, gồm cả bài đã duyệt đang hiện trong Kho bài viết, bài chờ duyệt, bài đã từ chối và mọi đoạn vector RAG. Trợ lý AI sẽ không còn tri thức để trích dẫn cho tới khi bạn đăng và duyệt lại bài viết.")}</p>
+            <span className="font-semibold text-danger">{trAdmin("Thao tác này không hoàn tác được.")}</span>{' '}{trAdmin("Toàn bộ tài liệu sẽ bị xóa, gồm tài liệu đang công bố, tài liệu chờ duyệt, tài liệu đã từ chối và mọi đoạn vector RAG. Trợ lý AI sẽ không còn tri thức để trích dẫn cho tới khi bạn đăng và duyệt lại tài liệu.")}</p>
           <p>{trAdmin("Lịch sử chat của người dùng và kho few-shot được giữ nguyên.")}</p>
         </div>
       </Modal>
@@ -469,7 +469,7 @@ export default function ExpertReview() {
         }
       >
         <p className="text-sm text-ink-2">
-          {rejectTarget?.label}{" " + trAdmin("sẽ không được đưa vào Kho bài viết và RAG. Bạn có thể xem lại lý do trong bộ lọc Đã từ chối.")}</p>
+          {rejectTarget?.label}{" " + trAdmin("sẽ không được công bố và đưa vào RAG. Bạn có thể xem lại lý do trong bộ lọc Đã từ chối.")}</p>
         <label className="mt-3 block text-sm font-medium text-ink">{trAdmin("Lý do từ chối (bắt buộc)")}
           <textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} maxLength={1000} rows={3}
             placeholder={trAdmin("Nhập lý do để người đăng biết và chỉnh sửa lại")}

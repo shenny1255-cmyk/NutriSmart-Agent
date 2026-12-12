@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import MedicalDocumentList from '../components/MedicalDocumentList.jsx';
 import ExpertMedicalAssistance from '../components/ExpertMedicalAssistance.jsx';
+import MedicalAssessment from '../components/MedicalAssessment.jsx';
 import { useMedicalCopy } from '../lib/medicalCopy.js';
 import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
@@ -15,11 +16,12 @@ const TABS = [
   { key: 'APPROVED', label: 'Đã duyệt' },
   { key: 'ADJUSTED', label: 'Điều chỉnh' },
   { key: 'SEE_DOCTOR', label: 'Gặp bác sĩ' },
-  { key: 'CLEARED', label: 'Thoát diện kiểm soát' },
+  { key: 'CLEARED', label: 'Đã đánh giá / Thoát diện kiểm soát' },
   { key: 'ALL', label: 'Tất cả' },
 ];
 
 const TRIGGER_LABELS = {
+  DOCUMENT_UPLOAD: 'Tài liệu mới tải lên',
   INITIAL: 'Hồ sơ ban đầu',
   CHECKIN: 'Sau báo cáo tiến độ',
   MISSED_CHECKIN: 'Quá hạn check-in',
@@ -55,6 +57,8 @@ const STATUS_LABELS = {
   CLEARED: 'Thoát diện kiểm soát',
   SUPERSEDED: 'Đã thay thế',
 };
+
+const reviewLabel = item => item.trigger_type === 'DOCUMENT_UPLOAD' && item.status === 'CLEARED' ? 'Đã đánh giá tài liệu' : STATUS_LABELS[item.status] || item.status;
 
 export default function ExpertMedicalReviews() {
   const mt = useMedicalCopy();
@@ -220,7 +224,7 @@ export default function ExpertMedicalReviews() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${STATUS_BADGE[item.status] || 'bg-paper-3 text-ink-2'}`}>
-                      {trAdmin(STATUS_LABELS[item.status] || item.status)}
+                      {trAdmin(reviewLabel(item))}
                     </span>
                     <span className="text-xs font-medium text-muted">
                       {new Date(item.created_at).toLocaleString(adminLocale)}
@@ -275,7 +279,7 @@ export default function ExpertMedicalReviews() {
                   </p>
                 </div>
                 <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS_BADGE[detail.status] || 'bg-paper-3'}`}>
-                  {trAdmin(STATUS_LABELS[detail.status] || detail.status)}
+                  {trAdmin(reviewLabel(detail))}
                 </span>
               </div>
 
@@ -319,13 +323,14 @@ export default function ExpertMedicalReviews() {
 
               <h3 className="font-display text-base font-bold text-ink">{mt('fileCount')} ({documents.length})</h3>
               <MedicalDocumentList key={detail.id} documents={documents} expert />
-              {['PENDING','NEED_MORE_INFO'].includes(detail.status) && documents.length > 0 && <ExpertMedicalAssistance key={`${detail.id}:${documents.map(d => d.id).join(',')}`} reviewId={detail.id} documents={documents} />}
+              {detail.document_assessment?.published_at && <MedicalAssessment result={detail.document_assessment} />}
+              {['PENDING','NEED_MORE_INFO'].includes(detail.status) && documents.length > 0 && <ExpertMedicalAssistance key={`${detail.id}:${documents.map(d => `${d.id}:${d.is_active}`).join(',')}`} reviewId={detail.id} documents={documents} onPublished={() => {loadList();openDetail(detail.id);}} />}
               {['APPROVED', 'ADJUSTED'].includes(detail.status) && <Btn type="button" onClick={async () => {
                 try { await api.expertGenerateMedicalPlan(detail.id); setFeedback({tone: 'success', text: mt('ready')}); }
                 catch { setError(mt('error')); }
               }}>{mt('retry')}</Btn>}
-              {detail.status === 'PENDING' && !!documents.length && <label className="flex gap-3 rounded-lg bg-accent-soft p-4 text-sm"><input type="checkbox" checked={documentsVerified} onChange={(e) => setDocumentsVerified(e.target.checked)} />{mt('verify')}</label>}
-              {detail.status === 'PENDING' ? (
+              {detail.status === 'PENDING' && !!documents.length && (detail.trigger_type !== 'DOCUMENT_UPLOAD' || detail.needs_medical_review || detail.active_directive) && <label className="flex gap-3 rounded-lg bg-accent-soft p-4 text-sm"><input type="checkbox" checked={documentsVerified} onChange={(e) => setDocumentsVerified(e.target.checked)} />{mt('verify')}</label>}
+              {detail.status === 'PENDING' && detail.trigger_type === 'DOCUMENT_UPLOAD' && !detail.needs_medical_review && !detail.active_directive ? <p className="text-sm text-ink-2">{trAdmin('Xác nhận đánh giá ở trên để gửi gợi ý cho người dùng. Lộ trình mới vẫn cần duyệt riêng.')}</p> : detail.status === 'PENDING' ? (
                 <form onSubmit={submitDecision} className="space-y-4 border-t border-rule-2 pt-4">
                   <h3 className="font-display text-base font-bold text-ink">{trAdmin("Quyết định chuyên môn")}</h3>
 
@@ -444,7 +449,7 @@ export default function ExpertMedicalReviews() {
               ) : (
                 <div className="rounded-md bg-paper-3 p-4 text-sm text-ink-2">
                   <p className="flex items-center gap-1.5 font-semibold text-ink">
-                    <ShieldCheck size={16} className="text-accent-strong" /> {trAdmin("Hồ sơ này đã được xử lý (")}{trAdmin(STATUS_LABELS[detail.status] || detail.status)})
+                    <ShieldCheck size={16} className="text-accent-strong" /> {trAdmin("Hồ sơ này đã được xử lý (")}{trAdmin(reviewLabel(detail))})
                   </p>
                   {detail.reviewer_note && <p className="mt-1">{trAdmin("Nhận xét:")} {detail.reviewer_note}</p>}
                   {detail.active_directive && (

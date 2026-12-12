@@ -54,7 +54,7 @@ def _requires_local_for_medical(user, db=None) -> bool:
 
     from sqlalchemy.exc import SQLAlchemyError
     from sqlalchemy.orm import object_session
-    from app.models import MedicalNutritionDirective
+    from app.models import MedicalNutritionDirective, MedicalAttachment
     from app.services import consent
 
     sess = db if db is not None else (object_session(user) if hasattr(user, "_sa_instance_state") else None)
@@ -74,10 +74,9 @@ def _requires_local_for_medical(user, db=None) -> bool:
             is not None
         )
         if not has_directive:
-            # Bệnh nền / dị ứng đọc từ giấy tờ y tế cũng là dữ liệu y tế, không tự gửi lên đám mây.
-            from app.services import medical_findings
-            record = medical_findings.record_findings(sess, uid)
-            if not (record["conditions"] or record["allergens"]):
+            # Tài liệu đang áp dụng có thể có hướng dẫn y tế đã được Expert xác nhận.
+            has_records = sess.query(MedicalAttachment.id).filter(MedicalAttachment.user_id == uid, MedicalAttachment.is_active.is_(True)).first() is not None
+            if not has_records:
                 return False
         return not consent.has_consent(sess, uid, "CLOUD_AI_MEDICAL")
     except SQLAlchemyError:

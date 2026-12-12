@@ -58,7 +58,7 @@ def test_upload_review_generation_and_second_approval(accounts, monkeypatch):
     doc = upload.json()['id']; content=f'/api/v1/medical/documents/{doc}/content'
     assert client.get(content,headers=other[1]).status_code == 404
     assert client.get(content,headers=admin[1]).status_code == 403
-    assert client.get(content,headers=expert[1]).status_code == 404
+    assert client.get(content,headers=expert[1]).status_code == 200
     assert client.post('/api/v1/medical/submit',headers=other[1],json={'document_ids':[doc],'confirmed':True}).status_code == 409
     assert client.post('/api/v1/medical/submit',headers=owner[1],json={'document_ids':[doc],'confirmed':False}).status_code == 422
     assert client.post(f'/api/v1/medical/documents/{doc}/extract',headers=owner[1]).status_code==410
