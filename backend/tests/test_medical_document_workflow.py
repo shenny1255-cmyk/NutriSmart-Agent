@@ -61,7 +61,7 @@ def test_upload_review_generation_and_second_approval(accounts, monkeypatch):
     assert client.get(content,headers=expert[1]).status_code == 404
     assert client.post('/api/v1/medical/submit',headers=other[1],json={'document_ids':[doc],'confirmed':True}).status_code == 409
     assert client.post('/api/v1/medical/submit',headers=owner[1],json={'document_ids':[doc],'confirmed':False}).status_code == 422
-    assert client.post(f'/api/v1/medical/documents/{doc}/extract',headers=owner[1]).json()['extraction_status']=='EXTRACTED'
+    assert client.post(f'/api/v1/medical/documents/{doc}/extract',headers=owner[1]).status_code==410
     submit = client.post('/api/v1/medical/submit',headers=owner[1],json={'document_ids':[doc],'confirmed':True})
     assert submit.status_code == 200,submit.text
     review=submit.json()['review_id']; decide=f'/api/v1/expert/medical-reviews/{review}/decide'
@@ -94,7 +94,7 @@ def test_upload_review_generation_and_second_approval(accounts, monkeypatch):
     assert activated.status_code==200,activated.text
     assert activated.json()['status']=='ACTIVE'
     # Đổi tài liệu cần hồ sơ mới, không cho đọc lại OCR của bản đã đóng để ghi đè.
-    assert client.post(f'/api/v1/medical/documents/{doc}/extract',headers=owner[1]).status_code==409
+    assert client.post(f'/api/v1/medical/documents/{doc}/extract',headers=owner[1]).status_code==410
     with SessionLocal() as db:
         consent.record(db,owner[0],'MEDICAL_REVIEW',False,'TEST');db.commit()
     assert client.get(content,headers=expert[1]).status_code==403

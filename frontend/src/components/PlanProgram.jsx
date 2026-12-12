@@ -1,4 +1,5 @@
 import TrainingTotals from './TrainingTotals.jsx';
+import { PLAN_GENERATION_MESSAGE, PLAN_PENDING_MESSAGE } from '../lib/planStatus.js';
 import TrainingEnergy from './TrainingEnergy.jsx';
 import TrainingProgressSummary from './TrainingProgressSummary.jsx';
 import { withTraining } from '../lib/trainingProgress.js';
@@ -1661,7 +1662,7 @@ function GenerateButton({ primary, loading, onClick, children }) {
         primary ? 'bg-accent-strong text-accent-ink' : 'bg-paper-2 text-accent-strong hover:bg-accent-soft',
       ].join(' ')}>
       {loading ? <RefreshCw size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-      {loading ? tr("AI đang tạo lộ trình…") : children}
+      {loading ? tr(PLAN_GENERATION_MESSAGE) : children}
     </button>
   );
 }
@@ -1728,7 +1729,7 @@ export function MedicalReviewBanner({
       {pendingExpert && (
         <div className="space-y-1 rounded-sm border border-info/30 bg-paper-2 p-3 text-sm text-ink">
           <p className="font-semibold text-info">
-            AI đã tạo xong lộ trình nháp ({pendingExpert.days_count} ngày · {pendingExpert.daily_kcal_target} kcal/ngày) và đang gửi chuyên viên kiểm tra cấp 2 trước khi kích hoạt cho bạn.
+            {tr(PLAN_PENDING_MESSAGE)} ({pendingExpert.days_count} {tr('ngày')} · {pendingExpert.daily_kcal_target} kcal/{tr('ngày')})
           </p>
           {pendingExpert.expert_review_note && (
             <p className="text-xs text-ink-2">

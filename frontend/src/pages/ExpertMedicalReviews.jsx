@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useAdminTranslation } from '../lib/adminTranslations.js';
 import {
-  AlertTriangle, CheckCircle2, ClipboardCheck, ShieldCheck, Stethoscope, XCircle,
+  ClipboardCheck, ShieldCheck, Stethoscope, XCircle,
 } from 'lucide-react';
 import MedicalDocumentList from '../components/MedicalDocumentList.jsx';
+import ExpertMedicalAssistance from '../components/ExpertMedicalAssistance.jsx';
 import { useMedicalCopy } from '../lib/medicalCopy.js';
 import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
@@ -318,6 +319,7 @@ export default function ExpertMedicalReviews() {
 
               <h3 className="font-display text-base font-bold text-ink">{mt('fileCount')} ({documents.length})</h3>
               <MedicalDocumentList key={detail.id} documents={documents} expert />
+              {['PENDING','NEED_MORE_INFO'].includes(detail.status) && documents.length > 0 && <ExpertMedicalAssistance key={`${detail.id}:${documents.map(d => d.id).join(',')}`} reviewId={detail.id} documents={documents} />}
               {['APPROVED', 'ADJUSTED'].includes(detail.status) && <Btn type="button" onClick={async () => {
                 try { await api.expertGenerateMedicalPlan(detail.id); setFeedback({tone: 'success', text: mt('ready')}); }
                 catch { setError(mt('error')); }

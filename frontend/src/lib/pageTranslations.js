@@ -5,6 +5,8 @@ import { useMachineNames } from './machineNames.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
+  "Lộ trình đang được tạo và kiểm tra bởi chuyên viên.": ["Your plan is being created and checked by a specialist.", "计划正在生成并由专业人员检查。"],
+  "Lộ trình đã được tạo và đang chờ chuyên viên kiểm tra.": ["Your plan is ready and awaiting specialist review.", "计划已生成，正等待专业人员检查。"],
   "Tài liệu tham khảo": ["References", "参考资料"],
   "Nguồn y tế liên quan": ["Related health references", "相关健康资料"],
   "Squat với thanh tạ": ["Barbell squat", "杠铃深蹲"],

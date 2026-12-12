@@ -3,6 +3,7 @@ import base64
 import io
 import re
 import unicodedata
+import time
 from fastapi import HTTPException
 from PIL import Image, ImageStat, ImageOps
 from pypdf import PdfReader
@@ -109,26 +110,32 @@ def documents_for_review(db, review):
     ).order_by(MedicalAttachment.created_at, MedicalAttachment.id).all()
 
 
-def _read_image(data, language='auto'):
+def _read_image(data, language='auto', deadline=None):
     with Image.open(io.BytesIO(data)) as img:
         img = ImageOps.exif_transpose(img).convert('RGB')
         img.thumbnail((1800, 1800))
         out = io.BytesIO()
         img.save(out, 'JPEG', quality=85)
+    available = settings.OLLAMA_OCR_TIMEOUT_SECONDS if deadline is None else min(settings.OLLAMA_OCR_TIMEOUT_SECONDS, deadline-time.monotonic())
+    if available < 3:
+        raise TimeoutError('Hết thời gian đọc bản quét')
     result = ollama_client.chat([
         {'role': 'system', 'content': PROMPT + f' Ngôn ngữ tài liệu: {language}. Giữ nguyên ngôn ngữ, không dịch.'},
         {'role': 'user', 'content': 'Chép lại nội dung tài liệu này.',
          'images': [base64.b64encode(out.getvalue()).decode('ascii')]},
     ], model=settings.OLLAMA_OCR_MODEL,
-       options={'temperature': 0, 'num_predict': 4096, 'num_ctx': 8192}, timeout=settings.OLLAMA_OCR_TIMEOUT_SECONDS)
+       options={'temperature': 0, 'num_predict': 4096, 'num_ctx': 8192}, timeout=available)
     if not result.strip():
         raise ValueError('Không đọc được tài liệu')
     return result.strip()[:10000]
 
 
-def extract_local(mime, data, language='auto'):
+def extract_local(mime, data, language='auto', deadline=None):
+    def read_image(raw):
+        if deadline is not None: return _read_image(raw,language,deadline=deadline)
+        return _read_image(raw) if language == 'auto' else _read_image(raw,language)
     if mime != 'application/pdf':
-        return [{'page': 1, 'text': _read_image(data) if language == 'auto' else _read_image(data, language)}]
+        return [{'page': 1, 'text': read_image(data)}]
     reader = PdfReader(io.BytesIO(data))
     pages = []
     rendered = None
@@ -145,7 +152,7 @@ def extract_local(mime, data, language='auto'):
                     image = bitmap.to_pil()
                     buf = io.BytesIO()
                     image.save(buf, 'PNG')
-                    text = _read_image(buf.getvalue()) if language == 'auto' else _read_image(buf.getvalue(), language)
+                    text = read_image(buf.getvalue())
                 finally:
                     bitmap.close()
                     pdf_page.close()

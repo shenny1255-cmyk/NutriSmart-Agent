@@ -201,7 +201,7 @@ def test_new_review_still_shows_earlier_files(make_user):
 
 
 @needs_db
-def test_normal_goal_user_uploads_without_expert_review(make_user, monkeypatch):
+def test_normal_goal_file_khong_tu_dua_ocr_vao_ngu_canh(make_user, monkeypatch):
     owner_id, owner = make_user(goal='LOSE_WEIGHT')
     monkeypatch.setattr(plan_access.settings, 'MEDICAL_REVIEW_MODE', 'off')
     monkeypatch.setattr(medical_documents, 'extract_local',
@@ -209,32 +209,35 @@ def test_normal_goal_user_uploads_without_expert_review(make_user, monkeypatch):
     res = upload_many(owner, [('a.png', photo())])
     assert res.status_code == 201, res.text
     doc = res.json()['accepted'][0]['id']
-    assert client.post(f'/api/v1/medical/documents/{doc}/extract', headers=owner).status_code == 200
+    assert client.post(f'/api/v1/medical/documents/{doc}/extract', headers=owner).status_code == 410
+    # Chữ OCR lịch sử cũng không tự trở thành dữ kiện y tế đã xác nhận.
+    with SessionLocal() as db:
+        row=db.get(MedicalAttachment,uuid.UUID(doc)); row.extraction=[{'page':1,'text':'Chẩn đoán: gout. Dị ứng: tôm'}];db.commit()
 
     assert client.get('/api/v1/medical/findings', headers=owner).json() == {
-        'conditions': ['gout'], 'allergens': ['tôm'], 'unread_count': 0,
+        'conditions': [], 'allergens': [], 'unread_count': 0, 'review_mode':'EXPERT_DIRECT',
     }
     with SessionLocal() as db:
         user = db.get(User, owner_id)
         assert plan_access.get_plan_access(db, user)['can_generate']
         assert db.query(MedicalReview).filter(MedicalReview.user_id == owner_id).count() == 0
         guard = guardrails.profile_from_user(user)
-        assert 'gout' in guard.conditions and 'tôm' in guard.allergens
+        assert 'gout' not in guard.conditions and 'tôm' not in guard.allergens
         profile = gather_context(db, user)['profile']
-        assert 'gout' in profile['conditions'] and 'tôm' in profile['allergens']
-        # Dữ liệu từ giấy tờ y tế chỉ đi AI nội bộ khi chưa đồng ý CLOUD_AI_MEDICAL.
-        assert llm._requires_local_for_medical(user, db=db)
+        assert 'gout' not in profile['conditions'] and 'tôm' not in profile['allergens']
+        assert not llm._requires_local_for_medical(user, db=db)
         consent.record(db, owner_id, 'CLOUD_AI_MEDICAL', True, 'TEST')
         db.commit()
         assert not llm._requires_local_for_medical(user, db=db)
 
 
 @needs_db
-def test_text_pdf_is_read_on_upload(make_user):
+def test_text_pdf_duoc_luu_nguyen_ban_cho_expert(make_user):
     _, owner = make_user(goal='MAINTAIN')
     res = upload_many(owner, [('a.pdf', text_pdf('Phieu xet nghiem - chan doan benh nhan: gout man tinh'))])
     assert res.status_code == 201, res.text
-    assert res.json()['accepted'][0]['extraction_status'] == 'EXTRACTED'
+    assert res.json()['accepted'][0]['extraction_status'] == 'EXPERT_REVIEW'
+    assert res.json()['accepted'][0]['pages'] == []
 
 
 @needs_db

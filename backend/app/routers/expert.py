@@ -1,6 +1,8 @@
 import logging
 import re
 import unicodedata
+import hashlib
+from types import SimpleNamespace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
@@ -941,6 +943,46 @@ def list_medical_reviews(
             )
         )
     return out
+
+
+class MedicalAssistanceIn(BaseModel):
+    document_ids: list[UUID] = Field(min_length=1,max_length=3)
+    language: str = Field(default='vi',pattern='^(vi|en|zh)$')
+
+
+@router.post('/medical-reviews/{review_id}/ai-assistance')
+def assist_medical_review(review_id: UUID, payload: MedicalAssistanceIn,
+                          db: Session = Depends(get_db), actor: User = expert_only):
+    from app.services import medical_review_ai
+    review=db.get(MedicalReview,review_id)
+    if not review: raise HTTPException(404,'Không tìm thấy hồ sơ duyệt.')
+    if review.status not in ('PENDING','NEED_MORE_INFO'):
+        raise HTTPException(409,'Hồ sơ đã có quyết định. Gợi ý AI chỉ hỗ trợ trong lúc kiểm duyệt.')
+    if not consent.has_consent(db,review.user_id,'MEDICAL_REVIEW'):
+        raise HTTPException(403,'Người dùng chưa cấp hoặc đã rút đồng ý duyệt hồ sơ.')
+    available={d.id:d for d in medical_documents.documents_for_review(db,review)}
+    ids=list(dict.fromkeys(payload.document_ids))
+    if any(identity not in available for identity in ids):
+        raise HTTPException(404,'Tệp không thuộc bộ tài liệu được phép xem của hồ sơ này.')
+    selected=[SimpleNamespace(id=identity,mime_type=available[identity].mime_type,content=bytes(available[identity].content)) for identity in ids]
+    fingerprints={str(d.id):hashlib.sha256(d.content).hexdigest() for d in selected}
+    owner=db.get(User,review.user_id)
+    summary=_anonymized_health_summary(owner)
+    original_status=review.status
+    db.rollback()
+    result=medical_review_ai.analyze(selected,summary,payload.language)
+    db.expire_all()
+    review=db.get(MedicalReview,review_id)
+    if not review or review.status != original_status:
+        raise HTTPException(409,'Hồ sơ vừa thay đổi. Hãy mở lại trước khi dùng gợi ý.')
+    if not consent.has_consent(db,review.user_id,'MEDICAL_REVIEW'):
+        raise HTTPException(403,'Người dùng đã rút đồng ý trong lúc AI xử lý; kết quả không được cung cấp.')
+    latest={d.id:d for d in medical_documents.documents_for_review(db,review)}
+    if any(identity not in latest or hashlib.sha256(bytes(latest[identity].content)).hexdigest()!=fingerprints[str(identity)] for identity in ids):
+        raise HTTPException(409,'Tài liệu đã thay đổi. Cần đọc lại bản gốc mới nhất.')
+    write_audit(db,actor.id,'AI_ASSIST_MEDICAL_REVIEW','medical_reviews',str(review.id),after={'document_count':len(ids)})
+    db.commit()
+    return result
 
 
 @router.get("/medical-reviews/{review_id}", response_model=ExpertMedicalReviewDetailOut)

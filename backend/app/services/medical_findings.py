@@ -1,15 +1,12 @@
-"""Đọc bệnh nền / dị ứng từ chữ đã trích trong hồ sơ y tế (quy tắc cố định, không nhờ LLM).
+"""Tương thích dữ liệu cũ; không dùng chữ OCR chưa xác nhận để suy ra bệnh nền.
 
-Kết quả chỉ dùng để LOẠI TRỪ món ăn và bài tập kỵ; không phải chẩn đoán và không thay thế
-chuyên viên duyệt khi người dùng chọn mục tiêu MEDICAL.
+Các hàm tách chữ thuần còn lại dùng để kiểm tra dữ liệu lịch sử; luồng người dùng chỉ
+dùng bệnh nền/dị ứng tự khai và chỉ định do Expert xác nhận.
 """
 from __future__ import annotations
 
 import re
 
-from sqlalchemy.orm import object_session
-
-from app.models import MedicalAttachment
 from app.services import guardrails
 
 # Cụm đủ chắc chắn để coi là bệnh (không dùng "cholesterol" vì phiếu xét nghiệm nào cũng có).
@@ -73,19 +70,9 @@ def findings_from_text(text: str) -> dict[str, list[str]]:
 
 
 def record_findings(db, user_id) -> dict[str, list[str]]:
-    rows = db.query(MedicalAttachment.extraction).filter(MedicalAttachment.user_id == user_id).all()
-    text = "\n".join(
-        str(page.get("text") or "")
-        for (pages,) in rows
-        for page in (pages or [])
-        if isinstance(page, dict)
-    )
-    return findings_from_text(text)
+    """Không đưa OCR chưa được Expert xác nhận vào hồ sơ, guardrails hay ngữ cảnh AI."""
+    return {"conditions": [], "allergens": []}
 
 
 def for_user(user) -> dict[str, list[str]]:
-    """Dùng ở nơi chỉ có đối tượng User; user không gắn phiên DB (mock) thì coi như không có."""
-    session = object_session(user) if hasattr(user, "_sa_instance_state") else None
-    if session is None:
-        return {"conditions": [], "allergens": []}
-    return record_findings(session, user.id)
+    return {"conditions": [], "allergens": []}
