@@ -1,16 +1,12 @@
 """Hồ sơ đính kèm chỉ định y tế: chỉ chủ hồ sơ và EXPERT có đồng ý được đọc."""
 from uuid import UUID
-from typing import Literal
-from copy import deepcopy
-import hashlib
-import json
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, defer
 from app.deps import get_db, get_current_user, require_role
 from app.models import MedicalAttachment, MedicalReview, User
-from app.services import consent, medical_documents, medical_findings, medical_ocr, plan_access
+from app.services import consent, medical_documents, medical_records, plan_access
 from app.services.audit import write_audit
 
 router = APIRouter(tags=['medical-documents'])
@@ -41,16 +37,10 @@ def _has_pending_review(db, user_id):
 
 
 def _out(doc):
+    # Bản gốc chuyển cho Expert; không trả chữ OCR hay nhận định AI cho người dùng.
     return dict(id=str(doc.id), review_id=str(doc.review_id) if doc.review_id else None,
                 mime_type=doc.mime_type, size_bytes=doc.size_bytes,
-                extraction_status=doc.extraction_status, pages=[p for p in doc.extraction or [] if p.get('page',0) > 0],
-                extraction_version=_version(doc.extraction),
-                extraction_error=next((p['ocr_error'] for p in doc.extraction or [] if p.get('ocr_error')),None),
-                created_at=doc.created_at)
-
-
-def _version(pages):
-    return hashlib.sha256(json.dumps(pages or [],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                extraction_status='EXPERT_REVIEW', pages=[], created_at=doc.created_at, is_active=doc.is_active)
 
 
 @router.get('/medical/documents')
@@ -63,9 +53,6 @@ def list_documents(db: Session = Depends(get_db), user: User = user_only):
 
 def _check_can_upload(db, user):
     _consent(db, user.id)
-    # Hàng đợi chuyên viên chỉ liên quan người cần duyệt; mục tiêu thường vẫn được lưu hồ sơ.
-    if plan_access.needs_medical_review(user, db=db) and not plan_access.can_enter_medical_queue(user):
-        raise HTTPException(403, 'Hàng đợi duyệt y tế chưa được bật cho tài khoản này.')
     # Khóa tài khoản để hai lần tải song song không vượt giới hạn lưu trữ.
     db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
 
@@ -75,9 +62,9 @@ def _store(db, user, file):
         raise HTTPException(409, 'Tối đa 20 tài liệu trong hồ sơ. Xóa tệp nháp không còn dùng trước khi tải thêm.')
     data = file.file.read(medical_documents.MAX_BYTES + 1)
     mime = medical_documents.validate_file(file.filename or '', data)
-    pages = medical_documents.read_text_layer(mime, data)
-    row = MedicalAttachment(user_id=user.id, mime_type=mime, size_bytes=len(data), content=data,
-                            extraction_status='EXTRACTED' if pages else 'UPLOADED', extraction=pages or [])
+    review = medical_records.queue_upload(db, user)
+    row = MedicalAttachment(user_id=user.id, review_id=review.id, mime_type=mime, size_bytes=len(data), content=data,
+                            extraction_status='UPLOADED', extraction=[])
     db.add(row)
     db.flush()
     write_audit(db, user.id, 'UPLOAD_MEDICAL_ATTACHMENT', 'medical_attachments', str(row.id), after={'size_bytes': len(data)})
@@ -116,10 +103,7 @@ def upload_documents(files: list[UploadFile] = File(...), db: Session = Depends(
 @router.get('/medical/findings')
 def read_findings(db: Session = Depends(get_db), user: User = user_only):
     """Bệnh nền / dị ứng đọc được từ hồ sơ, dùng để loại trừ khi tạo lộ trình."""
-    unread = db.query(MedicalAttachment.id).filter(
-        MedicalAttachment.user_id == user.id, MedicalAttachment.extraction_status != 'EXTRACTED',
-    ).count()
-    return {**medical_findings.record_findings(db, user.id), 'unread_count': unread}
+    return {'conditions':[], 'allergens':[], 'unread_count':0, 'review_mode':'EXPERT_DIRECT'}
 
 
 @router.get('/medical/documents/{doc_id}/content')
@@ -134,65 +118,16 @@ def read_document(doc_id: UUID, db: Session = Depends(get_db), user: User = Depe
     })
 
 
-class ExtractIn(BaseModel):
-    language: Literal['auto','vi','en','zh','ja','ko','fr','de','es'] = 'auto'
-
-
 @router.post('/medical/documents/{doc_id}/extract')
-def extract_document(doc_id: UUID, payload: ExtractIn | None = None, db: Session = Depends(get_db), user: User = user_only):
-    _consent(db, user.id)
-    doc = _owned(db, doc_id, user)
-    if doc.review_id is not None:
-        raise HTTPException(409, 'Tài liệu đã gửi duyệt không được thay đổi. Hãy tải bản bổ sung mới.')
-    # Đọc ngoài transaction dài, sau đó khóa lại để chống thay đổi trong lúc AI chạy.
-    mime, raw = doc.mime_type, bytes(doc.content)
-    previous = deepcopy(doc.extraction or [])
-    previous_status = doc.extraction_status
-    db.rollback()
-    try:
-        result = medical_ocr.extract_reviewable(mime, raw, (payload or ExtractIn()).language)
-        state = 'EXTRACTED'
-    except Exception:
-        # Không xóa kết quả tốt của lần trước khi AI mất kết nối.
-        result = [{k:v for k,v in p.items() if k != 'ocr_error'} for p in previous if p.get('page',0) > 0]
-        result.append({'page':0,'text':'','ocr_error':{
-            'code':'OCR_UNAVAILABLE',
-            'message':'Chưa quét được chữ. Kiểm tra Ollama đang chạy, model OCR hỗ trợ ảnh và thử lại; bản gốc được giữ nguyên.'}})
-        state = previous_status if previous_status == 'EXTRACTED' else 'MANUAL_REQUIRED'
-    db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
-    doc = db.query(MedicalAttachment).filter(MedicalAttachment.id == doc_id).with_for_update().first()
-    if doc is None or doc.user_id != user.id or doc.review_id is not None:
-        raise HTTPException(409, 'Tài liệu vừa thay đổi; vui lòng tải lại danh sách.')
-    if (doc.extraction or []) != previous:
-        raise HTTPException(409, 'Nội dung vừa được cập nhật; vui lòng tải lại trước khi quét.')
-    _consent(db, user.id)
-    doc.extraction, doc.extraction_status = result, state
-    db.commit()
-    return _out(doc)
-
-
-class CorrectionsIn(BaseModel):
-    correction_ids: list[str] = Field(min_length=1,max_length=96)
-    extraction_version: str = Field(min_length=64,max_length=64)
-    confirmed: Literal[True]
+def extract_document(doc_id: UUID, db: Session = Depends(get_db), user: User = user_only):
+    _owned(db,doc_id,user)
+    raise HTTPException(410,'Tài liệu được gửi nguyên bản cho Expert. AI chỉ hỗ trợ trong khu vực chuyên viên.')
 
 
 @router.patch('/medical/documents/{doc_id}/corrections')
-def correct_document(doc_id: UUID, payload: CorrectionsIn, db: Session = Depends(get_db), user: User = user_only):
-    _consent(db,user.id)
-    db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
-    doc = db.query(MedicalAttachment).filter(MedicalAttachment.id == doc_id, MedicalAttachment.user_id == user.id).with_for_update().first()
-    if not doc: raise HTTPException(404,'Không tìm thấy tài liệu.')
-    if doc.review_id is not None: raise HTTPException(409,'Tài liệu đã gửi duyệt không được sửa. Hãy tải bản bổ sung.')
-    if _version(doc.extraction) != payload.extraction_version:
-        raise HTTPException(409,'Gợi ý đã thay đổi. Vui lòng tải lại tài liệu.')
-    try:
-        doc.extraction = medical_ocr.apply_corrections(doc.extraction or [],payload.correction_ids)
-    except ValueError as exc:
-        raise HTTPException(422,str(exc)) from exc
-    write_audit(db,user.id,'CONFIRM_MEDICAL_OCR_CORRECTIONS','medical_attachments',str(doc.id),after={'count':len(set(payload.correction_ids))})
-    db.commit()
-    return _out(doc)
+def correct_document(doc_id: UUID, db: Session = Depends(get_db), user: User = user_only):
+    _owned(db,doc_id,user)
+    raise HTTPException(410,'Không chỉnh chữ hồ sơ bằng AI. Expert đối chiếu bản gốc khi duyệt.')
 
 
 @router.delete('/medical/documents/{doc_id}', status_code=204)
@@ -216,30 +151,42 @@ def submit(payload: SubmitIn, db: Session = Depends(get_db), user: User = user_o
     _consent(db, user.id)
     if not payload.confirmed:
         raise HTTPException(422, 'Bạn cần kiểm tra tài liệu và xác nhận trước khi gửi.')
-    if not plan_access.can_enter_medical_queue(user):
-        raise HTTPException(403, 'Hàng đợi duyệt y tế chưa được bật cho tài khoản này.')
     user = db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
-    if not plan_access.needs_medical_review(user, db=db):
-        raise HTTPException(422, 'Chọn mục tiêu Theo chỉ định y tế trong Hồ sơ trước khi gửi.')
     ids = set(payload.document_ids)
     docs = db.query(MedicalAttachment).options(defer(MedicalAttachment.content)).filter(
         MedicalAttachment.id.in_(ids), MedicalAttachment.user_id == user.id,
-        MedicalAttachment.review_id.is_(None),
     ).with_for_update().all()
     if len(docs) != len(ids):
         raise HTTPException(409, 'Tài liệu không thuộc tài khoản hoặc đã gửi duyệt.')
-    previous = plan_access.latest_medical_review(db, user.id)
-    row = plan_access.create_or_update_pending_review(
-        db, user, trigger_type='RESUBMIT' if previous and previous.status != 'PENDING' else 'INITIAL',
-        user_submitted={'note': payload.note, 'documents_confirmed': True}, allow_replace_pending=False,
-    )
+    row = medical_records.queue_upload(db, user)
+    row.user_submitted = plan_access.sanitize_user_submitted({'note': payload.note, 'documents_confirmed': True}, full_name=getattr(user.profile, 'full_name', None))
     if row is None:
         raise HTTPException(409, 'Không tạo được hồ sơ chờ duyệt.')
     for doc in docs:
-        doc.review_id = row.id
+        if doc.review_id is None:
+            doc.review_id = row.id
     write_audit(db, user.id, 'SUBMIT_MEDICAL_DOCUMENTS', 'medical_reviews', str(row.id), after={'document_count': len(docs)})
     db.commit()
     return {'review_id': row.id, 'status': row.status}
+
+
+class DocumentStateIn(BaseModel):
+    is_active: bool
+
+
+@router.patch('/medical/documents/{doc_id}')
+def update_document_state(doc_id: UUID, payload: DocumentStateIn, db: Session = Depends(get_db), user: User = user_only):
+    db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+    doc = _owned(db, doc_id, user)
+    doc.is_active = payload.is_active
+    write_audit(db, user.id, 'SET_MEDICAL_ATTACHMENT_ACTIVE', 'medical_attachments', str(doc.id), after={'is_active': payload.is_active})
+    db.commit()
+    return _out(doc)
+
+
+@router.get('/medical/assessments')
+def assessments(db: Session = Depends(get_db), user: User = user_only):
+    return medical_records.published_assessments(db, user)
 
 
 @router.get('/expert/medical-reviews/{review_id}/documents')

@@ -540,6 +540,8 @@ def handle_profile_change(db: Session, user: User, old_hash: str) -> MedicalRevi
             .all()
         )
         for row in pending:
+            if row.trigger_type == 'DOCUMENT_UPLOAD':
+                continue
             row.status = "SUPERSEDED"
             row.user_submitted = {**(row.user_submitted or {}), "withdrawn_reason": "GOAL_CHANGED_BEFORE_REVIEW"}
         db.flush()

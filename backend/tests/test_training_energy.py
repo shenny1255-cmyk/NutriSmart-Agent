@@ -36,8 +36,8 @@ def test_doi_khau_phan_dong_bo_gram_va_dinh_duong_khong_doi_ban_goc():
 @pytest.fixture
 def api_program(monkeypatch):
     from app.config import settings
-    if not settings.DATABASE_URL.endswith('/nutrismart_training_test'):
-        pytest.skip('Cần DB test riêng nutrismart_training_test')
+    if not settings.DATABASE_URL.endswith(('/nutrismart_training_test', '/nutrismart_advisor_qa')):
+        pytest.skip('Cần DB kiểm thử riêng cho luyện tập hoặc góp ý GVHD')
     from app.database import SessionLocal
     from app.deps import get_db, get_current_user
     from app.main import app

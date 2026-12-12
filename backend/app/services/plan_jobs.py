@@ -108,6 +108,8 @@ def profile_version_token(
         "custom_exercise_preferences": sorted(str(x) for x in (getattr(info, "custom_exercise_preferences", None) or [])),
         "active_plan_id": str(active_plan_id) if active_plan_id else None,
     }
+    from app.services import medical_records
+    payload['medical_records_version'] = medical_records.version_token(db, user)
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -167,6 +169,8 @@ def _run(job_id: str) -> None:
             expected_directive_id = str(approved_directive.id) if approved_directive else None
             expected_token = profile_version_token(db, user, actual_active_id)
             profile_data = dict(job.profile_data) if job.profile_data else dict(gather_context(db, user).get("profile") or {})
+            from app.services import medical_records
+            profile_data['medical_records'] = medical_records.reference_context(db, user)
             if approved_directive:
                 # Chỉ dùng nội dung đã được EXPERT xác nhận, không dùng OCR thô.
                 profile_data["medical_guidelines"] = {
@@ -324,6 +328,8 @@ def _run(job_id: str) -> None:
                 if expected_directive_id:
                     sanitized['medical_directive_id'] = expected_directive_id
                 sanitized['program_config'] = {
+                    'medical_records_version': medical_records.version_token(db, user),
+                    'medical_document_ids': profile_data['medical_records']['document_ids'],
                     'adjustment_checkin_id': str(checkin.id),
                     'expected_active_plan_id': str(actual_active_id),
                     'expected_recommendation': job.expected_recommendation,
@@ -347,6 +353,8 @@ def _run(job_id: str) -> None:
                 if expected_directive_id:
                     sanitized["medical_directive_id"] = expected_directive_id
                 sanitized["program_config"] = {
+                    'medical_records_version': medical_records.version_token(db, user),
+                    "medical_document_ids": profile_data['medical_records']['document_ids'],
                     "duration_months": job.duration_months,
                     "expected_active_plan_id": str(actual_active_id) if actual_active_id else None,
                     "checkin_count": job.checkin_count,

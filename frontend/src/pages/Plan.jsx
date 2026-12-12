@@ -1,4 +1,5 @@
 import TrainingProgressSummary from '../components/TrainingProgressSummary.jsx';
+import { PLAN_GENERATION_MESSAGE } from '../lib/planStatus.js';
 import TrainingEntry from '../components/TrainingEntry.jsx';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useRef, useState } from 'react';
@@ -797,7 +798,7 @@ function GenerateButton({ primary, loading, onClick, children }) {
     >
       {loading ? (
         <>
-          <RefreshCw size={16} className="animate-spin" />{tr("AI đang tạo lộ trình, bạn có thể chờ hoặc quay lại sau…")}{' '}</>
+          <RefreshCw size={16} className="animate-spin" />{tr(PLAN_GENERATION_MESSAGE)}{' '}</>
       ) : (
         <>
           <RefreshCw size={16} />

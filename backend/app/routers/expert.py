@@ -1,8 +1,10 @@
 import logging
 import re
 import unicodedata
+import hashlib
+from types import SimpleNamespace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 from pydantic import BaseModel, Field
 
@@ -943,6 +945,120 @@ def list_medical_reviews(
     return out
 
 
+class MedicalAssistanceIn(BaseModel):
+    document_ids: list[UUID] = Field(min_length=1,max_length=3)
+    language: str = Field(default='vi',pattern='^(vi|en|zh)$')
+
+
+@router.post('/medical-reviews/{review_id}/ai-assistance')
+def assist_medical_review(review_id: UUID, payload: MedicalAssistanceIn,
+                          db: Session = Depends(get_db), actor: User = expert_only):
+    from app.services import medical_review_ai
+    review=db.get(MedicalReview,review_id)
+    if not review: raise HTTPException(404,'Không tìm thấy hồ sơ duyệt.')
+    if review.status not in ('PENDING','NEED_MORE_INFO'):
+        raise HTTPException(409,'Hồ sơ đã có quyết định. Gợi ý AI chỉ hỗ trợ trong lúc kiểm duyệt.')
+    if not consent.has_consent(db,review.user_id,'MEDICAL_REVIEW'):
+        raise HTTPException(403,'Người dùng chưa cấp hoặc đã rút đồng ý duyệt hồ sơ.')
+    available={d.id:d for d in medical_documents.documents_for_review(db,review)}
+    ids=list(dict.fromkeys(payload.document_ids))
+    if any(identity not in available for identity in ids):
+        raise HTTPException(404,'Tệp không thuộc bộ tài liệu được phép xem của hồ sơ này.')
+    if any(not available[identity].is_active for identity in ids):
+        raise HTTPException(422, 'Tài liệu đã ngừng áp dụng; hãy chọn lại hồ sơ đang áp dụng.')
+    selected=[SimpleNamespace(id=identity,mime_type=available[identity].mime_type,content=bytes(available[identity].content)) for identity in ids]
+    fingerprints={str(d.id):hashlib.sha256(d.content).hexdigest() for d in selected}
+    owner=db.get(User,review.user_id)
+    summary=_anonymized_health_summary(owner)
+    from app.services import medical_records
+    summary['current_plan'] = medical_records.current_plan(db, owner)
+    summary['existing_directive'] = getattr(plan_access.valid_active_directive(db, owner.id), 'guideline_notes', None)
+    records_version = medical_records.version_token(db, owner)
+    plan_version = (summary['current_plan'] or {}).get('version')
+    original_status=review.status
+    db.rollback()
+    result=medical_review_ai.analyze(selected,summary,payload.language)
+    db.expire_all()
+    review=db.get(MedicalReview,review_id)
+    if not review or review.status != original_status:
+        raise HTTPException(409,'Hồ sơ vừa thay đổi. Hãy mở lại trước khi dùng gợi ý.')
+    if not consent.has_consent(db,review.user_id,'MEDICAL_REVIEW'):
+        raise HTTPException(403,'Người dùng đã rút đồng ý trong lúc AI xử lý; kết quả không được cung cấp.')
+    latest={d.id:d for d in medical_documents.documents_for_review(db,review)}
+    owner = db.get(User, review.user_id)
+    if medical_records.version_token(db, owner) != records_version or (medical_records.current_plan(db, owner) or {}).get('version') != plan_version:
+        raise HTTPException(409, 'Hồ sơ hoặc lộ trình vừa thay đổi. Hãy đọc và đối chiếu lại.')
+    if any(identity not in latest or hashlib.sha256(bytes(latest[identity].content)).hexdigest()!=fingerprints[str(identity)] for identity in ids):
+        raise HTTPException(409,'Tài liệu đã thay đổi. Cần đọc lại bản gốc mới nhất.')
+    write_audit(db,actor.id,'AI_ASSIST_MEDICAL_REVIEW','medical_reviews',str(review.id),after={'document_count':len(ids)})
+    db.commit()
+    return result
+
+
+class RecordConflictIn(BaseModel):
+    item_id: str = Field(max_length=120)
+    reason: str = Field(min_length=1, max_length=1000, pattern=r'\S')
+
+
+class RecordAssessmentIn(BaseModel):
+    document_ids: list[UUID] = Field(min_length=1, max_length=20)
+    documents_verified: bool
+    plan_version: str | None = None
+    records_version: str = Field(min_length=64, max_length=64)
+    suitability: Literal['NO_PLAN', 'FIT', 'ADJUST', 'CONFLICT']
+    nutrition_notes: str = Field(min_length=1, max_length=2000, pattern=r'\S')
+    exercise_notes: str = Field(min_length=1, max_length=2000, pattern=r'\S')
+    conflicts: list[RecordConflictIn] = Field(default_factory=list, max_length=20)
+
+
+@router.get('/medical-reviews/{review_id}/assessment-context')
+def record_assessment_context(review_id: UUID, db: Session = Depends(get_db), actor: User = expert_only):
+    from app.services import medical_records
+    review = db.get(MedicalReview, review_id)
+    if not review: raise HTTPException(404, 'Không tìm thấy hồ sơ.')
+    if not consent.has_consent(db, review.user_id, 'MEDICAL_REVIEW'): raise HTTPException(403, 'Chưa có đồng ý xem hồ sơ.')
+    owner = db.get(User, review.user_id)
+    return {'current_plan': medical_records.current_plan(db, owner), 'assessment': review.document_assessment,
+            'records_version': medical_records.version_token(db, owner)}
+
+
+@router.put('/medical-reviews/{review_id}/assessment')
+def publish_record_assessment(review_id: UUID, payload: RecordAssessmentIn, db: Session = Depends(get_db), actor: User = expert_only):
+    from app.services import medical_records
+    meta = db.get(MedicalReview, review_id)
+    if not meta: raise HTTPException(404, 'Không tìm thấy hồ sơ.')
+    if meta.user_id == actor.id: raise HTTPException(403, 'Không tự xác nhận hồ sơ của mình.')
+    owner = db.query(User).filter(User.id == meta.user_id).with_for_update(of=User).one()
+    review = db.query(MedicalReview).filter(MedicalReview.id == review_id).with_for_update().one()
+    if not consent.has_consent(db, owner.id, 'MEDICAL_REVIEW'): raise HTTPException(403, 'Người dùng đã rút đồng ý xem hồ sơ.')
+    if review.status not in ('PENDING', 'NEED_MORE_INFO'): raise HTTPException(409, 'Hồ sơ đã được xử lý; hãy mở yêu cầu mới.')
+    available = {d.id: d for d in medical_documents.documents_for_review(db, review)}
+    if medical_records.version_token(db, owner) != payload.records_version or set(payload.document_ids) != {identity for identity, doc in available.items() if doc.is_active}:
+        raise HTTPException(409, 'Bộ hồ sơ đã thay đổi. Hãy mở lại và đối chiếu đủ tài liệu đang áp dụng.')
+    if any(identity not in available or not available[identity].is_active for identity in payload.document_ids):
+        raise HTTPException(409, 'Tài liệu không thuộc hồ sơ hoặc đã ngừng áp dụng.')
+    if not payload.documents_verified: raise HTTPException(422, 'Expert cần đối chiếu bản gốc trước khi công bố.')
+    current = medical_records.current_plan(db, owner)
+    if payload.plan_version != (current or {}).get('version'): raise HTTPException(409, 'Lộ trình vừa thay đổi; cần đánh giá lại.')
+    if (current is None) != (payload.suitability == 'NO_PLAN'): raise HTTPException(422, 'Mức phù hợp không khớp trạng thái lộ trình.')
+    inventory = {item['item_id']: item for item in (current or {}).get('items', [])}
+    if any(item.item_id not in inventory for item in payload.conflicts): raise HTTPException(422, 'Món ăn hoặc bài tập không thuộc lộ trình hiện tại.')
+    if payload.suitability == 'CONFLICT' and not payload.conflicts: raise HTTPException(422, 'Cần chỉ rõ món ăn hoặc bài tập mâu thuẫn.')
+    if payload.suitability in ('FIT', 'NO_PLAN') and payload.conflicts: raise HTTPException(422, 'Mức phù hợp không khớp danh sách mâu thuẫn.')
+    now = datetime.now(timezone.utc)
+    review.document_assessment = {'document_ids': [str(identity) for identity in payload.document_ids],
+        'nutrition_notes': payload.nutrition_notes.strip(), 'exercise_notes': payload.exercise_notes.strip(),
+        'suitability': payload.suitability, 'plan_id': (current or {}).get('id'), 'plan_version': payload.plan_version,
+        'conflicts': [{**inventory[item.item_id], 'reason': item.reason} for item in payload.conflicts],
+        'published_at': now.isoformat()}
+    if review.trigger_type == 'DOCUMENT_UPLOAD' and not plan_access.is_under_medical_control(db, owner):
+        # Đánh giá tham khảo mục tiêu thường không phát hành/hủy chỉ định.
+        review.status = 'CLEARED'; review.reviewed_by = actor.id; review.reviewed_at = now
+    write_audit(db, actor.id, 'PUBLISH_MEDICAL_ASSESSMENT', 'medical_reviews', str(review.id), after={'document_count': len(payload.document_ids)})
+    db.commit()
+    return review.document_assessment
+
+
 @router.get("/medical-reviews/{review_id}", response_model=ExpertMedicalReviewDetailOut)
 def get_medical_review_detail(
     review_id: UUID,
@@ -1003,6 +1119,7 @@ def get_medical_review_detail(
     db.commit()
 
     return ExpertMedicalReviewDetailOut(
+        document_assessment=rev.document_assessment or {},
         id=rev.id,  # type: ignore[arg-type]
         trigger_type=str(rev.trigger_type),
         pending_triggers=list(rev.pending_triggers or []),
@@ -1554,6 +1671,9 @@ def approve_expert_plan_review(
         raise HTTPException(422, f"Lộ trình chưa đạt kiểm tra an toàn Backend: {msg}")
 
     cfg = (plan.content or {}).get('program_config') or {}
+    from app.services import medical_records
+    if cfg.get('medical_records_version') and cfg['medical_records_version'] != medical_records.version_token(db, owner):
+        raise HTTPException(409, 'Hồ sơ tham khảo vừa thay đổi. Cần tạo lại bản nháp trước khi duyệt.')
     active = db.query(NutritionPlan).filter(NutritionPlan.user_id == owner.id, NutritionPlan.status == 'ACTIVE').first()
     if 'expected_active_plan_id' in cfg and str(active.id if active else None) != str(cfg['expected_active_plan_id']):
         raise HTTPException(409, 'Lộ trình đang chạy đã thay đổi. Cần tạo lại bản nháp.')

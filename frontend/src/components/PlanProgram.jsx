@@ -1,4 +1,5 @@
 import TrainingTotals from './TrainingTotals.jsx';
+import { PLAN_GENERATION_MESSAGE, PLAN_PENDING_MESSAGE } from '../lib/planStatus.js';
 import TrainingEnergy from './TrainingEnergy.jsx';
 import TrainingProgressSummary from './TrainingProgressSummary.jsx';
 import { withTraining } from '../lib/trainingProgress.js';
@@ -176,6 +177,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [missingItems, setMissingItems] = useState(null);
   const [mealSwap, setMealSwap] = useState(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [medicalDocuments, setMedicalDocuments] = useState([]);
+  const [selectedMedicalIds, setSelectedMedicalIds] = useState([]);
   const [generatorBusy, setGeneratorBusy] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [extendMonths, setExtendMonths] = useState(1);
@@ -291,11 +294,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       }
       if (generationRun.current !== runId) return;
       if (job.status !== 'DONE') throw new Error(job.error_message || job.error || tr("Không thể tạo lộ trình"));
+      window.dispatchEvent(new Event('plan-history-changed'));
       removeStorage(PLAN_JOB_KEY);
       if (job.plan_status === 'PENDING_EXPERT_REVIEW') {
         await Promise.all([fetchPlan(), fetchMedicalStatus(), fetchHistory()]);
         setError(null);
-        showToast(tr("AI đã tạo lộ trình nháp và gửi chuyên viên kiểm tra cấp 2 trước khi kích hoạt."));
+        showToast(tr(PLAN_PENDING_MESSAGE));
         return;
       }
       const newPlan = await api.activePlan();
@@ -383,7 +387,9 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     setGeneratorBusy(true);
     setError(null);
     try {
-      const me = await api.me();
+      const [me, documents] = await Promise.all([api.me(), api.medicalDocuments()]);
+      setMedicalDocuments(documents);
+      setSelectedMedicalIds(documents.filter(d => d.is_active !== false).map(d => d.id));
       const height = me.profile?.height_cm ?? '';
       const weight = me.profile?.weight_kg ?? '';
       const goal = me.profile?.goal ?? 'MAINTAIN';
@@ -410,6 +416,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     try {
       const replacingActive = plan?.status === 'ACTIVE';
       const job = await api.generatePlan({
+        medical_document_ids: selectedMedicalIds,
         height_cm: Number(generatorForm.height_cm),
         weight_kg: Number(generatorForm.weight_kg),
         duration_months: Number(generatorForm.duration_months),
@@ -882,7 +889,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         </section>
       ) : plan.pending_review ? (
         <section role="status" className="space-y-3 rounded-md bg-paper-2 p-6">
-          <h2 className="font-bold text-lg">Lộ trình đang chờ Expert duyệt</h2>
+          <h2 className="font-bold text-lg">{tr(PLAN_PENDING_MESSAGE)}</h2>
           <p>AI đã tạo bản nháp. Thực đơn và lịch check-in chỉ được áp dụng sau khi chuyên gia phê duyệt.</p>
           <button className="underline" onClick={() => window.location.reload()}>Kiểm tra trạng thái duyệt</button>
         </section>
@@ -1230,6 +1237,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         )}
       >
         <div className="space-y-4">
+          {medicalDocuments.length > 0 && <fieldset disabled={generatorBusy} className="space-y-3 rounded-lg border border-rule-2 bg-accent-soft p-4 text-sm">
+            <legend className="font-semibold">{tr('Tham khảo hồ sơ y tế')}</legend>
+            <p>{tr('Bạn đang có hồ sơ y tế, bạn có muốn sử dụng để tham khảo khi tạo lộ trình không?')}</p>
+            <p className="text-xs text-ink-2">{tr('Chọn hồ sơ đang áp dụng; bỏ chọn để tạm ngưng tham khảo. Chỉ định y tế còn hiệu lực vẫn được giữ.')}</p>
+            {medicalDocuments.map((doc,index) => <label key={doc.id} className="flex items-start gap-2"><input type="checkbox" checked={selectedMedicalIds.includes(doc.id)} onChange={e => setSelectedMedicalIds(ids => e.target.checked ? [...ids,doc.id] : ids.filter(id => id!==doc.id))} /><span>{tr('Tệp')} {index+1} · {new Date(doc.created_at).toLocaleDateString('vi-VN')} · {tr(selectedMedicalIds.includes(doc.id) ? 'Đang áp dụng' : 'Ngừng áp dụng')}</span></label>)}
+          </fieldset>}
           {plan?.status === 'ACTIVE' && (
             <p className="rounded-sm bg-warning-soft px-3 py-2 text-warning-strong">{tr("Chương trình hiện tại tiếp tục được áp dụng. Bản nháp AI chỉ thay thế chương trình này sau khi Expert phê duyệt.")}{' '}</p>
           )}
@@ -1661,7 +1674,7 @@ function GenerateButton({ primary, loading, onClick, children }) {
         primary ? 'bg-accent-strong text-accent-ink' : 'bg-paper-2 text-accent-strong hover:bg-accent-soft',
       ].join(' ')}>
       {loading ? <RefreshCw size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-      {loading ? tr("AI đang tạo lộ trình…") : children}
+      {loading ? tr(PLAN_GENERATION_MESSAGE) : children}
     </button>
   );
 }
@@ -1728,7 +1741,7 @@ export function MedicalReviewBanner({
       {pendingExpert && (
         <div className="space-y-1 rounded-sm border border-info/30 bg-paper-2 p-3 text-sm text-ink">
           <p className="font-semibold text-info">
-            AI đã tạo xong lộ trình nháp ({pendingExpert.days_count} ngày · {pendingExpert.daily_kcal_target} kcal/ngày) và đang gửi chuyên viên kiểm tra cấp 2 trước khi kích hoạt cho bạn.
+            {tr(PLAN_PENDING_MESSAGE)} ({pendingExpert.days_count} {tr('ngày')} · {pendingExpert.daily_kcal_target} kcal/{tr('ngày')})
           </p>
           {pendingExpert.expert_review_note && (
             <p className="text-xs text-ink-2">

@@ -43,7 +43,7 @@ const baseNav = [
   { to: '/diary', label: 'Nhật ký', icon: NotebookPen, roles: ['USER'] },
   { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER'] },
   { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER'], badge: 'AI' },
-  { to: '/articles', label: 'Kho bài viết', icon: BookOpen, roles: ['USER', 'EXPERT'] },
+  { to: '/articles', label: 'Bài viết đã được công bố', icon: BookOpen, roles: ['USER', 'EXPERT'] },
   { to: '/expert/review', label: 'Tạo tài liệu', icon: FileCheck, roles: ['EXPERT'] },
   { to: '/expert/library', label: 'Kho tài liệu', icon: BookOpen, roles: ['EXPERT'] },
   { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT'] },
@@ -136,7 +136,7 @@ function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('nutri_sidebar_collapsed') === 'true');
   const { pathname } = useLocation();
-  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Kho bài viết' : pathname === '/profile' ? 'Cài đặt' : pathname === '/plan/history' ? 'Lộ trình' : 'HealthyRoute');
+  const pageLabel = nav.find(item => item.to === pathname)?.label || (pathname.startsWith('/articles/') ? 'Bài viết đã được công bố' : pathname === '/profile' ? 'Cài đặt' : pathname === '/plan/history' ? 'Lộ trình' : 'HealthyRoute');
   useEffect(() => { localStorage.setItem('nutri_sidebar_collapsed', String(collapsed)); }, [collapsed]);
   // Người dùng vào một mục riêng thì ẩn menu cho rộng chỗ; nút trên thanh đầu trang mở lại tạm thời
   const isUser = role === 'USER';

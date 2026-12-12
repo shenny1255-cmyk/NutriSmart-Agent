@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def _ensure_auth_schema() -> None:
-    """Dùng cùng SQL migration để tránh schema khởi động lệch schema triển khai."""
+    """Dùng cùng SQL migration, gồm 66 (hồ sơ áp dụng/đánh giá), để schema khởi động khớp triển khai."""
     from pathlib import Path
     from sqlalchemy import text
     from app.database import engine

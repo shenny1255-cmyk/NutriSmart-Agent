@@ -545,6 +545,7 @@ class UserProfileUpdateIn(BaseModel):
 
 # ---------- Tạo chương trình dinh dưỡng ----------
 class PlanGenerateIn(BaseModel):
+    medical_document_ids: list[UUID] | None = Field(default=None, max_length=20)
     height_cm: float = Field(gt=50, lt=250, allow_inf_nan=False)
     weight_kg: float = Field(ge=20, le=300, allow_inf_nan=False)
     duration_months: int = Field(default=3, ge=1, le=12)
@@ -1392,6 +1393,7 @@ class ExpertMedicalReviewListOut(BaseModel):
 
 
 class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
+    document_assessment: dict[str, Any] = Field(default_factory=dict)
     needs_medical_review: bool = True
     gender: str | None = None
     age_range: str | None = None

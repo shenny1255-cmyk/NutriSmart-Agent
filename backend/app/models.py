@@ -699,6 +699,7 @@ class MedicalReview(Base):
     user_submitted       = Column(JSONB, nullable=False, default=dict, server_default="'{}'::jsonb")
     status: str          = Column(String(20), nullable=False, default="PENDING")  # type: ignore
     submitted_hash: str  = Column(String(64), nullable=False)  # type: ignore
+    document_assessment = Column(JSONB, nullable=False, default=dict, server_default="'{}'::jsonb")
     directive_id         = Column(UUID(as_uuid=True), ForeignKey("medical_nutrition_directives.id", ondelete="SET NULL"))
     reviewer_note: str | None = Column(Text)  # type: ignore
     reviewed_by          = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
@@ -717,4 +718,5 @@ class MedicalAttachment(Base):
     content = Column(LargeBinary, nullable=False)
     extraction = Column(JSONB, nullable=False, default=list)
     extraction_status = Column(String(24), nullable=False, default="UPLOADED")
+    is_active = Column(Boolean, nullable=False, default=True, server_default="true")
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -91,7 +91,7 @@ export default function ArticleDetail() {
           className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold text-ink-2 hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
         >
           <ArrowLeft size={16} />
-          {tr("Kho bài viết")}
+          {tr("Bài viết đã được công bố")}
         </Link>
         {article && (
           <div role="group" aria-label={tr("Cỡ chữ")} className="flex items-center gap-1 rounded-md bg-paper-2 p-1 shadow-hairline">

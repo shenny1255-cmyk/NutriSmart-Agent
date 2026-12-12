@@ -92,7 +92,7 @@ export default function SourceButton({ sourceId, label = 'Xem nguồn', classNam
         footer={<>
           {source?.article_id && (
             <Btn variant="secondary" size="md" onClick={openInArticles}>
-              Xem trong Kho bài viết
+              Xem bài viết đã được công bố
             </Btn>
           )}
           <Btn variant="primary" size="md" onClick={() => setOpen(false)}>Đóng</Btn>

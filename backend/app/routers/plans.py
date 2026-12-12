@@ -720,7 +720,12 @@ def generate_plan(
                                      + " ".join(risk["messages"]))
         risk_level = risk["level"]
 
+    from app.services import medical_records
+    if hasattr(db, 'query'):
+        medical_records.select_documents(db, user, payload.medical_document_ids)
     target, profile_snapshot = _save_generation_metrics(db, user, payload)
+    if hasattr(db, 'query'):
+        profile_snapshot['medical_records'] = medical_records.reference_context(db, user)
     try:
         job = plan_jobs.enqueue(
             user.id,
