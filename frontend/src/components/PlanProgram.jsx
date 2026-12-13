@@ -19,6 +19,7 @@ import { api } from '../lib/api.js';
 import { planDayIndex } from '../lib/planCalendar.js';
 import { localizeFoodName, localizePlanText } from '../lib/planText.js';
 import PlanDailyNutrition from './PlanDailyNutrition.jsx';
+import PlanHealthSetup from './PlanHealthSetup.jsx';
 import PlanMealSwap, { PlanMealImage, PlanMealNutrition } from './PlanMealSwap.jsx';
 import PlanSnacks from './PlanSnacks.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
@@ -185,6 +186,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [extending, setExtending] = useState(false);
   const [profileWeight, setProfileWeight] = useState(null);
   const [profileGoal, setProfileGoal] = useState('MAINTAIN');
+  const [healthForm,setHealthForm] = useState(null), [healthConfirmed,setHealthConfirmed] = useState(false);
+  const [healthCatalog,setHealthCatalog] = useState({conditions:[],allergens:[]});
+  const healthOriginal = useRef('');
+  const [planMedicalConsent,setPlanMedicalConsent] = useState(false);
   const [medicalStatus, setMedicalStatus] = useState(null);
   const [medicalNote, setMedicalNote] = useState('');
   const [medicalBusy, setMedicalBusy] = useState(false);
@@ -387,7 +392,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     setGeneratorBusy(true);
     setError(null);
     try {
-      const [me, documents] = await Promise.all([api.me(), api.medicalDocuments()]);
+      const [me, documents, conditions, allergens, status] = await Promise.all([api.me(), api.medicalDocuments(),api.conditions(),api.allergens(),api.medicalStatus()]);
+      const profile=me.profile || {};
+      const setup={goal:profile.goal || 'MAINTAIN',condition_ids:(profile.conditions || []).map(c=>c.id),allergen_ids:(profile.allergens || []).map(a=>a.id),custom_conditions:profile.custom_conditions || [],custom_allergens:profile.custom_allergens || []};
+      setHealthForm(setup); healthOriginal.current=JSON.stringify(setup);setHealthConfirmed(false);
+      setHealthCatalog({conditions,allergens});setPlanMedicalConsent(Boolean(status.has_medical_review_consent));
       setMedicalDocuments(documents);
       setSelectedMedicalIds(documents.filter(d => d.is_active !== false).map(d => d.id));
       const height = me.profile?.height_cm ?? '';
@@ -411,9 +420,23 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   }
 
   async function submitGenerator() {
+    if (!healthConfirmed) return;
     setGeneratorBusy(true);
     setError(null);
     try {
+      if (profileGoal === 'MEDICAL' && (!planMedicalConsent || !medicalDocuments.length)) {
+        throw new Error(tr('Cần tải hồ sơ y tế và đồng ý cho Expert xem trước khi chọn chỉ định y tế.'));
+      }
+      if (JSON.stringify(healthForm) !== healthOriginal.current) {
+        if (profileGoal === 'MEDICAL') await api.updateConsent('MEDICAL_REVIEW',true,'PLAN');
+        await api.updateProfile(healthForm);
+        healthOriginal.current=JSON.stringify(healthForm);
+        const status=await api.medicalStatus();setMedicalStatus(status);
+        if (status.access?.can_generate === false) {
+          setGeneratorOpen(false);await fetchPlan();showToast(status.access.message || tr('Hồ sơ đang chờ Expert duyệt.'));
+          return;
+        }
+      }
       const replacingActive = plan?.status === 'ACTIVE';
       const job = await api.generatePlan({
         medical_document_ids: selectedMedicalIds,
@@ -674,12 +697,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      api.goalRisk({ current_weight_kg: weight, target_weight_kg: targetWeight, goal_weeks: goalWeeks, ...(heightValid ? { height_cm: height } : {}) })
+      api.goalRisk({ goal:profileGoal, current_weight_kg: weight, target_weight_kg: targetWeight, goal_weeks: goalWeeks, ...(heightValid ? { height_cm: height } : {}) })
         .then((res) => { if (!cancelled) { setRiskResult(res); setRiskError(''); } })
         .catch((e) => { if (!cancelled) { setRiskResult(null); setRiskError(e.message); } });
     }, 300);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [generatorOpen, usesTarget, weight, weightValid, targetWeight, goalWeeks, height, heightValid]);
+  }, [generatorOpen, profileGoal, usesTarget, weight, weightValid, targetWeight, goalWeeks, height, heightValid]);
   function setGoalWeeks(value) {
     const weeks = Math.max(1, Math.min(52, Number(value) || 1));
     const months = Math.max(1, Math.min(12, Math.ceil(weeks * 7 / 30)));
@@ -1231,12 +1254,14 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         footer={(
           <>
             <Btn variant="ghost" disabled={generatorBusy} onClick={() => setGeneratorOpen(false)}>{tr("Hủy")}</Btn>
-            <Btn variant="primary" disabled={generatorBusy || !generatorValid || riskBlocked} onClick={submitGenerator}>
+            <Btn variant="primary" disabled={generatorBusy || !generatorValid || riskBlocked || !healthConfirmed || (profileGoal === 'MEDICAL' && (!planMedicalConsent || !medicalDocuments.length))} onClick={submitGenerator}>
               {generatorBusy ? <RefreshCw size={15} className="animate-spin" /> : <CalendarClock size={15} />}{tr("Xác nhận tạo")}{' '}</Btn>
           </>
         )}
       >
         <div className="space-y-4">
+          {healthForm && <PlanHealthSetup value={healthForm} onChange={value=>{setHealthForm(value);if(value.goal!==profileGoal)setRiskResult(null);setProfileGoal(value.goal);setGeneratorForm(f=>({...f,accept_risk:false}));}} conditions={healthCatalog.conditions} allergens={healthCatalog.allergens} disabled={generatorBusy} lockedGoal={plan?.status === 'ACTIVE'} confirmed={healthConfirmed} onConfirmed={setHealthConfirmed} />}
+          {profileGoal === 'MEDICAL' && <div className="space-y-2 rounded-lg bg-accent-soft p-4 text-sm"><Link to="/medical-documents" className="font-semibold underline">{tr('Tải và kiểm tra hồ sơ y tế')}</Link><label className="flex gap-2"><input type="checkbox" checked={planMedicalConsent} onChange={e=>setPlanMedicalConsent(e.target.checked)} />{tr('Tôi đồng ý cho Expert xem hồ sơ y tế để lập lộ trình.')}</label><p>{tr('Cần tải hồ sơ y tế và đồng ý cho Expert xem trước khi chọn chỉ định y tế.')}</p></div>}
           {medicalDocuments.length > 0 && <fieldset disabled={generatorBusy} className="space-y-3 rounded-lg border border-rule-2 bg-accent-soft p-4 text-sm">
             <legend className="font-semibold">{tr('Tham khảo hồ sơ y tế')}</legend>
             <p>{tr('Bạn đang có hồ sơ y tế, bạn có muốn sử dụng để tham khảo khi tạo lộ trình không?')}</p>

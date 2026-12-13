@@ -5,6 +5,15 @@ import { useMachineNames } from './machineNames.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
+  'Đăng ký và xác thực thành công. Vui lòng đăng nhập để tiếp tục.':['Registration and verification succeeded. Sign in to continue.','注册和验证成功，请登录继续。'],
+  'Tài khoản đã tồn tại. Vui lòng đăng nhập.':['This account already exists. Please sign in.','账户已存在，请登录。'],
+  'Mục tiêu, bệnh nền và dị ứng':['Goal, conditions and allergies','目标、疾病与过敏'],
+  'Tôi đã kiểm tra mục tiêu, bệnh nền và dị ứng. Để trống danh sách nếu không có.':['I checked my goal, conditions and allergies. Empty lists mean none.','我已核对目标、疾病和过敏信息；无相关情况时留空。'],
+  'Tải và kiểm tra hồ sơ y tế':['Upload and check medical records','上传并核对医疗档案'],
+  'Tôi đồng ý cho Expert xem hồ sơ y tế để lập lộ trình.':['I consent to Expert review of my medical records for this plan.','我同意专家查看医疗档案以制定计划。'],
+  'Cần tải hồ sơ y tế và đồng ý cho Expert xem trước khi chọn chỉ định y tế.':['Upload medical records and consent to Expert review before selecting medical guidance.','选择按医嘱目标前，请上传医疗档案并同意专家审核。'],
+  'Hồ sơ đang chờ Expert duyệt.':['Records are awaiting Expert review.','档案正在等待专家审核。'],
+  'Tài liệu tải lên không phải hồ sơ y tế hợp lệ':['The uploaded document is not a valid medical record','上传的文件不是有效医疗档案'],
   'Bài viết đã được công bố': ['Published articles','已发布文章'],
   'Tài liệu': ['Documents','资料'],
   'Lộ trình đang chờ duyệt': ['Plan awaiting review','计划等待审核'],

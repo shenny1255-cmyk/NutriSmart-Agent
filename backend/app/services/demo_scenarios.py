@@ -68,7 +68,7 @@ DEMO_ACCOUNTS: list[dict[str, str]] = [
         "password": DEMO_PASSWORD,
         "role": "USER",
         "full_name": "Nguyễn Văn An",
-        "scenario": "Lộ trình 30 ngày đã hoàn thành (đủ 30 ngày log + 2 check-in) & lộ trình đang chạy 3 ngày đã tick",
+        "scenario": "Lộ trình 30 ngày hoàn thành & chương trình đang chạy có 3 ngày hoàn thành, đủ 7 ngày nhật ký và check-in đến hạn hôm nay",
     },
     {
         "email": "bobua@nutrismart.vn",
@@ -407,11 +407,11 @@ def seed_all_demo_scenarios(db: Session) -> dict[str, Any]:
         extra_records.append(UserAllergen(user_id=admin_u.id, allergen_id=1))
     db.add_all(extra_records)
 
-    # Gom toàn bộ BodyMetricHistory (34 ngày cho 30ngay, 7 ngày cho demo/bobua/choduyet, 2 ngày cho taikhoanmoi)
+    # Gom toàn bộ BodyMetricHistory (38 ngày cho 30ngay, 7 ngày cho demo/bobua/choduyet, 2 ngày cho taikhoanmoi)
     body_metrics_rows: list[BodyMetricHistory] = [
         *_build_body_metrics_rows(admin_u.id, today, height_cm=170.0, start_weight_kg=68.6, days=7, step_kg=-0.1),
         BodyMetricHistory(user_id=expert_u.id, recorded_at=today, height_cm=172.0, weight_kg=67.0),
-        *_build_body_metrics_rows(u30.id, today, height_cm=173.0, start_weight_kg=78.0, days=34, step_kg=-0.1),
+        *_build_body_metrics_rows(u30.id, today, height_cm=173.0, start_weight_kg=78.0, days=38, step_kg=-0.1),
         *_build_body_metrics_rows(u_bobua.id, today, height_cm=160.0, start_weight_kg=62.2, days=7, step_kg=-0.05),
         *_build_body_metrics_rows(u_pend.id, today, height_cm=168.0, start_weight_kg=74.6, days=7, step_kg=-0.1),
         *_build_body_metrics_rows(u_new.id, today, height_cm=162.0, start_weight_kg=54.1, days=2, step_kg=-0.1),
@@ -443,8 +443,8 @@ def seed_all_demo_scenarios(db: Session) -> dict[str, Any]:
     # 3. 30ngay@nutrismart.vn: Lộ trình 30 ngày COMPLETED + Lộ trình ACTIVE đã tick 3 ngày đầu
     u30_content = _validated_content(db, u30, u30_target, 75.0, exercises_catalog)
     u30_days = u30_content["days"]
-    old_start = today - timedelta(days=33)
-    old_end = today - timedelta(days=4)
+    old_start = today - timedelta(days=37)
+    old_end = today - timedelta(days=8)
 
     u30_old_plan = NutritionPlan(
         id=uuid.uuid4(), user_id=u30.id, version=1,
@@ -527,7 +527,7 @@ def seed_all_demo_scenarios(db: Session) -> dict[str, Any]:
             kcal_delta=((offset % 5) - 2) * 18.0, steps=6200 + (offset % 6) * 450,
         )
 
-    u30_active_start = today - timedelta(days=3)
+    u30_active_start = today - timedelta(days=7)
     u30_active_plan = NutritionPlan(
         user_id=u30.id, version=2, start_date=u30_active_start, end_date=u30_active_start + timedelta(days=55),
         daily_kcal_target=u30_target, goal="LOSE_WEIGHT",
@@ -540,7 +540,15 @@ def seed_all_demo_scenarios(db: Session) -> dict[str, Any]:
         db, u30, u30_active_plan, today=u30_active_start, duration_months=2,
         baseline_weight_kg=75.0, target_weight_kg=70.0, goal_weeks=8, goal_risk_level=u30_risk,
     )
-    for offset in range(3):
+    u30_active_series = db.get(PlanCheckinSeries, u30_active_checkin.series_id)
+    u30_active_series.period_days = [7, 14, 14, 14, 7]
+    u30_active_checkin.period_end = today - timedelta(days=1)
+    u30_active_checkin.due_date = today
+    u30_active_checkin.grace_until = today + timedelta(days=plan_checkin.GRACE_DAYS)
+    lo, hi = plan_checkin.expected_weight_range(75.0, 'LOSE_WEIGHT', 7)
+    u30_active_checkin.expected_weight_min_kg = lo
+    u30_active_checkin.expected_weight_max_kg = hi
+    for offset in range(7):
         p_date = u30_active_start + timedelta(days=offset)
         tpl_idx = offset % len(u30_days)
         prog_id = uuid.uuid4()
@@ -548,8 +556,8 @@ def seed_all_demo_scenarios(db: Session) -> dict[str, Any]:
             id=prog_id, user_id=u30.id, series_id=u30_active_checkin.series_id,
             checkin_id=u30_active_checkin.id, plan_id=u30_active_plan.id,
             progress_date=p_date, template_day_index=tpl_idx,
-            checked_items=["meal:0", "meal:1", "meal:2", "exercise"], skipped_items=[],
-            status="COMPLETED", completed_at=_vn_dt(p_date, 20, 30),
+            checked_items=["meal:0", "meal:1", "meal:2", "exercise"] if offset < 3 else ["meal:0", "meal:1"], skipped_items=[],
+            status="COMPLETED" if offset < 3 else "IN_PROGRESS", completed_at=_vn_dt(p_date, 20, 30) if offset < 3 else None,
         ))
         _append_plan_day_logs(
             meal_log_rows, activity_log_rows,

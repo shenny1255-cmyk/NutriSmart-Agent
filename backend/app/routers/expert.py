@@ -1175,7 +1175,10 @@ def decide_medical_review(
     if str(review.status) != "PENDING":
         raise HTTPException(409, "Yêu cầu duyệt này đã được xử lý trước đó.")
 
-    if not plan_access.is_under_medical_control(db, owner):
+    document_only_rejection = review.trigger_type == 'DOCUMENT_UPLOAD' and payload.decision == 'NEED_MORE_INFO' and payload.rejection_reason == 'INVALID_MEDICAL_DOCUMENT'
+    if payload.rejection_reason and payload.decision != 'NEED_MORE_INFO':
+        raise HTTPException(422, 'Lý do tài liệu không hợp lệ chỉ áp dụng khi yêu cầu bổ sung hồ sơ.')
+    if not plan_access.is_under_medical_control(db, owner) and not document_only_rejection:
         raise HTTPException(409, "Người dùng đã chuyển sang mục tiêu thường và không còn yêu cầu duyệt y tế. Vui lòng tải lại danh sách.")
 
     if not consent.has_consent(db, owner.id, "MEDICAL_REVIEW"):
@@ -1221,6 +1224,14 @@ def decide_medical_review(
         review.reviewed_by = actor.id  # type: ignore[assignment]
         review.reviewed_at = now  # type: ignore[assignment]
     elif decision == "NEED_MORE_INFO":
+        if payload.rejection_reason == 'INVALID_MEDICAL_DOCUMENT':
+            prefix = 'Tài liệu tải lên không phải hồ sơ y tế hợp lệ'
+            note_clean = note_clean if note_clean and note_clean.startswith(prefix) else prefix + (f'. {note_clean}' if note_clean else '')
+            review.user_submitted = {**(review.user_submitted or {}), 'document_rejection_reason': payload.rejection_reason}
+            # Không hủy nguồn đã duyệt từ các hồ sơ trước đó.
+            for document in documents:
+                if document.review_id is None or document.review_id == review.id:
+                    document.is_active = False
         if not note_clean:
             raise HTTPException(
                 422,

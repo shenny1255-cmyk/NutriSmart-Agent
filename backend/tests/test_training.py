@@ -35,14 +35,27 @@ def test_tang_huyet_ap_va_khop_bo_bai_rui_ro_va_khong_failure():
         assert all(s["rir"] != 0 for s in move["sets"])
 
 
-def test_bat_tap_ghi_hiep_hoan_thanh_vao_nhat_ky_roi_tat(ctx):
+def test_bat_tap_ghi_hiep_hoan_thanh_vao_nhat_ky_roi_tat(ctx, monkeypatch):
+    from datetime import datetime, time, timedelta
+    from app.routers import training as training_api
+    from app.services import plan_progress
+    # Fixture có bệnh nền: lịch có thể giảm còn 5 buổi. Cố định thứ Hai để kiểm tra ghi hiệp,
+    # không phụ thuộc hôm chạy test có rơi vào ngày nghỉ hay không.
+    current = plan_progress.today_vn()
+    monday = current - timedelta(days=current.weekday())
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            value = datetime.combine(monday, time(12), training_api._VN)
+            return value.astimezone(tz) if tz else value.replace(tzinfo=None)
+    monkeypatch.setattr(training_api, 'datetime', FixedDateTime)
     h = {"Authorization": f"Bearer {ctx['tok1']}"}
     client = TestClient(app)
     assert client.get("/api/v1/training", headers=h).json()["active"] is False
     r = client.put("/api/v1/training", headers=h, json={**BASE, "days_per_week": 7})
     assert r.status_code == 200, r.text
     today = r.json()["today"]
-    assert today, "lịch 7 buổi thì hôm nay phải có bài"
+    assert today, "thứ Hai trong lịch phải có bài"
     assert client.post("/api/v1/training/complete", headers=h).status_code == 422  # chưa tập hiệp nào
     first = today["exercises"][0]
     r = client.put("/api/v1/training/progress", headers=h, json={"exercise_id": first["id"], "sets_done": 99})
@@ -54,7 +67,7 @@ def test_bat_tap_ghi_hiep_hoan_thanh_vao_nhat_ky_roi_tat(ctx):
     done = client.post("/api/v1/training/complete", headers=h)
     assert done.status_code == 200 and done.json()["completed_today"] is True
     assert client.post("/api/v1/training/complete", headers=h).status_code == 409
-    names = [a for a in client.get("/api/v1/tracking/activities", headers=h).json()]
+    names = [a for a in client.get(f"/api/v1/tracking/activities?d={monday.isoformat()}", headers=h).json()]
     assert len(names) == 1 and names[0]["calories_burned"] >= 0
     assert client.delete("/api/v1/training", headers=h).status_code == 204
     assert client.get("/api/v1/training", headers=h).json()["active"] is False

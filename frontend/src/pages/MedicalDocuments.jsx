@@ -40,6 +40,7 @@ export default function MedicalDocuments() {
     <h1 className="font-display text-3xl font-bold">{t('title')}</h1><p>{t('intro')}</p>
     <p className="rounded-lg border border-rule-2 p-4 text-sm">{tr('Tài liệu được gửi ngay cho Expert sau khi tải lên. Bật/tắt chỉ thay đổi hồ sơ tham khảo, không hủy chỉ định y tế còn hiệu lực.')}</p>
     <p className="rounded-lg bg-accent-soft p-4 text-sm">{t('local')}</p>
+    {status?.latest_review?.status === 'NEED_MORE_INFO' && status.latest_review.reviewer_note && <Alert tone="warning">{status.latest_review.reviewer_note}</Alert>}
     {status && !expertFlow && status.latest_review?.status === 'PENDING' && <Alert tone="warning">{tr('Hồ sơ đang chờ Expert đánh giá tài liệu. Lộ trình mới vẫn cần được duyệt trước khi áp dụng.')}</Alert>}
     {status && expertFlow && <Card className="space-y-2 p-5"><h2 className="font-bold">{t('status')}</h2><p>{status.latest_review?.status || '—'}</p><p className="text-sm">{status.access?.message}</p>{['APPROVED', 'ADJUSTED'].includes(status.latest_review?.status) && <p>{t('ready')}</p>}{status.pending_expert_plan && <p className="font-semibold">{t('status')}: EXPERT / 2</p>}{job && <p>AI: {job.status} {job.error_message || ''}</p>}{status.latest_review?.user_submitted?.generation_error && <Alert tone="warning">{t('error')}</Alert>}<Link to="/plan" className="font-semibold text-accent-strong underline">{t('plan')}</Link></Card>}
     {error && <Alert>{error}</Alert>}{feedback && <Alert tone="success">{feedback}</Alert>}

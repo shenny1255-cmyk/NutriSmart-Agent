@@ -223,7 +223,7 @@ function CheckinBar({ period, today }) {
     title = left > 0 ? trf('Check-in mở ngày {0}', dm(opens)) : 'Check-in đang mở';
     text = left > 0
       ? trf('Còn {0} ngày. Ghi nhật ký đều để kết quả đủ tin cậy.', left)
-      : 'Hãy cập nhật cân nặng và cảm nhận ở khung theo dõi phía trên.';
+      : 'Hãy cập nhật cân nặng, mức vận động và mức tuân thủ ở khung theo dõi đợt.';
   } else if (period.state === 'done') {
     if (c?.status === 'COMPLETED') {
       tone = 'bg-accent-soft text-accent-strong';

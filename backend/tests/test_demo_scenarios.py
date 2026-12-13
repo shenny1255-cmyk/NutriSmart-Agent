@@ -122,8 +122,8 @@ def test_demo_seed_creates_all_scenarios_idempotently():
         u30_comp_series = db.query(PlanCheckinSeries).filter(
             PlanCheckinSeries.user_id == u30.id, PlanCheckinSeries.status == "COMPLETED"
         ).one()
-        assert u30_comp_series.started_at == today - timedelta(days=33)
-        assert u30_comp_series.planned_end_date == today - timedelta(days=4)
+        assert u30_comp_series.started_at == today - timedelta(days=37)
+        assert u30_comp_series.planned_end_date == today - timedelta(days=8)
         assert u30_comp_series.period_days == [15, 15]
 
         u30_comp_checkins = db.query(PlanCheckin).filter(
@@ -141,7 +141,7 @@ def test_demo_seed_creates_all_scenarios_idempotently():
         u30_act_series = db.query(PlanCheckinSeries).filter(
             PlanCheckinSeries.user_id == u30.id, PlanCheckinSeries.status == "ACTIVE"
         ).one()
-        assert u30_act_series.started_at == today - timedelta(days=3)
+        assert u30_act_series.started_at == today - timedelta(days=7)
         assert u30_act_series.target_weight_kg is not None
         assert u30_act_series.goal_weeks is not None
 
@@ -150,23 +150,28 @@ def test_demo_seed_creates_all_scenarios_idempotently():
             PlanDailyProgress.status == "COMPLETED",
         ).order_by(PlanDailyProgress.progress_date).all()
         assert [p.progress_date for p in u30_act_prog] == [
-            today - timedelta(days=3),
-            today - timedelta(days=2),
-            today - timedelta(days=1),
+            today - timedelta(days=7),
+            today - timedelta(days=6),
+            today - timedelta(days=5),
         ]
 
         u30_meal_dates = {
             row[0]
             for row in db.query(MealLog.log_date).filter(MealLog.user_id == u30.id).distinct().all()
         }
-        assert len(u30_meal_dates) >= 33
-        assert db.query(ActivityLog).filter(ActivityLog.user_id == u30.id).count() >= 33
+        assert len(u30_meal_dates) >= 37
+        assert db.query(ActivityLog).filter(ActivityLog.user_id == u30.id).count() >= 37
         u30_weights = db.query(BodyMetricHistory).filter(
             BodyMetricHistory.user_id == u30.id
         ).order_by(BodyMetricHistory.recorded_at).all()
-        assert len(u30_weights) >= 34
+        assert len(u30_weights) >= 38
         assert float(u30_weights[0].weight_kg or 0) == pytest.approx(78.0)
-        assert float(u30_weights[-1].weight_kg or 0) == pytest.approx(74.7)
+        assert float(u30_weights[-1].weight_kg or 0) == pytest.approx(74.3)
+        due = db.query(PlanCheckin).filter(PlanCheckin.series_id == u30_act_series.id, PlanCheckin.status == 'OPEN').one()
+        assert due.due_date == today
+        due_id = due.id
+        assert u30_act_series.period_days == [7,14,14,14,7]
+        assert {today-timedelta(days=i) for i in range(1,8)}.issubset(u30_meal_dates)
 
         # 4. Kiểm tra bobua@nutrismart.vn: lộ trình 14 ngày không hoàn hảo (ngày 7 là hôm nay)
         bobua_plan = db.query(NutritionPlan).filter(NutritionPlan.user_id == u_bobua.id).one()
@@ -248,3 +253,8 @@ def test_demo_seed_creates_all_scenarios_idempotently():
     assert r_sum.status_code == 200
     sum_rows = r_sum.json()
     assert sum(1 for row in sum_rows if row["kcal_intake"] > 0 and row["kcal_burned"] > 0) >= 29
+    # Nộp thật qua API với form rút gọn, không giả nhãn DUE hoặc bỏ qua lịch kỳ.
+    submitted = client.post(f'/api/v1/plans/checkins/{due_id}/submit',headers={'Authorization':f'Bearer {tok30}'},json={'actual_weight_kg':74.3,'actual_activity_level':3,'adherence_pct':80,'notes':'Kiểm thử demo đến hạn'})
+    assert submitted.status_code == 200,submitted.text
+    assert submitted.json()['status'] == 'COMPLETED'
+    assert submitted.json()['meal_log_days'] == 7

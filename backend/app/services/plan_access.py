@@ -162,6 +162,7 @@ def requires_expert_clearance(db: Session, user: User) -> bool:
         db.query(MedicalReview)
         .filter(
             MedicalReview.user_id == user.id,
+            ~((MedicalReview.trigger_type == 'DOCUMENT_UPLOAD') & MedicalReview.directive_id.is_(None) & (MedicalReview.status == 'NEED_MORE_INFO')),
             (MedicalReview.reviewed_at.isnot(None)
              | MedicalReview.reviewed_by.isnot(None)
              | MedicalReview.status.in_(("APPROVED", "ADJUSTED", "SEE_DOCTOR", "NEED_MORE_INFO", "CLEARED"))),

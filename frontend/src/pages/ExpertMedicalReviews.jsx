@@ -64,6 +64,7 @@ export default function ExpertMedicalReviews() {
   const mt = useMedicalCopy();
   const [documents, setDocuments] = useState([]);
   const [documentsVerified, setDocumentsVerified] = useState(false);
+  const [invalidDocument,setInvalidDocument] = useState(false);
   const { trAdmin, adminLocale } = useAdminTranslation();
   const [statusTab, setStatusTab] = useState('PENDING');
   const [items, setItems] = useState([]);
@@ -105,7 +106,7 @@ export default function ExpertMedicalReviews() {
 
   async function openDetail(id) {
     setSelectedId(id);
-    setDetailLoading(true); setDocuments([]); setDocumentsVerified(false);
+    setDetailLoading(true); setDocuments([]); setDocumentsVerified(false);setInvalidDocument(false);
     setError(null);
     setFeedback(null);
     try {
@@ -145,6 +146,7 @@ export default function ExpertMedicalReviews() {
     try {
       const kcalRaw = String(form.approved_kcal_target || '').trim();
       const payload = {
+        rejection_reason:invalidDocument ? 'INVALID_MEDICAL_DOCUMENT' : null,
         decision: form.decision,
         documents_verified: documentsVerified,
         document_ids: documents.map((doc) => doc.id),
@@ -323,6 +325,7 @@ export default function ExpertMedicalReviews() {
 
               <h3 className="font-display text-base font-bold text-ink">{mt('fileCount')} ({documents.length})</h3>
               <MedicalDocumentList key={detail.id} documents={documents} expert />
+              {detail.status === 'PENDING' && documents.length > 0 && <Btn type="button" variant="danger-subtle" onClick={()=>{setInvalidDocument(true);setForm(f=>({...f,decision:'NEED_MORE_INFO',reviewer_note:'Tài liệu tải lên không phải hồ sơ y tế hợp lệ. Vui lòng tải lại giấy khám, kết quả xét nghiệm hoặc chỉ định có nội dung rõ ràng.'}));}}>{trAdmin('Tài liệu tải lên không phải hồ sơ y tế hợp lệ')}</Btn>}
               {detail.document_assessment?.published_at && <MedicalAssessment result={detail.document_assessment} />}
               {['PENDING','NEED_MORE_INFO'].includes(detail.status) && documents.length > 0 && <ExpertMedicalAssistance key={`${detail.id}:${documents.map(d => `${d.id}:${d.is_active}`).join(',')}`} reviewId={detail.id} documents={documents} onPublished={() => {loadList();openDetail(detail.id);}} />}
               {['APPROVED', 'ADJUSTED'].includes(detail.status) && <Btn type="button" onClick={async () => {
@@ -330,7 +333,7 @@ export default function ExpertMedicalReviews() {
                 catch { setError(mt('error')); }
               }}>{mt('retry')}</Btn>}
               {detail.status === 'PENDING' && !!documents.length && (detail.trigger_type !== 'DOCUMENT_UPLOAD' || detail.needs_medical_review || detail.active_directive) && <label className="flex gap-3 rounded-lg bg-accent-soft p-4 text-sm"><input type="checkbox" checked={documentsVerified} onChange={(e) => setDocumentsVerified(e.target.checked)} />{mt('verify')}</label>}
-              {detail.status === 'PENDING' && detail.trigger_type === 'DOCUMENT_UPLOAD' && !detail.needs_medical_review && !detail.active_directive ? <p className="text-sm text-ink-2">{trAdmin('Xác nhận đánh giá ở trên để gửi gợi ý cho người dùng. Lộ trình mới vẫn cần duyệt riêng.')}</p> : detail.status === 'PENDING' ? (
+              {detail.status === 'PENDING' && detail.trigger_type === 'DOCUMENT_UPLOAD' && !detail.needs_medical_review && !detail.active_directive && !invalidDocument ? <p className="text-sm text-ink-2">{trAdmin('Xác nhận đánh giá ở trên để gửi gợi ý cho người dùng. Lộ trình mới vẫn cần duyệt riêng.')}</p> : detail.status === 'PENDING' ? (
                 <form onSubmit={submitDecision} className="space-y-4 border-t border-rule-2 pt-4">
                   <h3 className="font-display text-base font-bold text-ink">{trAdmin("Quyết định chuyên môn")}</h3>
 
@@ -338,14 +341,14 @@ export default function ExpertMedicalReviews() {
                     <span className="font-semibold text-ink">{trAdmin("Kết quả duyệt")}</span>
                     <Select
                       value={detail.needs_medical_review && form.decision === 'CLEARED' ? 'APPROVED' : form.decision}
-                      onChange={(e) => setForm((f) => ({ ...f, decision: e.target.value }))}
+                      onChange={(e) => {setInvalidDocument(false);setForm((f) => ({ ...f, decision: e.target.value }));}}
                       className="w-full"
                     >
-                      <option value="APPROVED">{trAdmin("Chấp thuận - giữ cấu hình / tiếp tục lộ trình")}</option>
-                      <option value="ADJUSTED">{trAdmin("Điều chỉnh chỉ định mới - yêu cầu tạo lại lộ trình")}</option>
+                      {(detail.needs_medical_review || detail.active_directive || detail.trigger_type !== 'DOCUMENT_UPLOAD') && <><option value="APPROVED">{trAdmin("Chấp thuận - giữ cấu hình / tiếp tục lộ trình")}</option>
+                      <option value="ADJUSTED">{trAdmin("Điều chỉnh chỉ định mới - yêu cầu tạo lại lộ trình")}</option></>}
                       <option value="NEED_MORE_INFO">{trAdmin("Yêu cầu bổ sung hồ sơ - người dùng nhập thêm thông tin")}</option>
-                      <option value="SEE_DOCTOR">{trAdmin("Khuyến nghị khám bác sĩ trực tiếp - khóa lộ trình")}</option>
-                      {!detail.needs_medical_review && (
+                      {(detail.needs_medical_review || detail.active_directive || detail.trigger_type !== 'DOCUMENT_UPLOAD') && <option value="SEE_DOCTOR">{trAdmin("Khuyến nghị khám bác sĩ trực tiếp - khóa lộ trình")}</option>}
+                      {!detail.needs_medical_review && detail.trigger_type !== 'DOCUMENT_UPLOAD' && (
                         <option value="CLEARED">{trAdmin("Thoát diện kiểm soát y tế (trở về luồng thường)")}</option>
                       )}
                     </Select>

@@ -9,44 +9,20 @@ import { areBodyMetricsPlausible, bodyMetricsBmi, isValidFullName, calculateTdee
 import PasswordInput from '../components/PasswordInput.jsx';
 import PasswordStrength from '../components/PasswordStrength.jsx';
 import { isStrongPassword } from '../lib/password.js';
-import CatalogMultiSelect from '../components/CatalogMultiSelect.jsx';
 import { Btn, Field as TextInput, Select, Alert } from '../components/ui.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
 import { LogoMark } from '../components/Logo.jsx';
 import { inputCls } from './login.jsx';
 import { POLICY_VERSION } from './Privacy.jsx';
-import PreferenceTerms from '../components/PreferenceTerms.jsx';
-import CustomHealthTerms from '../components/CustomHealthTerms.jsx';
-import ExercisePreferencePicker from '../components/ExercisePreferencePicker.jsx';
-import FoodPreferencePicker from '../components/FoodPreferencePicker.jsx';
 import TdeeReferenceModal from '../components/TdeeReferenceModal.jsx';
-import MedicalAttachmentPicker from '../components/MedicalAttachmentPicker.jsx';
-import { useMedicalCopy } from '../lib/medicalCopy.js';
-import { stageMedicalFiles, uploadStagedMedicalFiles } from '../lib/medicalFiles.js';
 import { ACTIVITY_LEVELS, findActivityLevel } from '../lib/activityLevels.js';
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
 
-// Fallback khi backend chưa chạy - sau này lấy từ API
-const FALLBACK_CONDITIONS = [{ id: 1, name: 'Đái tháo đường típ 2' }, { id: 2, name: 'Tăng huyết áp' }, { id: 3, name: 'Rối loạn lipid máu' }];
-const FALLBACK_ALLERGENS = [{ id: 1, name: 'Đậu phộng' }, { id: 2, name: 'Hải sản có vỏ' }, { id: 3, name: 'Sữa bò' }, { id: 4, name: 'Gluten' }];
-
-const GOALS = [
-  { value: 'LOSE_WEIGHT', label: 'Giảm cân' },
-  { value: 'MAINTAIN', label: 'Duy trì cân nặng' },
-  { value: 'GAIN_WEIGHT', label: 'Tăng cân' },
-  { value: 'GAIN_MUSCLE', label: 'Tăng cơ' },
-  { value: 'MEDICAL', label: 'Theo chỉ định y tế' },
-];
-
 const INITIAL_FORM = {
   email: '', password: '', confirm: '', full_name: '',
   gender: 'MALE', birth_date: '', height_cm: '', weight_kg: '',
-  activity_level: 3, goal: 'MAINTAIN',
-  condition_ids: [], allergen_ids: [],
-  food_preferences: [], food_dislikes: [], custom_exercise_preferences: [],
-    exercise_preferences: [],
-  custom_conditions: [], custom_allergens: [],
+  activity_level: 3,
   // Đồng ý (Nghị định 13/2023): KHÔNG tick sẵn - người dùng phải tự chọn từng mục
   consent_terms: false, consent_health: false, consent_cloud: false,
 };
@@ -56,10 +32,6 @@ const STEP_TITLES = ['Thông tin tài khoản', 'Xác thực Email', 'Hồ sơ s
 const DISPOSABLE_MSG = 'Vui lòng sử dụng địa chỉ email chính thức (không sử dụng email tạm thời/dùng một lần).';
 
 export default function Register() {
-  const mt = useMedicalCopy();
-  const [attachmentFiles, setAttachmentFiles] = useState([]);
-  const [attachmentOpen, setAttachmentOpen] = useState(false);
-  const [medicalConsent, setMedicalConsent] = useState(false);
   const location = useLocation();
   const googleRegistration = location.state?.googleRegistration;
   const { tr, trf, lang } = usePageTranslation();
@@ -72,10 +44,6 @@ export default function Register() {
   const emailCheckId = useRef(0);
   const [touched, setTouched] = useState({ full_name: false, email: false, password: false, confirm: false });
   const navigate = useNavigate();
-
-  const [conditions, setConditions] = useState(FALLBACK_CONDITIONS);
-  const [allergens, setAllergens] = useState(FALLBACK_ALLERGENS);
-  // Quốc gia đã bỏ (mặc định Việt Nam)
 
   const [form, setForm] = useState(() => googleRegistration?.registration_token
     ? { ...INITIAL_FORM, email: googleRegistration.email, full_name: googleRegistration.full_name || '' }
@@ -133,11 +101,6 @@ export default function Register() {
     const timer = setTimeout(() => setPinCooldown((c) => c - 1), 1000);
     return () => clearTimeout(timer);
   }, [pinCooldown]);
-
-  useEffect(() => {
-    api.conditions().then(setConditions).catch(() => { });
-    api.allergens().then(setAllergens).catch(() => { });
-  }, []);
 
   async function checkEmail() {
     if (!emailValid) return 'invalid';
@@ -255,9 +218,6 @@ export default function Register() {
     if (!pinToken && !googleToken) { setErr('Vui lòng xác thực email bằng mã PIN.'); setStep(2); return; }
     const msg = profileError();
     if (msg) { setErr(msg); setStep(3); return; }
-    if (form.goal === 'MEDICAL' && (!attachmentFiles.length || !medicalConsent)) {
-      setErr(mt('requirements')); setStep(3); return;
-    }
     if (!step4Valid) {
       setErr('Bạn cần đồng ý hai mục bắt buộc để tạo tài khoản.');
       return;
@@ -275,21 +235,11 @@ export default function Register() {
         height_cm: Number(form.height_cm),
         weight_kg: Number(form.weight_kg),
         activity_level: Number(form.activity_level),
-        goal: form.goal,
-        condition_ids: form.condition_ids,
-        allergen_ids: form.allergen_ids,
-        custom_conditions: form.custom_conditions,
-        custom_allergens: form.custom_allergens,
-        food_preferences: form.food_preferences,
-        food_dislikes: form.food_dislikes,
-        custom_exercise_preferences: form.custom_exercise_preferences,
-        exercise_preferences: form.exercise_preferences,
       },
       consents: {
         terms: form.consent_terms,
         health_data: form.consent_health,
         cloud_ai: form.consent_cloud,
-        medical_review: form.goal === 'MEDICAL' ? medicalConsent : null,
         cloud_ai_medical: false,
       },
       honeypot: website || null,
@@ -297,23 +247,13 @@ export default function Register() {
     };
 
     try {
-      const res = googleToken ? await api.googleComplete({
+      await (googleToken ? api.googleComplete({
         registration_token: googleToken, full_name: payload.full_name,
         profile: payload.profile, consents: payload.consents, honeypot: payload.honeypot,
-      }) : await api.register(payload);
-      if (res?.access_token) {
-        localStorage.setItem('access_token', res.access_token);
-        try {
-          const me = await api.me();
-          localStorage.setItem('role', me.role);   // đồng bộ role như luồng đăng nhập
-        } catch { /* role không bắt buộc để vào app */ }
-      }
-      if (form.goal === 'MEDICAL') {
-        stageMedicalFiles(attachmentFiles);
-        // Tài khoản đã tạo: lỗi tải tệp không được quay lại gửi đăng ký lần nữa.
-        try { await uploadStagedMedicalFiles(api); } catch { /* Giữ tệp còn lại trong bộ nhớ để thử lại. */ }
-        navigate('/medical-documents');
-      } else navigate('/');
+      }) : api.register(payload));
+      // Luồng mới yêu cầu đăng nhập tường minh sau khi đăng ký.
+      localStorage.removeItem('access_token'); localStorage.removeItem('role');
+      navigate('/login?registered=1', {replace:true, state:{email:payload.email}});
     } catch (e) {
       if (googleToken && e.status === 409) { setGoogleToken(''); setStep(1); setErr(googleError(e, lang)); }
       else if (googleToken && e.detail === 'GOOGLE_SESSION_EXPIRED') { setGoogleToken(''); setStep(1); setErr(googleError(e, lang)); }
@@ -350,7 +290,6 @@ export default function Register() {
 
   return (
     <AuthLayout>
-      {attachmentOpen && <MedicalAttachmentPicker files={attachmentFiles} onChange={setAttachmentFiles} onClose={() => setAttachmentOpen(false)} />}
       <form
         onSubmit={step === 1 ? nextStep : step === 2 ? verifyPinStep : step === 3 ? toConsent : submit}
         autoComplete="off"
@@ -387,12 +326,8 @@ export default function Register() {
 
         {step === 1 && <GoogleAuthButton mode="register" disabled={loading || pinLoading || emailStatus === 'checking'} onSuccess={async res => {
           if (res.access_token) {
-            localStorage.setItem('access_token', res.access_token);
-            try {
-              const me = await api.me(); localStorage.setItem('role', me.role); navigate('/');
-            } catch (failure) {
-              localStorage.removeItem('access_token'); localStorage.removeItem('role'); throw failure;
-            }
+            localStorage.removeItem('access_token'); localStorage.removeItem('role');
+            navigate('/login', {replace:true,state:{notice:'Tài khoản đã tồn tại. Vui lòng đăng nhập.'}});
             return;
           }
           emailCheckId.current += 1; setEmailStatus('idle'); setPinToken(''); setPin('');
@@ -603,7 +538,7 @@ export default function Register() {
                 heightCm={heightNumber}
                 weightKg={weightNumber}
                 activityLevel={form.activity_level}
-                goal={form.goal}
+                goal="MAINTAIN"
                 tdee={liveTdee}
               />
             </div>
@@ -620,56 +555,6 @@ export default function Register() {
               </p>
             </FieldGroup>
 
-            <FieldGroup label="Mục tiêu">
-              <Select value={form.goal} onChange={(e) => set('goal', e.target.value)} className="w-full">
-                {GOALS.map((g) => (
-                  <option key={g.value} value={g.value}>{tr(g.label)}</option>
-                ))}
-              </Select>
-            </FieldGroup>
-
-            {form.goal === 'MEDICAL' && <div className="space-y-3 rounded-lg bg-accent-soft p-4 text-sm">
-              <p>{mt('intro')}</p>
-              <Btn type="button" onClick={() => setAttachmentOpen(true)}>{mt('attach')} ({attachmentFiles.length})</Btn>
-              <label className="flex gap-2"><input type="checkbox" checked={medicalConsent} onChange={(e) => setMedicalConsent(e.target.checked)} />{mt('consent')}</label>
-              <p className="text-xs">{mt('local')}</p>
-            </div>}
-
-            <FieldGroup
-              label={`Sở thích luyện tập${form.exercise_preferences.length ? ` (${form.exercise_preferences.length})` : ''}`}
-              hint="Không bắt buộc. Lộ trình sẽ ưu tiên bài tập thuộc các môn bạn chọn."
-            >
-              <ExercisePreferencePicker
-                selected={form.exercise_preferences}
-                onChange={(values) => set('exercise_preferences', values)}
-              />
-              <PreferenceTerms label="Hoạt động yêu thích khác" values={form.custom_exercise_preferences} onChange={(v) => set('custom_exercise_preferences', v)} />
-            </FieldGroup>
-
-            <FieldGroup
-              label={`Sở thích ăn uống & nhóm không ăn${(form.food_preferences.length + form.food_dislikes.length) ? ` (${form.food_preferences.length + form.food_dislikes.length})` : ''}`}
-              hint="Không bắt buộc. Hệ thống ưu tiên món ăn yêu thích phù hợp và an toàn; nhóm không ăn sẽ được tránh khi tạo lộ trình."
-            >
-              <FoodPreferencePicker
-                healthConditions={[...conditions.filter(c => form.condition_ids.map(String).includes(String(c.id))).map(c => c.name), ...(form.custom_conditions || [])]}
-                healthAllergens={[...allergens.filter(a => form.allergen_ids.map(String).includes(String(a.id))).map(a => a.name), ...(form.custom_allergens || []).map(a => typeof a === 'string' ? a : a.name).filter(Boolean)]}
-                foodPreferences={form.food_preferences}
-                foodDislikes={form.food_dislikes}
-                onChangePreferences={(v) => set('food_preferences', v)}
-                onChangeDislikes={(v) => set('food_dislikes', v)}
-              />
-            </FieldGroup>
-
-            <FieldGroup label={`Bệnh nền${form.condition_ids.length ? ` (${form.condition_ids.length})` : ''}`}>
-              <CatalogMultiSelect kind="condition" items={conditions} selected={form.condition_ids}
-                onChange={(values) => set('condition_ids', values)} />
-              <CustomHealthTerms kind="condition" values={form.custom_conditions} existingNames={conditions.map(c => c.name)} onChange={(v) => set('custom_conditions', v)} />
-            </FieldGroup>
-
-            <FieldGroup label={`Dị ứng thực phẩm${form.allergen_ids.length ? ` (${form.allergen_ids.length})` : ''}`}>
-              <CatalogMultiSelect kind="allergen" items={allergens} selected={form.allergen_ids}
-                onChange={(values) => set('allergen_ids', values)} />
-            </FieldGroup>
           </div>
         )}
 

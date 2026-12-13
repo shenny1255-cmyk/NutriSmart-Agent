@@ -125,20 +125,20 @@ def derive_outcome(
 def derive_safety_flags(
     baseline_weight_kg: float,
     actual_weight_kg: float,
-    energy_level: int,
-    hunger_level: int,
-    sleep_quality: int,
+    energy_level: int | None,
+    hunger_level: int | None,
+    sleep_quality: int | None,
     goal: str,
 ) -> list[str]:
     flags: list[str] = []
     baseline = float(baseline_weight_kg)
     if baseline and abs(float(actual_weight_kg) - baseline) / baseline > 0.04:
         flags.append("RAPID_WEIGHT_CHANGE")
-    if energy_level <= 1:
+    if energy_level is not None and energy_level <= 1:
         flags.append("LOW_ENERGY")
-    if hunger_level >= 5:
+    if hunger_level is not None and hunger_level >= 5:
         flags.append("HIGH_HUNGER")
-    if sleep_quality <= 1:
+    if sleep_quality is not None and sleep_quality <= 1:
         flags.append("POOR_SLEEP")
     if goal == "MEDICAL":
         flags.append("MEDICAL_REVIEW")
@@ -1112,12 +1112,15 @@ def _fallback_feedback(checkin: PlanCheckin) -> str:
 
 
 def generate_feedback(checkin: PlanCheckin, user=None) -> tuple[str, str]:
+    observations = '; '.join(f'{label}: {value}' for label,value in (
+        ('năng lượng',checkin.energy_level),('đói',checkin.hunger_level),('ngủ',checkin.sleep_quality)
+    ) if value is not None)
     prompt = f"""Bạn là chuyên gia dinh dưỡng. Viết tối đa 3 câu tiếng Việt, không markdown.
 Chỉ diễn giải kết quả đã được hệ thống quyết định, không thay đổi recommendation và không chẩn đoán bệnh.
 Mục tiêu: {checkin.goal_snapshot}; kcal: {checkin.target_kcal_snapshot};
 thay đổi cân nặng: {checkin.weight_change_kg} kg; tuân thủ: {checkin.adherence_pct}%;
 Luyện tập: {getattr(checkin, "training_summary", None)}. Nhận xét mức thực hiện các hiệp nếu có dữ liệu, không suy ra quan hệ nhân quả với cân nặng.
-năng lượng/đói/ngủ: {checkin.energy_level}/{checkin.hunger_level}/{checkin.sleep_quality};
+{('Cảm nhận đã ghi nhận: '+observations+'.') if observations else 'Không có dữ liệu cảm nhận cơ thể; không suy diễn về đói, ngủ hoặc năng lượng.'}
 recommendation: {checkin.recommendation}; lý do: {checkin.recommendation_reason}."""
     try:
         effective_user = user if user is not None else (

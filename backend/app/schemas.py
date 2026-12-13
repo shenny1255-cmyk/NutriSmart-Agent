@@ -225,7 +225,7 @@ class ProfileIn(BaseModel):
     height_cm: float = Field(gt=50, lt=250)
     weight_kg: float = Field(ge=20, le=300)
     activity_level: int = Field(ge=1, le=5)
-    goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "GAIN_WEIGHT", "MEDICAL"]
+    goal: Literal["LOSE_WEIGHT", "MAINTAIN", "GAIN_MUSCLE", "GAIN_WEIGHT", "MEDICAL"] = 'MAINTAIN'
     condition_ids: list[int] = []
     allergen_ids: list[int] = []
     custom_conditions: list[CustomHealthTerm] = Field(default_factory=list, max_length=10)
@@ -604,9 +604,9 @@ class CheckinSubmitIn(BaseModel):
     actual_waist_cm: float | None = Field(default=None, ge=30, le=250, allow_inf_nan=False)
     actual_activity_level: int = Field(ge=1, le=5)
     adherence_pct: int = Field(ge=0, le=100)
-    energy_level: int = Field(ge=1, le=5)
-    hunger_level: int = Field(ge=1, le=5)
-    sleep_quality: int = Field(ge=1, le=5)
+    energy_level: int | None = Field(default=None, ge=1, le=5)
+    hunger_level: int | None = Field(default=None, ge=1, le=5)
+    sleep_quality: int | None = Field(default=None, ge=1, le=5)
     notes: str | None = Field(default=None, max_length=1000)
 
 
@@ -1404,6 +1404,7 @@ class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
 
 
 class ExpertMedicalDecisionIn(BaseModel):
+    rejection_reason: Literal['INVALID_MEDICAL_DOCUMENT'] | None = None
     documents_verified: bool = False
     document_ids: list[UUID] | None = Field(default=None, max_length=50)
     decision: Literal["APPROVED", "ADJUSTED", "SEE_DOCTOR", "NEED_MORE_INFO", "CLEARED"]

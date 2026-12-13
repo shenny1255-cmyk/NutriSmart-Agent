@@ -336,7 +336,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
   const draftKey = checkin ? `nutrismart_checkin_draft_${checkin.id}` : null;
   const [form, setForm] = useState({
     actual_weight_kg: '', actual_activity_level: 3,
-    adherence_pct: 70, energy_level: 3, hunger_level: 3, sleep_quality: 3, notes: '',
+    adherence_pct: 70, notes: '',
   });
 
   useEffect(() => {
@@ -351,9 +351,6 @@ function CheckinPanel({ checkin, onChanged, onError }) {
         actual_weight_kg: String(checkin.actual_weight_kg),
         actual_activity_level: checkin.actual_activity_level ?? 3,
         adherence_pct: adherenceValue(checkin.adherence_pct ?? 70),
-        energy_level: checkin.energy_level ?? 3,
-        hunger_level: checkin.hunger_level ?? 3,
-        sleep_quality: checkin.sleep_quality ?? 3,
         notes: checkin.notes ?? '',
       }));
     } catch { /* Draft hỏng thì dùng form mặc định. */ }
@@ -408,9 +405,6 @@ function CheckinPanel({ checkin, onChanged, onError }) {
         actual_weight_kg: weight,
         actual_activity_level: Number(form.actual_activity_level),
         adherence_pct: Number(form.adherence_pct),
-        energy_level: Number(form.energy_level),
-        hunger_level: Number(form.hunger_level),
-        sleep_quality: Number(form.sleep_quality),
         notes: form.notes.trim() || null,
       });
       sessionStorage.removeItem(draftKey);
@@ -569,11 +563,7 @@ function CheckinPanel({ checkin, onChanged, onError }) {
             </fieldset>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <RatingField label={tr("Mức năng lượng")} value={form.energy_level} onChange={(v) => set('energy_level', v)} />
-            <RatingField label={tr("Mức đói")} value={form.hunger_level} onChange={(v) => set('hunger_level', v)} />
-            <RatingField label={tr("Chất lượng giấc ngủ")} value={form.sleep_quality} onChange={(v) => set('sleep_quality', v)} />
-          </div>
+
 
           <label className="block text-sm font-medium text-ink-2">{tr("Ghi chú · không bắt buộc")}{' '}<textarea value={form.notes} maxLength={1000} rows={3} onChange={(e) => set('notes', e.target.value)}
               className="mt-1 w-full rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus" />
@@ -602,25 +592,6 @@ function CheckinField({ label, error, children }) {
       {children}
       {error && <span className="text-xs font-medium text-danger">{error}</span>}
     </label>
-  );
-}
-
-function RatingField({ label, value, onChange }) {
-  return (
-    <fieldset>
-      <legend className="mb-1 text-sm font-medium text-ink-2">{label}</legend>
-      <div className="flex gap-1" role="radiogroup" aria-label={label}>
-        {[1, 2, 3, 4, 5].map((number) => (
-          <label key={number} className="flex-1">
-            <input type="radio" className="peer sr-only" name={label} value={number}
-              checked={Number(value) === number} onChange={() => onChange(number)} />
-            <span className="flex min-h-10 cursor-pointer items-center justify-center rounded-sm bg-paper-3 text-sm text-ink-2 shadow-hairline peer-checked:bg-accent-strong peer-checked:text-accent-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-focus">
-              {number}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 

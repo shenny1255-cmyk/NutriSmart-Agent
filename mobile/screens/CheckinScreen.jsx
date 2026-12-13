@@ -105,31 +105,25 @@ function CurrentCheckin({ item, onChanged, onError }) {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     weight: String(item.actual_weight_kg ?? item.baseline_weight_kg ?? ''),
-    waist: String(item.actual_waist_cm ?? ''),
     activity: item.actual_activity_level ?? 3,
     adherence: item.adherence_pct ?? 70,
-    energy: item.energy_level ?? 3,
-    hunger: item.hunger_level ?? 3,
-    sleep: item.sleep_quality ?? 3,
     notes: item.notes ?? '',
   });
 
   useEffect(() => {
     setForm({
       weight: String(item.actual_weight_kg ?? item.baseline_weight_kg ?? ''),
-      waist: String(item.actual_waist_cm ?? ''), activity: item.actual_activity_level ?? 3,
-      adherence: item.adherence_pct ?? 70, energy: item.energy_level ?? 3,
-      hunger: item.hunger_level ?? 3, sleep: item.sleep_quality ?? 3, notes: item.notes ?? '',
+      activity: item.actual_activity_level ?? 3,
+      adherence: item.adherence_pct ?? 70,
+      notes: item.notes ?? '',
     });
   }, [item.id, item.status]);
 
   const weight = Number(form.weight);
-  const waist = Number(form.waist);
   const weightValid = weight >= 20 && weight <= 300
     && Math.abs(weight - Number(item.baseline_weight_kg)) / Number(item.baseline_weight_kg) <= 0.2;
-  const waistValid = form.waist === '' || (waist >= 30 && waist <= 250);
   const canSubmit = item.status === 'OPEN' && item.display_status === 'DUE'
-    && weightValid && waistValid && form.notes.length <= 1000;
+    && weightValid && form.notes.length <= 1000;
 
   async function submit() {
     if (!canSubmit || busy) return;
@@ -138,10 +132,8 @@ function CurrentCheckin({ item, onChanged, onError }) {
     try {
       await api.submitCheckin(item.id, {
         actual_weight_kg: weight,
-        ...(form.waist ? { actual_waist_cm: waist } : {}),
         actual_activity_level: Number(form.activity), adherence_pct: Number(form.adherence),
-        energy_level: Number(form.energy), hunger_level: Number(form.hunger),
-        sleep_quality: Number(form.sleep), notes: form.notes.trim() || null,
+        notes: form.notes.trim() || null,
       });
       await onChanged('Đã gửi báo cáo tiến độ. Hãy xem kết quả bên dưới.');
     } catch (requestError) {
@@ -208,12 +200,8 @@ function CurrentCheckin({ item, onChanged, onError }) {
           ) : null}
           <TextField label="Cân nặng hiện tại (kg)" value={form.weight} onChangeText={(value) => setForm({ ...form, weight: value })} keyboardType="decimal-pad" />
           {!weightValid && form.weight ? <Text style={styles.validation}>Cân nặng phải từ 20–300 kg và không lệch quá 20% so với đầu kỳ.</Text> : null}
-          <TextField label="Vòng eo (cm, tuỳ chọn)" value={form.waist} onChangeText={(value) => setForm({ ...form, waist: value })} keyboardType="decimal-pad" />
           <Rating label="Mức vận động thực tế" value={form.activity} onChange={(activity) => setForm({ ...form, activity })} />
           <Rating label="Mức tuân thủ (%)" value={form.adherence} onChange={(adherence) => setForm({ ...form, adherence })} options={[10, 30, 50, 70, 90]} suffix="%" />
-          <Rating label="Mức năng lượng" value={form.energy} onChange={(energy) => setForm({ ...form, energy })} />
-          <Rating label="Mức đói" value={form.hunger} onChange={(hunger) => setForm({ ...form, hunger })} />
-          <Rating label="Chất lượng giấc ngủ" value={form.sleep} onChange={(sleep) => setForm({ ...form, sleep })} />
           <TextField label="Ghi chú (tuỳ chọn)" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline maxLength={1000} />
           <PrimaryButton title={item.display_status === 'DUE' ? 'Gửi báo cáo tiến độ' : 'Chưa thể gửi báo cáo'} onPress={submit} disabled={!canSubmit || busy} loading={busy} />
         </>

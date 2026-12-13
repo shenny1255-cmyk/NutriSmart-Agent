@@ -1,6 +1,6 @@
 import GoogleAuthButton from '../components/GoogleAuthButton.jsx';
 import { useEffect, useState } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams, useLocation } from 'react-router-dom';
 
 import { api } from '../lib/api.js';
 import PasswordInput from '../components/PasswordInput.jsx';
@@ -17,7 +17,8 @@ export const inputCls =
 
 export default function Login() {
   const { lang, tr } = usePageTranslation();
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const [email, setEmail] = useState(location.state?.email || '');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -110,6 +111,8 @@ export default function Login() {
             </Alert>
           </div>
         )}
+        {params.get('registered') === '1' && <div className="mb-4"><Alert tone="success">{tr('Đăng ký và xác thực thành công. Vui lòng đăng nhập để tiếp tục.')}</Alert></div>}
+        {location.state?.notice && <div className="mb-4"><Alert tone="info">{tr(location.state.notice)}</Alert></div>}
 
         <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-ink-2">{tr("Email")}</label>
         <TextInput
