@@ -117,9 +117,9 @@ def test_ten_mon_co_ky_tu_phan_tram_khong_khop_mon_khac(user_test):
 @needs_db
 @pytest.mark.parametrize("method,path,body,who", [
     ("patch", "/api/v1/expert/documents/abc/review", {"status": "REJECTED"}, "demo@nutrismart.vn"),
-    ("get", "/api/v1/expert/documents/abc/preview", None, "expert1@nutrismart.vn"),
+    ("get", "/api/v1/expert/documents/abc/preview", None, "bacsi@nutrismart.vn"),
     ("patch", "/api/v1/expert/documents/abc/category", {"category_id": 1}, "demo@nutrismart.vn"),
-    ("delete", "/api/v1/expert/crawl-sources/abc", None, "expert1@nutrismart.vn"),
+    ("delete", "/api/v1/expert/crawl-sources/abc", None, "bacsi@nutrismart.vn"),
     ("delete", "/api/v1/admin/users/abc", None, "demo@nutrismart.vn"),
 ])
 def test_id_sai_dinh_dang_tra_422(method, path, body, who):
