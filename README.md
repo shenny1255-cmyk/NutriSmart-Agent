@@ -307,65 +307,7 @@ Chỉ tài liệu phù hợp trạng thái kiểm duyệt mới được sử d�
 
 ## 6. Google Login trên Web
 
-Phần này dành cho phiên bản **đã tích hợp bản cập nhật Google Auth + Food Safety**. Main tại mốc đối chiếu chưa chứa chức năng này; nếu chưa tích hợp, bạn vẫn có thể sử dụng đăng ký/đăng nhập bằng email.
-
-### 6.1. Kiểm tra source
-
-Từ thư mục gốc:
-
-```powershell
-Test-Path db/migrations/47_google_web_auth.sql
-Test-Path backend/app/services/google_auth.py
-Test-Path backend/tests/test_google_auth.py
-```
-
-Nếu nhóm chưa merge PR và bạn được cung cấp `HealthyRoute-Google-Auth-Food-Safety.py`, chỉ apply khi dự định tích hợp bản đó, working tree sạch, và script tương thích với source đang dùng:
-
-```powershell
-python "$HOME\Downloads\HealthyRoute-Google-Auth-Food-Safety.py" --check
-```
-
-Chỉ khi có `CHECK PASSED`, chạy:
-
-```powershell
-python "$HOME\Downloads\HealthyRoute-Google-Auth-Food-Safety.py" --apply
-```
-
-Nếu báo `STOP`, không ép ghi đè. Nếu PR đã merge hoặc các file Google Auth đã có đầy đủ thì không apply lại. Sau khi apply, làm migration 47 nếu volume đã được khởi tạo từ trước (mục 9).
-
-### 6.2. Tạo Google OAuth Client ID
-
-Tại [Google Cloud Console](https://console.cloud.google.com/):
-
-1. Tạo/chọn project HealthyRoute và cấu hình Google Auth Platform (Branding, Audience).
-2. Nếu ứng dụng đang Testing, thêm các email kiểm thử vào **Test users** trong Audience.
-3. Trong Clients, tạo OAuth client loại **Web application**.
-4. Thêm Authorized JavaScript origins: `http://localhost` và `http://localhost:5173`. Origin phải khớp host/cổng thực tế đang chạy.
-5. Sao chép Client ID. Không cần redirect URI cho luồng JavaScript popup callback hiện tại; không cần Client Secret.
-
-Thêm vào `backend/.env`:
-
-```dotenv
-GOOGLE_WEB_CLIENT_ID=YOUR_CLIENT_ID.apps.googleusercontent.com
-```
-
-Thêm vào `frontend/.env.local`:
-
-```dotenv
-VITE_GOOGLE_CLIENT_ID=YOUR_CLIENT_ID.apps.googleusercontent.com
-```
-
-Hai giá trị phải giống nhau. Dùng Client ID của môi trường bạn quản lý; không dùng thông tin đăng nhập hoặc secret của người khác. Khởi động lại backend và Vite sau khi sửa env. Nếu chưa cấu hình Client ID frontend, nút Google không hiện.
-
-### 6.3. Sử dụng và bảo mật
-
-- Tài khoản mới: chọn **Đăng ký bằng Google**, xác minh danh tính, bổ sung hồ sơ sức khỏe, đồng ý chính sách và vào Dashboard. Không yêu cầu mật khẩu hoặc PIN email riêng trong luồng Google, không có trang đăng ký thành công trung gian.
-- Email đã tồn tại: chỉ thông báo tài khoản đã tồn tại; không tạo trùng hoặc tự liên kết tài khoản mật khẩu cũ.
-- Tài khoản đã đăng ký bằng Google: chọn **Đăng nhập bằng Google**. Backend kiểm tra ID Token, nonce và định danh `sub`, sau đó cấp JWT của HealthyRoute. Tài khoản mới chỉ có quyền USER.
-- Nếu chọn đăng nhập Google khi chưa có tài khoản Google trong HealthyRoute, thực hiện đăng ký Google trước. Đăng nhập truyền thống vẫn được giữ cho các tài khoản mật khẩu.
-- Luồng hiện tại chỉ hỗ trợ Web. Google Auth không cấp quyền truy cập dữ liệu sức khỏe cho Google; không gửi hồ sơ sức khỏe trong quá trình xác thực danh tính.
-
-API dự kiến của bản tích hợp: `GET /api/v1/auth/google/challenge`, `POST /api/v1/auth/google/start`, `POST /api/v1/auth/google/complete`.
+Google Login đã được tích hợp. Xem [hướng dẫn kết nối và xử lý origin_mismatch](docs/GOOGLE_LOGIN_SETUP.md) để cấu hình Client ID và Google Cloud cho đúng môi trường.
 
 ## 7. Tùy chọn AI và kiểm duyệt
 
