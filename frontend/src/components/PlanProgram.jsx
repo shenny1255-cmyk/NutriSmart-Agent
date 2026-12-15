@@ -20,6 +20,7 @@ import { planDayIndex } from '../lib/planCalendar.js';
 import { localizeFoodName, localizePlanText } from '../lib/planText.js';
 import PlanDailyNutrition from './PlanDailyNutrition.jsx';
 import PlanHealthSetup from './PlanHealthSetup.jsx';
+import MealSkipWarning from './MealSkipWarning.jsx';
 import PlanMealSwap, { PlanMealImage, PlanMealNutrition } from './PlanMealSwap.jsx';
 import PlanSnacks from './PlanSnacks.jsx';
 import ProgramOverview, { programRange } from './ProgramOverview.jsx';
@@ -200,6 +201,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [riskResult, setRiskResult] = useState(null);
   const [riskError, setRiskError] = useState('');
   const [skippedByDate, setSkippedByDate] = useState({});
+  const [skipSafety,setSkipSafety]=useState(null);
   const [durationOpen, setDurationOpen] = useState(false);
   const [durationForm, setDurationForm] = useState({ current_weight_kg: '', remaining_weeks: 8, accept_risk: false });
   const [durationRisk, setDurationRisk] = useState(null);
@@ -735,8 +737,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
     try {
       const res = await api.skipMeal(plan.id, activeDate, slot, !isSkipped);
       setSkippedByDate((current) => ({ ...current, [activeDate]: res.skipped_items || [] }));
+      setRefreshTick(t=>t+1);
       if (res.warning) showToast(res.warning);
     } catch (e) {
+      setRefreshTick(t=>t+1);
       showToast(e.message, 'danger');
     }
   }
@@ -936,6 +940,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       ) : (
         <>
           <PlanDailyNutrition date={todayKey()} refreshKey={`${refreshTick}:${plan.daily_kcal_target}`} />
+          <MealSkipWarning refreshKey={refreshTick} onChange={setSkipSafety} />
           <TrainingEnergy energy={plan.training_energy} />
           <TrainingTotals totals={plan.exercise_totals} />
 
@@ -1039,6 +1044,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         trailing={`${meal.kcal} kcal`}
                         meal={meal}
                         skipped={(skippedByDate[activeDate] || []).includes(`meal:${index}`)}
+                        skipBlocked={skipSafety?.blocked}
                         onSkip={index < 3 && !progressLocked && !checkedItems.includes(`meal:${index}`) && activeDate <= todayKey() ? () => toggleSkip(index) : null}
                         onSwap={index < 3 && canSwapMeal && !progressBusy && !checkedItems.includes(`meal:${index}`)
                           ? () => setMealSwap({ planId: plan.id, date: activeDate, slot: index }) : null}
@@ -1634,7 +1640,7 @@ function SummaryMetric({ label, value }) {
   );
 }
 
-function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap, onSkip, skipped, extra }) {
+function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap, onSkip, skipped, skipBlocked, extra }) {
   const { tr, lang } = usePageTranslation();
   return (
     <li className="relative py-1">
@@ -1682,7 +1688,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
       )}
       {(onSwap || onSkip) && (
         <div className="flex justify-end gap-2 px-3 pb-2">
-          {onSkip && <Btn variant="ghost" onClick={onSkip} aria-label={`${skipped ? tr('Hủy bỏ bữa') : tr('Bỏ bữa')} · ${tag}`}>{skipped ? tr('Hủy bỏ bữa') : tr('Bỏ bữa')}</Btn>}
+          {onSkip && <Btn variant="ghost" disabled={skipBlocked && !skipped} title={skipBlocked && !skipped ? 'Tạm khóa bỏ thêm bữa do cảnh báo đỏ' : undefined} onClick={onSkip} aria-label={`${skipped ? tr('Hủy bỏ bữa') : tr('Bỏ bữa')} · ${tag}`}>{skipped ? tr('Hủy bỏ bữa') : tr('Bỏ bữa')}</Btn>}
           {onSwap && <Btn variant="subtle" onClick={onSwap} aria-label={`${tr('Đổi món')} · ${tag}`}>{tr('Đổi món')}</Btn>}
         </div>
       )}

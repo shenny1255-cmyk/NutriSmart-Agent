@@ -811,12 +811,29 @@ class MealLogOut(BaseModel):
 
 class ManualActivityIn(BaseModel):
     """Ghi buổi tập tay. Bỏ trống calories_burned → tự tính theo MET × cân nặng × phút."""
-    exercise_id: int
+    exercise_id: int | None = None
+    exercise_name: str | None = Field(default=None,min_length=2,max_length=200)
     duration_min: int = Field(ge=1, le=600)
-    calories_burned: float | None = Field(default=None, ge=1, le=5000)
+    calories_burned: float | None = Field(default=None, ge=1, le=5000,allow_inf_nan=False)
     steps: int = Field(default=0, ge=0)
     started_at: datetime | None = None
     ended_at: datetime | None = None
+
+    @field_validator('exercise_name',mode='before')
+    @classmethod
+    def clean_exercise_name(cls,value):
+        return ' '.join(value.split()) if isinstance(value,str) else value
+
+    @model_validator(mode='after')
+    def valid_exercise_selection(self):
+        if (self.exercise_id is None)==(self.exercise_name is None):
+            raise ValueError('Chọn một bài có sẵn hoặc nhập tên bài tập khác.')
+        if self.exercise_name is not None:
+            if not any(c.isalpha() for c in self.exercise_name):
+                raise ValueError('Tên bài tập cần có chữ cái.')
+            if self.calories_burned is None:
+                raise ValueError('Bài tập tự nhập cần có kcal thực tế; hệ thống chưa có MET để tự tính.')
+        return self
 
 
 class ActivityLogOut(BaseModel):

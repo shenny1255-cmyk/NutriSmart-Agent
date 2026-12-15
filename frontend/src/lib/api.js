@@ -99,6 +99,8 @@ export const api = {
   },
   updateAvatar: (avatar) => request('/auth/me/avatar', { method: 'PUT', body: { avatar } }),
   training: () => request('/training'),
+  trainingDiary: (date) => request(`/training/diary?d=${date}`),
+  mealSkipSafety: () => request('/plans/meal-skip-safety'),
   saveTraining: (payload) => request('/training', { method: 'PUT', body: payload }),
   stopTraining: () => request('/training', { method: 'DELETE' }),
   trainingProgress: (exerciseId, setsDone) => request('/training/progress', { method: 'PUT', body: { exercise_id: exerciseId, sets_done: setsDone } }),

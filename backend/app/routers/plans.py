@@ -60,6 +60,12 @@ class MealSkipIn(BaseModel):
     skipped: bool = True
 
 
+@router.get('/meal-skip-safety')
+def meal_skip_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services import meal_skip_safety
+    return meal_skip_safety.status(db,user)
+
+
 class DurationChangeIn(BaseModel):
     current_weight_kg: float = Field(ge=20, le=300, allow_inf_nan=False)
     remaining_weeks: int = Field(ge=1, le=52)

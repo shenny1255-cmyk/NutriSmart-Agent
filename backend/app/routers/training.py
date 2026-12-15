@@ -80,6 +80,20 @@ def get_training(db: Session = Depends(get_db), user: User = Depends(get_current
     return _state(db, user, db.get(TrainingProgram, user.id))
 
 
+@router.get('/diary')
+def training_diary(d: date, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if d > _today():
+        raise HTTPException(422,'Không thể đọc nhật ký luyện tập ngày tương lai.')
+    program=db.get(TrainingProgram,user.id)
+    state=tracking.state_on(db,user,d,program=program) if program else None
+    if state and state['session']:
+        record=(program.progress or {}).get(d.isoformat(),{})
+        state={**state,'session':{**state['session'],'exercises':[
+            {**move,'sets_done':max(0,min(int(record.get(move['id'],0)),len(move['sets'])))}
+            for move in state['session']['exercises']]}}
+    return {'date':d.isoformat(),'training':state}
+
+
 @router.put("")
 def save_training(payload: TrainingSettingsIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     db.query(User.id).filter(User.id == user.id).with_for_update().one()

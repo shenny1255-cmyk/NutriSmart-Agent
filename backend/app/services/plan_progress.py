@@ -233,13 +233,12 @@ def _manual_activities_for_date(
     user: User,
     progress_date: date,
 ) -> list[ActivityLog]:
-    """Buổi tập người dùng tự ghi trong Nhật ký (có exercise_id) của một ngày theo giờ Việt Nam."""
+    """Buổi tập tự ghi, gồm bài có sẵn và bài tự nhập, theo giờ Việt Nam."""
     local_start = datetime.combine(progress_date, time.min, tzinfo=LOCAL_TIMEZONE)
     local_end = local_start + timedelta(days=1)
     return db.query(ActivityLog).filter(
         ActivityLog.user_id == user.id,  # type: ignore[arg-type]
         ActivityLog.source_type == "MANUAL",  # type: ignore[arg-type]
-        ActivityLog.exercise_id.isnot(None),  # type: ignore[union-attr]
         func.coalesce(ActivityLog.started_at, ActivityLog.logged_at) >= local_start,
         func.coalesce(ActivityLog.started_at, ActivityLog.logged_at) < local_end,
     ).all()
@@ -652,6 +651,8 @@ def set_meal_skipped(
 ) -> dict:
     """Đánh dấu bỏ/không bỏ một bữa chính. Bữa đã hoàn thành thì không bỏ được."""
     today = today or today_vn()
+    # Khóa chung theo người dùng: đổi plan hoặc gửi song song không vượt giới hạn.
+    db.query(User.id).filter(User.id == user.id).with_for_update().one()
     plan, checkin, series, _day, template_index = _context(db, user, plan_id, progress_date, today, lock_plan=True)
     if slot not in (0, 1, 2):
         raise ValueError("Chỉ có thể bỏ ba bữa chính.")
@@ -670,12 +671,23 @@ def set_meal_skipped(
         db.flush()
     if skipped and key in (progress.checked_items or []):
         raise RuntimeError("Bữa này đã hoàn thành nên không thể đánh dấu bỏ bữa.")
+    from app.services import meal_skip_safety
+    if skipped and key not in (progress.skipped_items or []):
+        events = meal_skip_safety.events_for(db, user, today)
+        if events.get((progress_date,slot)) is False:
+            raise RuntimeError('Bữa này đã có thực phẩm trong Nhật ký. Hãy kiểm tra dữ liệu thực tế trước khi đánh dấu bỏ bữa.')
+        current_safety = meal_skip_safety.evaluate(events)
+        events[(progress_date,slot)] = True
+        projected = meal_skip_safety.evaluate(events)
+        if current_safety['blocked'] or projected['maximum_streak'] > max(4,current_safety['maximum_streak']):
+            raise RuntimeError('Tạm khóa bỏ thêm bữa do chuỗi bỏ bữa liên tiếp. Bạn vẫn có thể hủy dấu bỏ bữa hoặc ghi thực phẩm đã ăn trong Nhật ký; hãy liên hệ chuyên viên nếu khó duy trì bữa ăn.')
     current = [k for k in (progress.skipped_items or []) if k != key]
     progress.skipped_items = sorted({*current, key}) if skipped else current  # type: ignore
     db.flush()
     result = _to_dict(progress)
+    result['skip_safety'] = meal_skip_safety.status(db,user,today=today)
     result["warning"] = (
-        "Bạn đã bỏ bữa. Ngày hôm nay chỉ được tính hoàn thành nếu bữa phụ bù đủ năng lượng." if skipped else None
+        (result['skip_safety']['message'] or "Bạn đã bỏ bữa. Ngày hôm nay chỉ được tính hoàn thành nếu bữa phụ bù đủ năng lượng.") if skipped else None
     )
     return result
 

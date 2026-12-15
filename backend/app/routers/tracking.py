@@ -453,14 +453,15 @@ def _gan_gio_vn(value: datetime | None) -> datetime | None:
 
 def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> ActivityLogOut:
     """Ghi một buổi tập. Không nhập calo thì tự tính theo MET × cân nặng × số phút."""
-    bai_tap = db.query(Exercise).filter(Exercise.id == payload.exercise_id).first()  # type: ignore
-    if not bai_tap:
+    bai_tap = db.query(Exercise).filter(Exercise.id == payload.exercise_id).first() if payload.exercise_id is not None else None
+    if payload.exercise_id is not None and not bai_tap:
         raise HTTPException(404, "Không tìm thấy bài tập")
+    exercise_name = str(bai_tap.name) if bai_tap else payload.exercise_name
 
     metric = latest_body_metric(db, user.id)
     can_nang = metric.weight_kg if metric else None
     kcal_du_kien, kcal_toi_da = manual_calories_limit(
-        float(bai_tap.met_value), float(can_nang) if can_nang else None, payload.duration_min  # type: ignore
+        float(bai_tap.met_value) if bai_tap and bai_tap.met_value else None, float(can_nang) if can_nang else None, payload.duration_min
     )
     kcal = payload.calories_burned
     if kcal is None:
@@ -486,14 +487,14 @@ def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> Activit
 
     log = ActivityLog(
         user_id=user.id,
-        exercise_id=bai_tap.id,
+        exercise_id=bai_tap.id if bai_tap else None,
         steps=payload.steps,
         duration_min=payload.duration_min,
         calories_burned=kcal,
         started_at=started_at,
         ended_at=ended_at,
         source_type="MANUAL",
-        item_name_snapshot=str(bai_tap.name),
+        item_name_snapshot=exercise_name,
     )
     db.add(log)
     db.flush()
@@ -503,7 +504,7 @@ def them_van_dong(db: Session, user: User, payload: ManualActivityIn) -> Activit
     db.refresh(log)
 
     return ActivityLogOut(
-        id=int(log.id), exercise_name=str(bai_tap.name), duration_min=int(log.duration_min or 0),  # type: ignore
+        id=int(log.id), exercise_name=exercise_name, duration_min=int(log.duration_min or 0),  # type: ignore
         calories_burned=float(log.calories_burned or 0), steps=int(log.steps or 0),  # type: ignore
         started_at=log.started_at, ended_at=log.ended_at, logged_at=log.logged_at,  # type: ignore
         source_type=cast(str | None, log.source_type),
@@ -525,6 +526,7 @@ def danh_sach_van_dong(db: Session, user: User, ngay: date) -> list[ActivityLogO
                 ActivityLog.source_type == "PLAN",  # type: ignore
                 ActivityLog.source_type == "MOBILE",  # type: ignore
                 ActivityLog.source_type == "GYM",  # type: ignore
+                ActivityLog.source_type == "MANUAL",
             ),
         )
         .order_by(ActivityLog.id)  # type: ignore

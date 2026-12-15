@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import StepEntry from '../components/StepEntry.jsx';
 import DiaryNutrition from '../components/DiaryNutrition.jsx';
+import DiaryTraining from '../components/DiaryTraining.jsx';
+import MealSkipWarning from '../components/MealSkipWarning.jsx';
 import { api } from '../lib/api.js';
 import { isValidFoodName } from '../lib/validation.js';
 import { Btn, Field, Select, Alert, Toast, useToast } from '../components/ui.jsx';
@@ -45,6 +47,7 @@ const SOURCE_LABEL = {
   VISION: 'Phân tích ảnh',
   MOBILE: 'Thiết bị',
   MANUAL: 'Thủ công',
+  GYM: 'Luyện tập nâng cao',
 };
 
 const homNay = () => vnClock().date;
@@ -58,6 +61,9 @@ export default function Diary() {
   const [foods, setFoods] = useState([]);
   const [exercises, setExercises] = useState([]);
   const [activePlan, setActivePlan] = useState(null);
+  const [trainingDiary,setTrainingDiary]=useState(null);
+  const [trainingError,setTrainingError]=useState(false);
+  const [safetyRefresh,setSafetyRefresh]=useState(0);
   const [err, setErr] = useState(null);
   const [targetKcal, setTargetKcal] = useState(null);
   const [energyDate, setEnergyDate] = useState(null);
@@ -89,12 +95,15 @@ export default function Diary() {
     const seq = ++diaryRequest.current;
     setEnergyDate(null);
     setErr(null);
+    setTrainingDiary(null);setTrainingError(false);
     // Same target as dashboard (current profile target). For old days, identify it as current.
     const today = homNay();
-    const [m, a, summary] = await Promise.allSettled([
-      api.meals(d), api.activities(d), api.dailySummary(1),
+    const [m, a, summary, training] = await Promise.allSettled([
+      api.meals(d), api.activities(d), api.dailySummary(1), api.trainingDiary(d),
     ]);
     if (seq !== diaryRequest.current) return;
+    setTrainingDiary(training.status==='fulfilled'?training.value:null);
+    setTrainingError(training.status!=='fulfilled');setSafetyRefresh(v=>v+1);
     const mealsOK = m.status === 'fulfilled' && Array.isArray(m.value);
     const actsOK = a.status === 'fulfilled' && Array.isArray(a.value);
     setMeals(mealsOK ? m.value : []);
@@ -119,6 +128,7 @@ export default function Diary() {
     .reduce((s, a) => s + (Number(a.calories_burned) || 0), 0);
 
   const targetExerciseKcal = (() => {
+    if(trainingDiary?.training) return 0;
     const start = activePlan?.content?.schedule_version === 1 ? activePlan.start_date : (activePlan?.program?.started_at || activePlan?.start_date);
     const days = activePlan?.content?.days;
     if (!start || !Array.isArray(days) || !days.length) return 0;
@@ -143,6 +153,7 @@ export default function Diary() {
       {ngay === homNay() && <StepEntry onSaved={() => {taiNhatKy(ngay); api.activePlan().then(setActivePlan).catch(()=>{});}} />}
 
       {err && <Alert tone="warning">{tr(err)}</Alert>}
+      <MealSkipWarning refreshKey={safetyRefresh} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <TongKet icon={Target} label={tr("Mục tiêu cần nạp")} value={energyReady ? targetKcal : null} tone="accent" />
@@ -161,6 +172,13 @@ export default function Diary() {
         onError={(msg) => show(msg, 'danger')}
       />
 
+      <DiaryTraining data={trainingDiary} error={trainingError} date={ngay} today={ngay===homNay()} normalExercise={(()=>{
+        const start=activePlan?.content?.schedule_version===1?activePlan.start_date:(activePlan?.program?.started_at || activePlan?.start_date);
+        const days=activePlan?.content?.days;
+        if(!start || !days?.length || ngay<start || (activePlan.end_date && ngay>activePlan.end_date))return null;
+        const index=Math.round((new Date(`${ngay}T00:00:00`)-new Date(`${start}T00:00:00`))/86400000);
+        return days[index%days.length]?.exercise;
+      })()} />
       <VanDong
         ngay={ngay}
         acts={safeActs}
@@ -509,28 +527,31 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
 function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKcal = 0, onSaved, onError }) {
   const { tr, locale, lang } = usePageTranslation();
   const [exId, setExId] = useState('');
+  const [customExerciseName,setCustomExerciseName]=useState('');
+  const customExercise=exId==='custom';
+  const customNameValid=customExerciseName.trim().length>=2 && customExerciseName.trim().length<=200 && /\p{L}/u.test(customExerciseName);
   const [phut, setPhut] = useState('30');
   const [kcal, setKcal] = useState('');
   const [dungKcalThietBi, setDungKcalThietBi] = useState(false);
   const [dangLuu, setDangLuu] = useState(false);
   const soPhut = Number(phut);
   const kcalNhap = Number(kcal);
-  const phutHopLe = phut !== '' && Number.isFinite(soPhut) && soPhut >= 1 && soPhut <= 600;
-  const kcalHopLe = !dungKcalThietBi
+  const phutHopLe = phut !== '' && Number.isInteger(soPhut) && soPhut >= 1 && soPhut <= 600;
+  const kcalHopLe = (!customExercise && !dungKcalThietBi)
     || (kcal !== '' && Number.isFinite(kcalNhap) && kcalNhap >= 1 && kcalNhap <= 5000);
 
   async function them() {
-    if (!phutHopLe || !kcalHopLe) {
+    if (!exId || !phutHopLe || !kcalHopLe || (customExercise && !customNameValid)) {
       onError(tr("Vui lòng kiểm tra lại số phút và kcal vận động."));
       return;
     }
     setDangLuu(true);
     try {
       const payload = {
-        exercise_id: Number(exId),
+        ...(customExercise ? {exercise_name:customExerciseName.trim()} : {exercise_id:Number(exId)}),
         duration_min: soPhut,
-        started_at: `${ngay}T00:00:00Z`,
-        ...(dungKcalThietBi && kcal ? { calories_burned: kcalNhap } : {}),
+        started_at: `${ngay}T12:00:00+07:00`,
+        ...((customExercise || dungKcalThietBi) && kcal ? { calories_burned: kcalNhap } : {}),
       };
       const res = await api.addActivity(payload);
       setPhut('30'); setKcal(''); setDungKcalThietBi(false);
@@ -542,7 +563,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
           ? `${daGhi}. Còn ${Math.round(res.plan_remaining_kcal)} kcal nữa để hoàn thành bài tập trong Lộ trình.`
           : `${daGhi}.`);
     } catch (e) {
-      if (e.status === 422) onError(tr("Thông tin bài tập chưa hợp lệ. Vui lòng kiểm tra thời lượng và calo."));
+      if (e.status === 422) onError(e.message || tr("Thông tin bài tập chưa hợp lệ. Vui lòng kiểm tra thời lượng và calo."));
       else onError(typeof e.detail === 'string' ? e.detail : tr("Không ghi được vận động. Vui lòng thử lại."));
     } finally {
       setDangLuu(false);
@@ -564,8 +585,11 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
             {(exercises || []).map((e) => (
               <option key={e.id} value={e.id}>{localizeFoodName(e.name, lang)}</option>
             ))}
+            <option value="custom">{tr('+ Bài tập khác…')}</option>
           </Select>
         </label>
+
+        {customExercise && <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr('Tên bài tập khác')}<Field value={customExerciseName} maxLength={200} placeholder={tr('VD: Leo cầu thang tại nhà')} onChange={e=>setCustomExerciseName(e.target.value)} aria-invalid={!customNameValid} className="w-64" /></label>}
 
         <label className="flex flex-col gap-1 text-sm font-semibold text-ink-2">{tr("Thời lượng (phút)")}{' '}<Field
             type="number" min="1" max="600" step="5" value={phut}
@@ -580,30 +604,34 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
           <label className="flex items-center gap-1.5 pt-5 font-medium">
             <input
               type="checkbox"
-              checked={dungKcalThietBi}
+              checked={customExercise || dungKcalThietBi}
               onChange={(e) => setDungKcalThietBi(e.target.checked)}
               className="accent-accent-strong"
-            />{tr("Tùy chọn: dùng kcal từ đồng hồ")}{' '}</label>
-          {!dungKcalThietBi && (
+              disabled={customExercise}
+            />{tr(customExercise?'Kcal thực tế · bắt buộc':'Tùy chọn: dùng kcal từ đồng hồ')}{' '}</label>
+          {!customExercise && !dungKcalThietBi && (
             <span className="max-w-44 text-xs text-muted">{tr("Không bắt buộc, chỉ dùng khi có số đo từ thiết bị đeo.")}</span>
           )}
-          {dungKcalThietBi && (
+          {(customExercise || dungKcalThietBi) && (
             <Field
               type="number" min="1" max="5000" step="1" value={kcal}
               placeholder="VD: 180"
+              aria-label={tr('Calo vận động (kcal)')}
               onChange={(e) => setKcal(e.target.value)}
               aria-invalid={!kcalHopLe}
               className={`w-28 ${!kcalHopLe ? 'outline outline-2 outline-danger' : ''}`}
             />
           )}
-          {dungKcalThietBi && !kcalHopLe && (
+          {(customExercise || dungKcalThietBi) && !kcalHopLe && (
             <span className="max-w-32 text-danger">{tr("Từ 1-5.000 kcal")}</span>
           )}
         </div>
 
-        <Btn variant="primary" onClick={them} disabled={!exId || !phutHopLe || !kcalHopLe || dangLuu} className="mt-5">
+        <Btn variant="primary" onClick={them} disabled={!exId || !phutHopLe || !kcalHopLe || (customExercise && !customNameValid) || dangLuu} className="mt-5">
           <Plus size={15} />{tr("Thêm")}{' '}</Btn>
       </div>
+
+      {customExercise && <p className="text-sm text-muted">{tr('Bài tập tự nhập chưa có hệ số MET. Nhập kcal từ thiết bị hoặc số liệu bạn đã biết; hệ thống không tự đoán calo. Bài chỉ lưu trong Nhật ký của bạn, không thêm vào danh mục chung.')}</p>}
 
       {exChon && !dungKcalThietBi && (
         <p className="text-sm font-medium text-ink-2">{tr("Hệ số MET:")}{' '}<b className="text-ink">{exChon.met_value}</b>{' '}{tr("· Ước tính tiêu hao theo cân nặng hiện tại")}{' '}</p>

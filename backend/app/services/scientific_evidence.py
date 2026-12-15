@@ -203,7 +203,21 @@ def supplement(sources: dict[str, dict]) -> None:
     skip_content = (
         'Khi bỏ một bữa mà không ghi nhận thực phẩm thay thế, tổng năng lượng đã ghi giảm đúng bằng kcal của bữa đó. '
         'Ứng dụng không đánh dấu ngày hoàn thành khi thiếu bữa chính. '
-        'Đây là quy tắc theo dõi, không phải bằng chứng rằng mọi trường hợp bỏ bữa đều gây ăn bù hay bệnh lý.'
+        'Đây là quy tắc theo dõi, không phải bằng chứng rằng mọi trường hợp bỏ bữa đều gây ăn bù hay bệnh lý. '
+        'Ngưỡng ứng dụng: 3 bữa chính liên tiếp được đánh dấu bỏ chuyển cam; 4 bữa chuyển đỏ và khóa bỏ thêm. '
+        'Ngưỡng này không do tài liệu y tế quy định, không chẩn đoán hạ đường huyết và không chứng minh bỏ dưới 3 bữa là an toàn. '
+        'Không có log không được tự coi là bỏ bữa. Thực phẩm ghi vào bữa chính ngắt chuỗi; hủy dấu bỏ bữa luôn được phép. '
+        'Bữa phụ bù kcal không xóa cảnh báo hành vi bỏ bữa chính. Hãy ghi đúng thực phẩm đã ăn, không đánh dấu ăn chỉ để mở khóa.'
+    )
+    sources['skip-hypoglycemia'] = dict(
+        id='skip-hypoglycemia',doc_id='NIDDK_SKIP_HYPO',rule_code='SKIP_HYPO',
+        title='Bỏ bữa và nguy cơ hạ đường huyết ở người đái tháo đường',
+        publisher='NIDDK (National Institutes of Health)',year='2021',reference='',
+        original_url='https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia',
+        topics=['SKIP_MEAL','DIABETES'],
+        content='Bỏ hoặc trì hoãn bữa, hoặc ăn thiếu carbohydrate có thể làm đường huyết giảm ở người đái tháo đường, nhất là khi dùng insulin hoặc một số thuốc. Cần tuân thủ hướng dẫn điều trị cá nhân. Hạ đường huyết nặng có thể gây bất tỉnh hoặc co giật và cần xử trí khẩn cấp. Nguồn không đưa ra số bữa cố định để phân mức cảnh báo cam/đỏ.',
+        highlight='Nguồn không đưa ra số bữa cố định để phân mức cảnh báo cam/đỏ.',
+        checked_at='2026-12-15',review_status='DOI_CHIEU_NGUON_GOC',
     )
     for sid, rule_code, title, content in _APP_RULES:
         sources[sid] = dict(
