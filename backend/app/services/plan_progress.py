@@ -869,12 +869,11 @@ def sync_meal_log_with_plan(
     if context is None:
         return None
 
-    plan, checkin, series, _ = context
-    if mtype == 'SNACK':
-        _, _, _, current_day, _ = _context(db, user, plan.id, pdate, pdate)
-        if len(current_day.get('meals') or []) < 4:
-            return None
+    plan, checkin, series, current_day = context
     if series.status != "ACTIVE" or checkin.status != "OPEN":
+        return None
+    # Lộ trình mới có 3 bữa chính; món phụ hiện trong danh sách Nhật ký, không tick ô không tồn tại.
+    if mtype == "SNACK" and len(current_day.get("meals") or []) < 4:
         return None
     from app.services import guardrails, plan_access
     if not plan_access.get_plan_access(db, user, plan=plan)["can_use_current_plan"]:

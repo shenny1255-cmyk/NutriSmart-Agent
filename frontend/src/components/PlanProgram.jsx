@@ -173,6 +173,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [activeDate, setActiveDate] = useState(null);
   const [checkedByDate, setCheckedByDate] = useState({});
   const [diaryByDate, setDiaryByDate] = useState({});
+  const [actualMeals, setActualMeals] = useState([]);
   const [statusByDate, setStatusByDate] = useState({});
   const [burnedByDate, setBurnedByDate] = useState({});
   const [progressBusy, setProgressBusy] = useState(false);
@@ -212,6 +213,15 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [finishWarning, setFinishWarning] = useState('');
   const generationRun = useRef(0);
   const checkinRef = useRef(null);
+  useEffect(() => {
+    let live = true;
+    setActualMeals([]);
+    if (!plan?.id || !activeDate) return undefined;
+    api.meals(activeDate).then(rows => {
+      if (live) setActualMeals((Array.isArray(rows) ? rows : []).filter(row => row.source_type !== 'PLAN'));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [plan?.id, plan?.daily_progress, activeDate]);
   // Bản checked_items mới nhất từ server - để biết ngày nào người dùng đang sửa dở chưa lưu
   const serverCheckedRef = useRef({});
   const [refreshTick, setRefreshTick] = useState(0);
@@ -1043,6 +1053,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
                         tag={meal.optional || /phụ|snack/i.test(meal.type || '') ? tr('Bữa phụ · tùy chọn') : localizePlanText(meal.type, lang)}
                         trailing={`${meal.kcal} kcal`}
                         meal={meal}
+                        extra={<LoggedPlanMeal meals={actualMeals.filter(row => row.meal_type === ['BREAKFAST', 'LUNCH', 'DINNER'][index])} />}
                         skipped={(skippedByDate[activeDate] || []).includes(`meal:${index}`)}
                         skipBlocked={skipSafety?.blocked}
                         onSkip={index < 3 && !progressLocked && !checkedItems.includes(`meal:${index}`) && activeDate <= todayKey() ? () => toggleSkip(index) : null}
@@ -1640,6 +1651,18 @@ function SummaryMetric({ label, value }) {
   );
 }
 
+function LoggedPlanMeal({ meals }) {
+  const { tr, lang } = usePageTranslation();
+  if (!meals.length) return null;
+  return <div className="mx-3 mb-2 rounded-md bg-accent-soft px-3 py-2 text-sm text-ink">
+    <p className="font-semibold">{tr('Đã ăn theo Nhật ký')} · {Math.round(meals.reduce((sum, row) => sum + Number(row.calories_kcal || 0), 0))} kcal</p>
+    {meals.map(row => <div key={row.id} className="mt-1">
+      <p>{localizeFoodName(row.food_name, lang)}</p>
+      {!!row.components?.length && <p className="text-xs text-ink-2">{row.components.map(item => `${localizeFoodName(item.name, lang)} (${item.grams} g)`).join(', ')}</p>}
+    </div>)}
+  </div>;
+}
+
 function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, trailing, exercise, fromDiary, subtitle, meal, onSwap, onSkip, skipped, skipBlocked, extra }) {
   const { tr, lang } = usePageTranslation();
   return (
@@ -1677,7 +1700,7 @@ function ProgressItem({ icon: Icon, checked, disabled, onToggle, title, tag, tra
               <CheckCircle2 size={12} aria-hidden="true" />{' '}{tr("Đã đồng bộ từ Nhật ký")}{' '}</span>
           )}
         </span>
-        {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{trailing}</span>}
+        {trailing && <span className="shrink-0 text-sm font-medium text-ink-2">{meal && fromDiary ? `${tr('Gợi ý')}: ` : ''}{trailing}</span>}
       </label>
       {meal && <div className="mx-3 mb-1"><SourceDisclosure><SourceButton sourceId="meal-balanced" /></SourceDisclosure></div>}
       {extra}

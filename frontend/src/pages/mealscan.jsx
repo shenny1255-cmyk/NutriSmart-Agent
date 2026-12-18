@@ -8,6 +8,8 @@ import {
 import { api } from '../lib/api.js';
 import WarningList from '../components/WarningList.jsx';
 import PortionAdjuster, { portionTotals } from '../components/PortionAdjuster.jsx';
+import { mealScanPayload } from '../lib/mealScan.js';
+import { vnClock } from '../lib/dailyOverview.js';
 
 import samplePho from '../assets/sample_pho.jpg';
 import sampleSalad from '../assets/sample_salad.jpg';
@@ -29,7 +31,7 @@ const PORTIONS = [
 ];
 
 function getSuggestedMealType() {
-  const hour = new Date().getHours() + new Date().getMinutes() / 60;
+  const hour = vnClock().minute / 60;
   if (hour >= 5 && hour < 10.5) return 'BREAKFAST';
   if (hour >= 10.5 && hour < 14) return 'LUNCH';
   if (hour >= 14 && hour < 17.5) return 'SNACK';
@@ -51,17 +53,22 @@ const SAMPLE_FOODS = [
   },
 ];
 
-const MEAL_SCAN_SESSION_KEY = 'nutrismart_meal_scan_v2';
-
-function loadMealScanSession() {
+function mealScanSessionKey() {
   try {
-    return JSON.parse(sessionStorage.getItem(MEAL_SCAN_SESSION_KEY)) || {};
+    // Chỉ dùng sub để tách bản nháp giữa tài khoản, không dùng thông tin này để cấp quyền.
+    const payload = localStorage.getItem('access_token')?.split('.')[1];
+    const userId = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).sub;
+    return userId ? `nutrismart_meal_scan_v3:${userId}` : null;
+  } catch { return null; }
+}
+
+function loadMealScanSession(key) {
+  try {
+    return key ? JSON.parse(sessionStorage.getItem(key)) || {} : {};
   } catch {
     return {};
   }
 }
-
-let mealScanCache = loadMealScanSession();
 
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -88,49 +95,52 @@ function fireConfetti() {
 export default function MealScan() {
   const { tr } = usePageTranslation();
   const navigate = useNavigate();
-  const sessionRef = useRef(mealScanCache);
+  const sessionKey = useRef(mealScanSessionKey());
+  const sessionRef = useRef(loadMealScanSession(sessionKey.current));
   const [preview, setPreview] = useState(sessionRef.current.preview ?? null);
   const [result, setResult] = useState(sessionRef.current.result ?? null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
-  const [savedMsg, setSavedMsg] = useState('');
-  const [portion, setPortion] = useState(1.0);
-  const [items, setItems] = useState(sessionRef.current.result?.components ?? []);
-  const [mealType, setMealType] = useState(getSuggestedMealType());
+  const [isSaved, setIsSaved] = useState(sessionRef.current.isSaved ?? false);
+  const [savedMsg, setSavedMsg] = useState(sessionRef.current.savedMsg ?? '');
+  const [saveError, setSaveError] = useState('');
+  const [portion, setPortion] = useState(sessionRef.current.portion ?? 1.0);
+  const [items, setItems] = useState(sessionRef.current.items ?? sessionRef.current.result?.components ?? []);
+  const [mealType, setMealType] = useState(sessionRef.current.mealType ?? getSuggestedMealType());
+  const [logDate, setLogDate] = useState(sessionRef.current.logDate ?? vnClock().date);
+  const savingRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [showLightbox, setShowLightbox] = useState(false);
   const galleryInputRef = useRef(null);
   const cameraInputRef = useRef(null);
 
   useEffect(() => {
-    mealScanCache = { preview, result };
     try {
+      if (!sessionKey.current) return;
       if (!preview && !result) {
-        sessionStorage.removeItem(MEAL_SCAN_SESSION_KEY);
+        sessionStorage.removeItem(sessionKey.current);
         return;
       }
       sessionStorage.setItem(
-        MEAL_SCAN_SESSION_KEY,
-        JSON.stringify(mealScanCache),
+        sessionKey.current,
+        JSON.stringify({ preview, result, items, portion, mealType, logDate, isSaved, savedMsg }),
       );
     } catch {
       // Ignore storage errors for large images
     }
-  }, [preview, result]);
-
-  useEffect(() => {
-    setItems(result?.components ?? []);
-  }, [result]);
+  }, [preview, result, items, portion, mealType, logDate, isSaved, savedMsg]);
 
   async function handleFile(file) {
-    if (!file || !file.type.startsWith('image/')) return;
+    if (!file || !file.type.startsWith('image/') || loading || savingRef.current) return;
 
     const dataUrl = await fileToDataUrl(file);
     setPreview(dataUrl);
     setResult(null);
     setIsSaved(false);
     setSavedMsg('');
+    setSaveError('');
+    setItems([]);
+    setLogDate(vnClock().date);
     setPortion(1.0);
     setMealType(getSuggestedMealType());
     setLoading(true);
@@ -138,6 +148,7 @@ export default function MealScan() {
     try {
       const res = await api.analyzeMeal(file);
       setResult(res);
+      setItems(res.components ?? []);
       if (res?.food_name) {
         saveScannedMealImage(res.food_name, dataUrl);
       }
@@ -153,6 +164,9 @@ export default function MealScan() {
     setResult(null);
     setIsSaved(false);
     setSavedMsg('');
+    setSaveError('');
+    setItems([]);
+    setLogDate(vnClock().date);
     setPortion(1.0);
     setMealType(getSuggestedMealType());
     setLoading(true);
@@ -163,6 +177,7 @@ export default function MealScan() {
       const file = new File([blob], `${sample.name}.jpg`, { type: 'image/jpeg' });
       const apiResult = await api.analyzeMeal(file);
       setResult(apiResult);
+      setItems(apiResult.components ?? []);
       if (apiResult?.food_name) {
         saveScannedMealImage(apiResult.food_name, sample.img);
       }
@@ -279,14 +294,14 @@ export default function MealScan() {
               <button
                 type="button"
                 onClick={() => galleryInputRef.current?.click()}
-                disabled={loading}
+                disabled={loading || saving}
                 className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-accent-strong shadow-hairline transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ImagePlus size={16} />{tr("Chọn từ Album")}{' '}</button>
               <button
                 type="button"
                 onClick={() => cameraInputRef.current?.click()}
-                disabled={loading}
+                disabled={loading || saving}
                 className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-accent-soft px-4 py-2 text-sm font-semibold text-accent-strong transition-all duration-short ease-out hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Camera size={16} />{tr("Chụp ảnh lại")}{' '}</button>
@@ -353,7 +368,13 @@ export default function MealScan() {
           </header>
 
           {!isSaved && (
-            <div className={`grid grid-cols-1 gap-4 rounded-xl border border-black/5 bg-black/5 p-4 ${hasComponents ? '' : 'sm:grid-cols-2'}`}>
+            <fieldset disabled={saving} className={`grid grid-cols-1 gap-4 rounded-xl border border-black/5 bg-black/5 p-4 ${hasComponents ? '' : 'sm:grid-cols-2'}`}>
+              <div>
+                <label htmlFor="scan-log-date" className="block text-xs font-semibold uppercase tracking-wide text-ink-2">{tr('Ngày ghi Nhật ký')}</label>
+                <input id="scan-log-date" type="date" value={logDate} max={vnClock().date}
+                  onChange={(e) => setLogDate(e.target.value)}
+                  className="mt-2 min-h-10 rounded-lg border border-black/10 bg-paper-2 px-3 text-sm text-ink" />
+              </div>
               {!hasComponents && <div>
                 <label className="block text-xs font-semibold uppercase tracking-wide text-ink-2">{tr("Khẩu phần ăn")}</label>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -383,6 +404,7 @@ export default function MealScan() {
                       key={m.value}
                       type="button"
                       onClick={() => setMealType(m.value)}
+                      aria-pressed={mealType === m.value}
                       className={[
                         'rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
                         mealType === m.value
@@ -395,13 +417,14 @@ export default function MealScan() {
                   ))}
                 </div>
               </div>
-            </div>
+              <p className="text-xs text-ink-2">{tr('Chọn đúng ngày và bữa đã ăn. Nhật ký sẽ cập nhật bữa tương ứng nếu ngày này thuộc kỳ lộ trình đang mở.')}</p>
+            </fieldset>
           )}
 
           {hasComponents && !isSaved && result.few_shot_used > 0 && (
             <p className="rounded-lg bg-accent-soft px-3 py-2 text-xs font-medium text-accent-strong">{tr("Khẩu phần đã tham khảo")}{' '}{result.few_shot_used}{' '}{tr("ca do chuyên gia duyệt.")}{' '}</p>
           )}
-          {hasComponents && !isSaved && <PortionAdjuster items={items} onChange={setItems} />}
+          {hasComponents && !isSaved && <fieldset disabled={saving}><PortionAdjuster items={items} onChange={setItems} /></fieldset>}
 
           <dl className="grid grid-cols-2 gap-3 sm:[grid-template-columns:repeat(4,minmax(0,1fr))]">
             <Macro label="Calo" value={kcalVal} unit="kcal" primary />
@@ -427,54 +450,36 @@ export default function MealScan() {
           )}
 
           <div className="space-y-3 pt-2">
+            {saveError && <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{saveError}</p>}
             {!isSaved ? (
               <button
                 type="button"
                 onClick={async () => {
+                  if (savingRef.current) return;
+                  savingRef.current = true;
                   try {
                     setSaving(true);
+                    setSaveError('');
                     if (result?.food_name && preview) {
                       await saveScannedMealImage(result.food_name, preview);
                     }
-                    // Backend nhân calories_kcal với quantity nên kết quả cũ phải gửi số của 1 phần.
-                    const res = await api.logMeal(hasComponents ? {
-                      food_name: result.food_name,
-                      calories_kcal: kcalVal,
-                      protein_g: proteinVal ?? 0,
-                      carb_g: carbVal ?? 0,
-                      fat_g: fatVal ?? 0,
-                      fiber_g: fiberVal,
-                      quantity: 1,
-                      meal_type: mealType,
-                      ...(result.scan_id ? {
-                        scan_id: result.scan_id,
-                        components: items.map(({ name, grams, fct_code }) => ({ name, grams, fct_code })),
-                      } : {}),
-                    } : {
-                      food_name: result.food_name,
-                      calories_kcal: baseKcal,
-                      protein_g: result.protein_g ?? 0,
-                      carb_g: result.carb_g ?? result.carbs_g ?? 0,
-                      fat_g: result.fat_g ?? 0,
-                      fiber_g: result.fiber_g ?? null,
-                      quantity: portion,
-                      meal_type: mealType,
-                    });
+                    const res = await api.logMeal(mealScanPayload({ result, items, portion, mealType, logDate }));
                     setIsSaved(true);
                     fireConfetti();
                     const mealLabel = MEAL_TYPES.find((m) => m.value === mealType)?.label || tr("Bữa ăn");
-                    const planMsg = res.plan_synced?.auto_checked
-                      ? ` và tự động hoàn thành ${mealLabel} trên Lộ trình!`
+                    const planMsg = res.plan_synced
+                      ? ` và đã cập nhật ${mealLabel} trên Lộ trình!`
                       : '!';
                     const amount = hasComponents ? '' : ` (${portion} phần)`;
                     setSavedMsg(`✅ Đã lưu ${result.food_name}${amount} vào Nhật ký (+${Math.round(res.added_calories)} kcal)${planMsg}`);
                   } catch (e) {
-                    alert(e.detail || tr("Vui lòng đăng nhập để lưu bữa ăn."));
+                    setSaveError(e.message || tr('Không lưu được bữa ăn. Vui lòng thử lại.'));
                   } finally {
+                    savingRef.current = false;
                     setSaving(false);
                   }
                 }}
-                disabled={saving || (hasComponents && items.length === 0)}
+                disabled={saving || !logDate || (hasComponents && items.length === 0)}
                 className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent-strong px-4 py-2.5 text-sm font-semibold text-white shadow-whisper transition-all duration-short ease-out hover:-translate-y-0.5 hover:shadow-card disabled:opacity-50"
               >
                 <Utensils size={16} />
@@ -490,6 +495,11 @@ export default function MealScan() {
                   <Check size={18} className="text-accent-strong" />{tr("Đã lưu vào Nhật ký bữa ăn (+")}{kcalVal} kcal)
                 </button>
                 <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/plan')}
+                    className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-black/10 bg-paper-2 px-4 py-2 text-sm font-semibold text-ink"
+                  >{tr('Xem Lộ trình')}</button>
                   <button
                     type="button"
                     onClick={() => navigate('/diary')}

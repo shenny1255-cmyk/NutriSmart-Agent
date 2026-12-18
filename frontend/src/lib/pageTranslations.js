@@ -5,6 +5,11 @@ import { useMachineNames } from './machineNames.js';
 
 // Supplemental UI labels; existing preferences dictionary remains unchanged.
 export const pageDictionary = {
+  'Đã ăn theo Nhật ký': ['Eaten according to diary', '日记已记录食用'],
+  'Ngày ghi Nhật ký': ['Diary date', '日记日期'],
+  'Chọn đúng ngày và bữa đã ăn. Nhật ký sẽ cập nhật bữa tương ứng nếu ngày này thuộc kỳ lộ trình đang mở.': ['Choose the date and meal you ate. The diary updates the matching meal when this date belongs to an open plan period.', '请选择实际进餐日期和餐次。若该日期属于进行中的计划周期，日记将同步相应餐次。'],
+  'Cần giữ ít nhất một thành phần đã ăn để lưu Nhật ký.': ['Keep at least one ingredient you ate to save the diary entry.', '请至少保留一种实际吃过的食材后保存日记。'],
+  'Xem Lộ trình': ['View plan', '查看计划'],
   'Đăng ký và xác thực thành công. Vui lòng đăng nhập để tiếp tục.':['Registration and verification succeeded. Sign in to continue.','注册和验证成功，请登录继续。'],
   'Tài khoản đã tồn tại. Vui lòng đăng nhập.':['This account already exists. Please sign in.','账户已存在，请登录。'],
   'Mục tiêu, bệnh nền và dị ứng':['Goal, conditions and allergies','目标、疾病与过敏'],
