@@ -4,7 +4,7 @@
 - Tỷ giá: 25.950 VND/USD (Vietcombank. giá bán ngày 17/11/2026)
 - Token đo trên chính hệ thống, trừ dòng ghi "ước lượng". Tạo lại: `scripts/operating_cost.py`.
 
-## 1. Chi phí mỗi request (gemini-3.5-flash-lite)
+## 1. Chi phí mỗi request (gemini-2.5-flash)
 
 | Tác vụ | Token vào | Token ra | USD/request | VND/request | Cơ sở số liệu |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ Giả định một người dùng hoạt động/tháng:
 
 → **$0.199 ≈ 5.154 đ / người dùng / tháng**
 
-| Người dùng hoạt động | gemini-3.5-flash-lite | gemini-3.1-flash-lite | gemini-2.5-flash-lite |
+| Người dùng hoạt động | gemini-2.5-flash | gemini-3.1-flash-lite | gemini-2.5-flash-lite |
 |---|---|---|---|
 | 100 | $19.86 (515.389 đ) | $13.56 (352.002 đ) | $4.40 (114.233 đ) |
 | 1.000 | $198.61 (5.153.891 đ) | $135.65 (3.520.020 đ) | $44.02 (1.142.332 đ) |

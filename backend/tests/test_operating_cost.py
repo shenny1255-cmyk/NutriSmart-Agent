@@ -12,14 +12,14 @@ _spec.loader.exec_module(oc)  # type: ignore[union-attr]
 
 def test_chi_phi_moi_request():
     # 1M token vào × $0.30 + 1M token ra × $2.50
-    assert oc.cost_per_request(1_000_000, 1_000_000, "gemini-3.5-flash-lite") == pytest.approx(2.80)
-    assert oc.cost_per_request(1514, 374, "gemini-3.5-flash-lite") == pytest.approx(0.0013892, rel=1e-4)
+    assert oc.cost_per_request(1_000_000, 1_000_000, "gemini-2.5-flash") == pytest.approx(2.80)
+    assert oc.cost_per_request(1514, 374, "gemini-2.5-flash") == pytest.approx(0.0013892, rel=1e-4)
 
 
 def test_chi_phi_thang_tang_tuyen_tinh_theo_so_nguoi_dung():
-    one = oc.monthly_cost_per_user("gemini-3.5-flash-lite")
+    one = oc.monthly_cost_per_user("gemini-2.5-flash")
     assert one > 0
-    assert oc.monthly_cost(100, "gemini-3.5-flash-lite") == pytest.approx(one * 100)
+    assert oc.monthly_cost(100, "gemini-2.5-flash") == pytest.approx(one * 100)
 
 
 def test_moi_tac_vu_deu_co_so_do_va_tan_suat():

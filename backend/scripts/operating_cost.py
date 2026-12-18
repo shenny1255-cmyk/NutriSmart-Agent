@@ -17,11 +17,11 @@ OUT = Path(__file__).resolve().parents[1] / "eval" / "results" / "operating_cost
 PRICE_SOURCE = "https://ai.google.dev/gemini-api/docs/pricing (Paid tier, Standard, tra ngày 17/11/2026)"
 # USD / 1 triệu token: (vào, ra - đã gồm thinking token)
 PRICES = {
-    "gemini-3.5-flash-lite": (0.30, 2.50),   # model mặc định của hệ thống
+    "gemini-2.5-flash": (0.30, 2.50),        # model mặc định của hệ thống
     "gemini-3.1-flash-lite": (0.25, 1.50),   # model dự phòng thứ 2
     "gemini-2.5-flash-lite": (0.10, 0.40),   # model dự phòng thứ 3
 }
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_MODEL = "gemini-2.5-flash"
 USD_VND = 25_950   # Vietcombank, giá bán USD ngày 17/11/2026
 
 TASKS = {
