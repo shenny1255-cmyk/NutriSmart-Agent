@@ -67,6 +67,7 @@ export default function Diary() {
   const [err, setErr] = useState(null);
   const [targetKcal, setTargetKcal] = useState(null);
   const [energyDate, setEnergyDate] = useState(null);
+  const [mealsDate, setMealsDate] = useState(null);
   const diaryRequest = useRef(0);
   const { toast, show } = useToast();
 
@@ -94,6 +95,7 @@ export default function Diary() {
   const taiNhatKy = async (d) => {
     const seq = ++diaryRequest.current;
     setEnergyDate(null);
+    setMealsDate(null);
     setErr(null);
     setTrainingDiary(null);setTrainingError(false);
     // Same target as dashboard (current profile target). For old days, identify it as current.
@@ -107,6 +109,7 @@ export default function Diary() {
     const mealsOK = m.status === 'fulfilled' && Array.isArray(m.value);
     const actsOK = a.status === 'fulfilled' && Array.isArray(a.value);
     setMeals(mealsOK ? m.value : []);
+    setMealsDate(mealsOK ? d : null);
     setActs(actsOK ? a.value : []);
     setTargetKcal(summary.status === 'fulfilled' ? summaryTarget(summary.value, today) : null);
     if (mealsOK && actsOK) setEnergyDate(d);
@@ -162,7 +165,7 @@ export default function Diary() {
         <TongKet icon={Scale} label={tr(remaining != null && remaining < 0 ? "Dư thừa" : "Còn lại")} value={remaining == null ? null : Math.abs(remaining)} tone={remaining != null && remaining < 0 ? 'warning' : 'accent'} />
       </div>
       {ngay !== homNay() && <p className="text-xs text-muted">{tr("Mục tiêu kcal sử dụng mức hiện tại trong hồ sơ.")}</p>}
-      <DiaryNutrition meals={energyReady ? safeMeals : null} calories={energyReady ? tongNap : null} today={ngay === homNay()} />
+      <DiaryNutrition meals={mealsDate === ngay ? safeMeals : null} calories={mealsDate === ngay ? tongNap : null} today={ngay === homNay()} />
 
       <BuaAn
         ngay={ngay}

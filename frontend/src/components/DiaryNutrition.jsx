@@ -12,14 +12,11 @@ export default function DiaryNutrition({ meals, calories, today = true }) {
   const format = (value, digits = 1) => value == null ? '—'
     : new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
   let end = 0;
-  const stops = segments.map((segment, index) => {
+  const arcs = segments.map((segment, index) => {
     const start = end;
     end = index === segments.length - 1 ? 100 : end + segment.share;
-    return `${colors[segment.index]} ${start}% ${end}%`;
+    return { ...segment, start, length: end - start };
   });
-  const gradient = segments.length
-    ? `conic-gradient(${stops.join(', ')})`
-    : undefined;
   const labels = [
     text('Protein', 'Protein', '蛋白质'), text('Carbohydrate', 'Carbohydrate', '碳水化合物'),
     text('Chất béo', 'Fat', '脂肪'), text('Chất xơ', 'Fiber', '膳食纤维'),
@@ -37,13 +34,21 @@ export default function DiaryNutrition({ meals, calories, today = true }) {
         </div>
       </div>
       <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
-        <div className="relative h-32 w-32 shrink-0 rounded-full bg-paper-3"
-          style={{ backgroundImage: gradient }}
+        <div className="relative h-44 w-44 shrink-0"
           role="img" aria-label={segments.length
             ? segments.map(segment => `${labels[segment.index]}: ${format(segment.total)} g (${format(segment.share)}%)`).join(', ')
             : text('Chưa có số liệu dinh dưỡng để vẽ vòng', 'No nutrient data to draw the ring', '暂无营养数据可绘制圆环')}>
-          <div className="absolute inset-[14px] flex flex-col items-center justify-center rounded-full bg-paper-2">
-            <strong className="font-display text-xl">{format(calories, 0)}</strong>
+          <svg viewBox="0 0 180 180" width="176" height="176" className="h-full w-full" aria-hidden="true">
+            <circle cx="90" cy="90" r="72" fill="none" stroke="currentColor" strokeOpacity="0.15" strokeWidth="22" className="text-ink" />
+            {arcs.map(segment => (
+              <circle key={segment.field} cx="90" cy="90" r="72" pathLength="100"
+                fill="none" stroke={colors[segment.index]} strokeWidth="22"
+                strokeDasharray={`${segment.length} ${100 - segment.length}`}
+                strokeDashoffset={-segment.start} transform="rotate(-90 90 90)" />
+            ))}
+          </svg>
+          <div className="absolute inset-8 flex flex-col items-center justify-center rounded-full">
+            <strong className="font-display text-2xl tabular-nums">{format(calories, 0)}</strong>
             <span className="text-xs text-ink-2">kcal</span>
           </div>
         </div>
