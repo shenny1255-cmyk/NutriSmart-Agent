@@ -142,10 +142,14 @@ def recalculate(final_items: list[dict], predicted: list[dict]) -> list[dict]:
             out.append({**base, "grams": float(item["grams"])})
         elif code in by_code:
             row = by_code[code]
-            out.append({"name": row["name_vi"], "grams": float(item["grams"]), "ai_grams": 0.0, "source": "FCT",
-                        "fct_code": code, "fct_name": row["name_vi"], "per_100g": _per_100g(row)})
+            # Khi thiếu bản ghi lần quét, vẫn giữ hệ số chín của alias đã biết (cơm khác gạo sống).
+            match = match_component(name)
+            matched = match is not None and match["fct_code"] == code
+            out.append({"name": name if matched else row["name_vi"], "grams": float(item["grams"]),
+                        "ai_grams": 0.0, "source": "FCT", "fct_code": code, "fct_name": row["name_vi"],
+                        "per_100g": match["per_100g"] if matched else _per_100g(row)})
         else:
-            raise ValueError(f"Thành phần không hợp lệ: {name}")
+            raise ValueError(f"Không xác minh được thành phần: {name}. Vui lòng phân tích ảnh lại hoặc chọn thành phần từ bảng thực phẩm.")
     return out
 
 

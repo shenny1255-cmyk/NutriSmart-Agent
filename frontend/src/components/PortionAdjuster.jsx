@@ -2,23 +2,13 @@ import { usePageTranslation } from '../lib/pageTranslations.js';
 import { useEffect, useState } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '../lib/api.js';
+export { portionTotals } from '../lib/mealScan.js';
 
 const SCALES = [
   { value: 0.7, label: 'Ít', hint: '70%' },
   { value: 1, label: 'Vừa', hint: '100%' },
   { value: 1.3, label: 'Nhiều', hint: '130%' },
 ];
-
-export function portionTotals(items) {
-  const sum = (key) => items.reduce((total, item) => total + (item.per_100g[key] * item.grams) / 100, 0);
-  return {
-    kcal: Math.round(sum('energy_kcal')),
-    protein: Math.round(sum('protein_g') * 10) / 10,
-    carb: Math.round(sum('carb_g') * 10) / 10,
-    fat: Math.round(sum('fat_g') * 10) / 10,
-    fiber: items.length && items.every(item => item.per_100g.fiber_g != null) ? Math.round(sum('fiber_g') * 10) / 10 : null,
-  };
-}
 
 const sliderMax = (item) => Math.max(300, Math.ceil((item.ai_grams || item.grams) * 2 / 10) * 10);
 
@@ -52,6 +42,7 @@ export default function PortionAdjuster({ items, onChange }) {
   })));
 
   const addFood = (food) => {
+    if (items.length >= 15) return;
     if (!items.some((item) => item.fct_code === food.code)) {
       onChange([...items, {
         name: food.name_vi,
@@ -124,10 +115,12 @@ export default function PortionAdjuster({ items, onChange }) {
         })}
       </ul>
 
+      {items.length === 0 && <p role="status" className="text-sm text-warning-strong">{tr('Cần giữ ít nhất một thành phần đã ăn để lưu Nhật ký.')}</p>}
       <div className="relative">
         <label className="flex min-h-10 items-center gap-2 rounded-lg border border-black/10 bg-paper-2 px-3">
           <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Thêm thành phần còn thiếu")}
+            disabled={items.length >= 15}
             aria-label={tr("Tìm thành phần trong Bảng thành phần thực phẩm")} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none" />
         </label>
         {matches.length > 0 && (

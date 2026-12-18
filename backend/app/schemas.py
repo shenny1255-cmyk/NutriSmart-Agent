@@ -1255,6 +1255,12 @@ class MealLogIn(BaseModel):
     scan_id: UUID | None = None
     components: list[VisionComponentIn] | None = Field(default=None, min_length=1, max_length=15)
 
+    @model_validator(mode="after")
+    def scan_can_co_thanh_phan(self):
+        if self.scan_id is not None and not self.components:
+            raise ValueError("Vui lòng gửi các thành phần đã xác nhận của lần phân tích ảnh.")
+        return self
+
 
 # ---------- Kho bài viết (Articles) ----------
 class ArticleCategoryBrief(BaseModel):

@@ -1,25 +1,26 @@
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, ScrollView, StatusBar, StyleSheet,
-  Text, TouchableOpacity, View,
+  Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import {
   AlertCircle, AlertTriangle, Camera, CheckCircle2, Flame, Image as ImageIcon,
-  RefreshCw, Sparkles, Utensils,
+  RefreshCw, Sparkles, Trash2, Utensils,
 } from 'lucide-react-native';
 
 import { usePreferences } from '../context/PreferencesContext';
 import { ApiError, api } from '../services/api';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { scanNutrition, scanPayload, todayVN } from '../services/mealPortion';
 
 const PORTIONS = [0.5, 1, 1.5, 2];
 const MEAL_TYPES = [
   { value: 'BREAKFAST', label: 'Bữa sáng' },
   { value: 'LUNCH', label: 'Bữa trưa' },
   { value: 'DINNER', label: 'Bữa tối' },
-  { value: 'SNACK', label: 'Ăn nhẹ' },
+  { value: 'SNACK', label: 'Bữa phụ' },
 ];
 
 function validNutritionResult(result) {
@@ -37,12 +38,15 @@ export default function FoodScanScreen() {
   const [errorMessage, setErrorMessage] = useState('');
   const [portion, setPortion] = useState(1);
   const [mealType, setMealType] = useState('LUNCH');
+  const [items, setItems] = useState([]);
+  const [logDate, setLogDate] = useState(todayVN);
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState('');
   const [saveError, setSaveError] = useState('');
   const savingRef = useRef(false);
 
   const analyzeImage = async (asset) => {
+    if (savingRef.current) return;
     setImageAsset(asset);
     setStatus('analyzing');
     setAnalysisResult(null);
@@ -51,10 +55,13 @@ export default function FoodScanScreen() {
     setSavedMessage('');
     setPortion(1);
     setMealType('LUNCH');
+    setItems([]);
+    setLogDate(todayVN());
 
     try {
       const result = await api.analyzeMeal(asset);
       setAnalysisResult(result);
+      setItems(result.components ?? []);
       if (result?.is_food_image === false) {
         setStatus('rejected');
       } else if (validNutritionResult(result)) {
@@ -102,22 +109,16 @@ export default function FoodScanScreen() {
 
   const handleSaveMeal = async () => {
     if (!validNutritionResult(analysisResult) || savingRef.current || savedMessage) return;
+    if (analysisResult.components?.length && !items.length) return;
 
     savingRef.current = true;
     setSaving(true);
     setSaveError('');
     try {
-      const response = await api.logMeal({
-        food_name: analysisResult.food_name,
-        calories_kcal: Number(analysisResult.calories_kcal),
-        protein_g: Number(analysisResult.protein_g),
-        carb_g: Number(analysisResult.carb_g),
-        fat_g: Number(analysisResult.fat_g),
-        quantity: portion,
-        meal_type: mealType,
-      });
-      const added = Math.round(Number(response?.added_calories || analysisResult.calories_kcal * portion));
-      setSavedMessage(`Đã lưu ${analysisResult.food_name} (+${added} kcal) vào nhật ký.`);
+      const response = await api.logMeal(scanPayload(analysisResult, items, portion, mealType, logDate));
+      const added = Math.round(Number(response?.added_calories ?? scanNutrition(analysisResult, items, portion).kcal));
+      const label = MEAL_TYPES.find(item => item.value === mealType)?.label;
+      setSavedMessage(`Đã lưu ${analysisResult.food_name} (+${added} kcal) vào ${label}, ngày ${logDate}.${response.plan_synced ? ' Đã cập nhật bữa tương ứng trên Lộ trình.' : ''}`);
     } catch (error) {
       setSaveError(error.userMessage || 'Không thể lưu bữa ăn. Vui lòng thử lại.');
     } finally {
@@ -127,12 +128,19 @@ export default function FoodScanScreen() {
   };
 
   const hasFoodResult = status === 'success' && validNutritionResult(analysisResult);
-  const calculated = hasFoodResult ? {
-    kcal: (Number(analysisResult.calories_kcal) * portion).toFixed(0),
-    protein: (Number(analysisResult.protein_g) * portion).toFixed(1),
-    carbs: (Number(analysisResult.carb_g) * portion).toFixed(1),
-    fat: (Number(analysisResult.fat_g) * portion).toFixed(1),
-  } : null;
+  const hasComponents = Boolean(analysisResult?.components?.length);
+  const totals = hasFoodResult ? scanNutrition(analysisResult, items, portion) : null;
+  const calculated = totals ? Object.fromEntries(Object.entries(totals).map(([key, value]) =>
+    [key, value == null ? null : key === 'kcal' ? String(Math.round(Math.round(value * 10) / 10)) : value.toFixed(1)])) : null;
+  const emptyComponents = hasComponents && items.length === 0;
+  const controlsDisabled = saving || Boolean(savedMessage);
+
+  const changePortion = (value) => {
+    setPortion(value);
+    if (hasComponents) setItems(current => current.map(item => ({
+      ...item, grams: Math.max(1, Math.min(3000, Math.round((item.ai_grams || item.grams) * value))),
+    })));
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -166,7 +174,7 @@ export default function FoodScanScreen() {
               ) : null}
             </View>
             {status !== 'analyzing' ? (
-              <TouchableOpacity style={styles.changeButton} onPress={chooseAnotherImage}>
+              <TouchableOpacity style={styles.changeButton} onPress={chooseAnotherImage} disabled={saving}>
                 <RefreshCw size={16} color={Theme.colors.accentStrong} />
                 <Text style={styles.changeButtonText}>Chọn ảnh khác</Text>
               </TouchableOpacity>
@@ -223,13 +231,42 @@ export default function FoodScanScreen() {
                   key={value}
                   active={portion === value}
                   label={`${value}x`}
-                  onPress={() => setPortion(value)}
-                  disabled={Boolean(savedMessage)}
+                  onPress={() => changePortion(value)}
+                  disabled={controlsDisabled}
                 />
               ))}
             </View>
 
+            {hasComponents ? (
+              <View style={styles.componentsBox}>
+                <Text style={styles.selectorTitle}>Thành phần và khẩu phần</Text>
+                <Text style={styles.componentHint}>Kiểm tra gram và xóa thành phần không ăn. Dinh dưỡng được tính lại theo phần còn lại.</Text>
+                {items.map((item, index) => (
+                  <View key={`${item.name}-${index}`} style={styles.componentRow}>
+                    <View style={styles.componentNameBox}>
+                      <Text style={styles.componentName}>{item.name}</Text>
+                      <Text style={styles.componentHint}>{Math.round(item.per_100g.energy_kcal * item.grams / 100)} kcal</Text>
+                    </View>
+                    <TextInput accessibilityLabel={`Số gram ${item.name}`} keyboardType="decimal-pad"
+                      value={String(item.grams)} editable={!controlsDisabled} style={styles.gramsInput}
+                      onChangeText={value => {
+                        const grams = Math.min(3000, Math.max(1, Number(value.replace(',', '.')) || 1));
+                        setItems(current => current.map((row, i) => i === index ? { ...row, grams } : row));
+                      }} />
+                    <Text style={styles.componentHint}>g</Text>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Xóa ${item.name}`}
+                      disabled={controlsDisabled} style={styles.removeComponent}
+                      onPress={() => setItems(current => current.filter((_, i) => i !== index))}>
+                      <Trash2 size={19} color={Theme.colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                {emptyComponents ? <Text accessibilityRole="alert" style={styles.saveError}>Cần giữ ít nhất một thành phần đã ăn để lưu Nhật ký. Chọn ảnh khác để phân tích lại.</Text> : null}
+              </View>
+            ) : null}
+
             <Text style={styles.selectorTitle}>Loại bữa</Text>
+            <Text style={styles.componentHint}>Ngày ghi Nhật ký: {logDate}. Chọn đúng bữa đã ăn để đồng bộ Lộ trình đang áp dụng.</Text>
             <View style={styles.mealTypeRow}>
               {MEAL_TYPES.map((item) => (
                 <ChoiceChip
@@ -237,7 +274,7 @@ export default function FoodScanScreen() {
                   active={mealType === item.value}
                   label={item.label}
                   onPress={() => setMealType(item.value)}
-                  disabled={Boolean(savedMessage)}
+                  disabled={controlsDisabled}
                 />
               ))}
             </View>
@@ -259,9 +296,9 @@ export default function FoodScanScreen() {
             ) : null}
 
             <TouchableOpacity
-              style={[styles.saveButton, (saving || savedMessage) && styles.saveButtonDisabled]}
+              style={[styles.saveButton, (controlsDisabled || emptyComponents) && styles.saveButtonDisabled]}
               onPress={handleSaveMeal}
-              disabled={saving || Boolean(savedMessage)}
+              disabled={controlsDisabled || emptyComponents}
             >
               {saving ? <ActivityIndicator color="#0F172A" /> : savedMessage ? (
                 <><CheckCircle2 size={18} color="#0F172A" /><Text style={styles.saveButtonText}>Đã lưu bữa ăn</Text></>
@@ -353,6 +390,13 @@ const makeStyles = Theme => StyleSheet.create({
   kcalUnit: { color: Theme.colors.textMuted, fontSize: 15, fontWeight: '600' },
   kcalSubtitle: { color: Theme.colors.textMuted, fontSize: 11, marginTop: 2 },
   selectorTitle: { color: Theme.colors.textSecondary, fontSize: 12, fontWeight: '800', marginBottom: 8 },
+  componentsBox: { marginBottom: 18, gap: 8 },
+  componentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Theme.colors.border },
+  componentNameBox: { flex: 1 },
+  componentName: { color: Theme.colors.text, fontSize: 13, fontWeight: '700' },
+  componentHint: { color: Theme.colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 6 },
+  gramsInput: { minHeight: 44, width: 66, borderWidth: 1, borderColor: Theme.colors.border, borderRadius: 8, padding: 8, color: Theme.colors.text, backgroundColor: Theme.colors.cardSecondary, textAlign: 'right' },
+  removeComponent: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   chipRow: { flexDirection: 'row', gap: 7, marginBottom: 16 },
   mealTypeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 16 },
   choiceChip: { minWidth: 58, flexGrow: 1, backgroundColor: Theme.colors.cardSecondary, paddingHorizontal: 10, paddingVertical: 9, borderRadius: Theme.radius.sm, alignItems: 'center', borderWidth: 1, borderColor: Theme.colors.border },

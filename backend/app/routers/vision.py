@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import logging
 import time
 
@@ -12,7 +12,7 @@ from app.schemas import MealAnalyzeOut, MealLogIn
 from app.services.gemini_vision import analyze_food_image, refine_components
 from app.services import few_shot, guardrails, portion
 from app.services.llm import _audit_external_call
-from app.services.plan_progress import sync_meal_log_with_plan
+from app.services.plan_progress import sync_meal_log_with_plan, today_vn
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +138,7 @@ def analyze_meal_image(
     try:
         consumed_today = float(
             db.query(func.coalesce(func.sum(MealLog.calories_kcal), 0))
-            .filter(MealLog.user_id == user.id, MealLog.log_date == date.today())  # type: ignore
+            .filter(MealLog.user_id == user.id, MealLog.log_date == today_vn())  # type: ignore
             .scalar()
         )
         names = ", ".join(c["name"] for c in analysis_result["components"])
@@ -163,15 +163,17 @@ def log_meal(
     và tự động tick mục tương ứng trong Lộ trình hôm nay.
     """
     scan, final_components = None, None
-    if payload.scan_id is not None and payload.components:
-        scan = db.get(VisionFeedback, payload.scan_id)
+    if payload.scan_id is not None:
+        # Khóa lần quét để hai yêu cầu lưu đồng thời không tạo hai nhật ký.
+        scan = db.query(VisionFeedback).filter(VisionFeedback.id == payload.scan_id).with_for_update().first()
         if scan is None or scan.user_id != user.id:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy lần phân tích ảnh này")
         if scan.status != "PREDICTED":
             raise HTTPException(status.HTTP_409_CONFLICT, "Lần phân tích này đã được lưu vào nhật ký")
+    if payload.components:
         try:
             final_components = portion.recalculate(
-                [item.model_dump() for item in payload.components], scan.predicted_components)
+                [item.model_dump() for item in payload.components], scan.predicted_components if scan else [])
         except ValueError as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
         sums = portion.totals(final_components)
@@ -185,7 +187,7 @@ def log_meal(
         })
 
     try:
-        log_date = payload.log_date or date.today()
+        log_date = payload.log_date or today_vn()
 
         # 1. Món ăn trong bảng foods: dùng lại dòng giống hệt (cùng tên + cùng số liệu) thay vì
         #    mỗi lần lưu lại tạo một dòng mới làm phình danh mục.
