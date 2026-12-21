@@ -30,7 +30,7 @@ from app.services.ollama_client import OllamaError, get_embedding  # noqa: E402
 from app.services.scraper import crawl_urls, fetch_and_parse_url  # noqa: E402
 
 SEED_NS = uuid.UUID("0b8f7a52-3c1e-4f4a-9d36-5e2c8a1b7f10")
-EXPERT_EMAIL = "expert1@nutrismart.vn"
+EXPERT_EMAIL = "bacsi@nutrismart.vn"
 
 CATEGORIES = [
     ("Hướng dẫn dinh dưỡng", "huong-dan-dinh-duong"),
@@ -70,18 +70,18 @@ APPROVED_REAL = [
 
 # Ca sửa khẩu phần giả lập: AI đoán, người dùng sửa; ca APPROVED có thêm số chuyên gia chốt.
 CORRECTIONS = [
-    {"key": "pho-bo", "user": "user1@nutrismart.vn", "food": "Phở bò",
+    {"key": "pho-bo", "user": "30ngay@nutrismart.vn", "food": "Phở bò",
      "ai": [("Bánh phở", 150), ("Thịt bò", 60), ("Hành lá", 10)],
      "user_grams": [("Bánh phở", 190), ("Thịt bò", 80), ("Hành lá", 10)]},
-    {"key": "com-tam", "user": "user2@nutrismart.vn", "food": "Cơm tấm sườn trứng",
+    {"key": "com-tam", "user": "bobua@nutrismart.vn", "food": "Cơm tấm sườn trứng",
      "ai": [("Cơm trắng", 180), ("Sườn nướng", 90), ("Trứng gà", 50), ("Dưa chuột", 30)],
      "user_grams": [("Cơm trắng", 220), ("Sườn nướng", 110), ("Trứng gà", 50), ("Dưa chuột", 30)]},
-    {"key": "bun-cha", "user": "user1@nutrismart.vn", "food": "Bún chả",
+    {"key": "bun-cha", "user": "30ngay@nutrismart.vn", "food": "Bún chả",
      "ai": [("Bún", 150), ("Thịt lợn", 90), ("Giá đỗ", 30)],
      "user_grams": [("Bún", 200), ("Thịt lợn", 110), ("Giá đỗ", 30)],
      "expert": [("Bún", 180), ("Thịt lợn", 100), ("Giá đỗ", 30)],
      "note": "Dữ liệu mẫu: chốt theo khẩu phần một suất bún chả phổ biến."},
-    {"key": "com-dau-phu", "user": "user2@nutrismart.vn", "food": "Cơm đậu phụ rau muống",
+    {"key": "com-dau-phu", "user": "bobua@nutrismart.vn", "food": "Cơm đậu phụ rau muống",
      "ai": [("Cơm trắng", 150), ("Đậu phụ", 100), ("Rau muống", 100)],
      "user_grams": [("Cơm trắng", 200), ("Đậu phụ", 120), ("Rau muống", 150)],
      "expert": [("Cơm trắng", 200), ("Đậu phụ", 120), ("Rau muống", 150)],

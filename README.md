@@ -287,14 +287,18 @@ Mở Swagger, tìm `POST /api/v1/demo/seed` và thực thi, hoặc từ PowerShe
 Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/v1/demo/seed
 ```
 
-Tài khoản mẫu theo `backend/app/routers/demo.py` sau khi seed thành công:
+Seed tạo 6 tài khoản dưới đây (khai báo trong `backend/app/services/demo_scenarios.py`), dùng chung mật khẩu **`demo1234`**:
 
-| Email | Vai trò | Mật khẩu demo |
+| Email | Vai trò | Tình huống |
 | --- | --- | --- |
-| `demo@nutrismart.vn` | ADMIN | `demo1234` |
-| `expert1@nutrismart.vn` | EXPERT | `demo1234` |
-| `user1@nutrismart.vn` | USER | `demo1234` |
-| `user2@nutrismart.vn` | USER | `demo1234` |
+| `demo@nutrismart.vn` | ADMIN | Dữ liệu mẫu 7 ngày, check-in 14 ngày đến hạn |
+| `bacsi@nutrismart.vn` | EXPERT | Duyệt hồ sơ y tế và lộ trình |
+| `30ngay@nutrismart.vn` | USER | Đã xong lộ trình 30 ngày, đang chạy lộ trình mới, check-in đến hạn |
+| `bobua@nutrismart.vn` | USER | Lộ trình 14 ngày có bỏ bữa và lỡ ngày, kèm 2 hồ sơ y tế |
+| `choduyet@nutrismart.vn` | USER | Hồ sơ y tế và lộ trình đang chờ duyệt |
+| `taikhoanmoi@nutrismart.vn` | USER | Tài khoản mới, chưa có lộ trình và hồ sơ y tế |
+
+Các tài khoản cũ `expert1@`, `user1@` và `user2@nutrismart.vn` không còn dùng; seed sẽ xóa chúng nếu còn trong database.
 
 Để kiểm tra kho tài liệu và dữ liệu minh họa, xem `backend/scripts/seed_knowledge_demo.py`. Script có thể cào URL bên ngoài nếu không dùng `--no-crawl`; đọc nội dung trước khi chạy. Ví dụ chạy bản không cào thêm bài từ Internet, sau khi seed demo và chuẩn bị Ollama:
 
