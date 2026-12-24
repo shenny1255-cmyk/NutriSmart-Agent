@@ -17,7 +17,9 @@ def queue_upload(db, user):
     """Tệp mới hiện ngay cho Expert, kể cả mục tiêu thường và không chạy OCR."""
     row = db.query(MedicalReview).filter(MedicalReview.user_id == user.id, MedicalReview.status == 'PENDING').with_for_update().first()
     if row is None:
-        row = MedicalReview(user_id=user.id, trigger_type='INITIAL' if plan_access.needs_medical_review(user, db=db) else 'DOCUMENT_UPLOAD', status='PENDING',
+        from app.services import reviewed_health
+        is_update = bool(reviewed_health.history(db, user.id) or plan_access.valid_active_directive(db, user.id))
+        row = MedicalReview(user_id=user.id, trigger_type='INITIAL' if not is_update and plan_access.needs_medical_review(user, db=db) else 'DOCUMENT_UPLOAD', status='PENDING',
                             submitted_hash=plan_access.compute_submitted_hash(db, user),
                             created_at=plan_access._next_review_created_at(db, user.id))
         db.add(row); db.flush()
@@ -50,7 +52,10 @@ def reference_context(db, user):
         if result.get('published_at') and source_ids and source_ids.issubset(ids) and not source_ids.intersection(covered):
             guidance.append({key: result.get(key) for key in ('document_ids', 'nutrition_notes', 'exercise_notes', 'published_at')})
             covered.update(source_ids)
-    return {'document_ids': sorted(ids), 'expert_guidance': guidance}
+    from app.services import reviewed_health
+    # Bật/tắt tệp tham khảo không xóa ràng buộc sức khỏe Expert đã xác nhận.
+    return {'document_ids': sorted(ids), 'expert_guidance': guidance,
+            'confirmed_profile': reviewed_health.current(db, user)}
 
 
 def version_token(db, user):

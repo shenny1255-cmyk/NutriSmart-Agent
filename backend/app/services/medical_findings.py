@@ -75,4 +75,8 @@ def record_findings(db, user_id) -> dict[str, list[str]]:
 
 
 def for_user(user) -> dict[str, list[str]]:
-    return {"conditions": [], "allergens": []}
+    from sqlalchemy.orm import object_session
+    from app.services import reviewed_health
+    db = object_session(user) if hasattr(user, '_sa_instance_state') else None
+    profile = reviewed_health.current(db, user) if db is not None else None
+    return {key: list((profile or {}).get(key) or []) for key in ('conditions', 'allergens')}

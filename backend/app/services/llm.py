@@ -77,6 +77,9 @@ def _requires_local_for_medical(user, db=None) -> bool:
             # Tài liệu đang áp dụng có thể có hướng dẫn y tế đã được Expert xác nhận.
             has_records = sess.query(MedicalAttachment.id).filter(MedicalAttachment.user_id == uid, MedicalAttachment.is_active.is_(True)).first() is not None
             if not has_records:
+                from app.services import reviewed_health
+                has_records = bool(reviewed_health.history(sess, uid))
+            if not has_records:
                 return False
         return not consent.has_consent(sess, uid, "CLOUD_AI_MEDICAL")
     except SQLAlchemyError:

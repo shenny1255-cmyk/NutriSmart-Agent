@@ -170,7 +170,8 @@ def _run(job_id: str) -> None:
             expected_token = profile_version_token(db, user, actual_active_id)
             profile_data = dict(job.profile_data) if job.profile_data else dict(gather_context(db, user).get("profile") or {})
             from app.services import medical_records
-            profile_data['medical_records'] = medical_records.reference_context(db, user)
+            from app.services import reviewed_health
+            reviewed_health.merge_into_generation(db, user, profile_data)
             if approved_directive:
                 # Chỉ dùng nội dung đã được EXPERT xác nhận, không dùng OCR thô.
                 profile_data["medical_guidelines"] = {

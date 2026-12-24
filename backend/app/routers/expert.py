@@ -42,6 +42,7 @@ from app.services.doc_upload import (
     normalize_extracted_text,
 )
 from app.services.indexer import run_indexing_pipeline, split_text
+from app.services import reviewed_health
 
 DO_DAI_NOI_DUNG_TOI_THIEU = 100
 CRAWL_DISABLED_MSG = "Chức năng cào web tự động đã được tắt. Hệ thống chỉ tiếp nhận bài viết tự soạn hoặc tải lên có nguồn gốc rõ ràng."
@@ -1001,6 +1002,7 @@ class RecordConflictIn(BaseModel):
 
 
 class RecordAssessmentIn(BaseModel):
+    clinical_profile: reviewed_health.ClinicalProfileIn | None = None
     document_ids: list[UUID] = Field(min_length=1, max_length=20)
     documents_verified: bool
     plan_version: str | None = None
@@ -1019,6 +1021,7 @@ def record_assessment_context(review_id: UUID, db: Session = Depends(get_db), ac
     if not consent.has_consent(db, review.user_id, 'MEDICAL_REVIEW'): raise HTTPException(403, 'Chưa có đồng ý xem hồ sơ.')
     owner = db.get(User, review.user_id)
     return {'current_plan': medical_records.current_plan(db, owner), 'assessment': review.document_assessment,
+            'confirmed_profile': reviewed_health.current(db, owner),
             'records_version': medical_records.version_token(db, owner)}
 
 
@@ -1051,6 +1054,11 @@ def publish_record_assessment(review_id: UUID, payload: RecordAssessmentIn, db: 
         'suitability': payload.suitability, 'plan_id': (current or {}).get('id'), 'plan_version': payload.plan_version,
         'conflicts': [{**inventory[item.item_id], 'reason': item.reason} for item in payload.conflicts],
         'published_at': now.isoformat()}
+    if payload.clinical_profile:
+        if plan_access.is_under_medical_control(db, owner):
+            raise HTTPException(409, 'Hồ sơ thuộc diện y tế: cần dùng quyết định duyệt cấp 1 để công bố cùng chỉ định.')
+        review.document_assessment = {**review.document_assessment, 'clinical_profile':
+            reviewed_health.prepare(db, owner, actor, payload.clinical_profile, payload.document_ids)}
     if review.trigger_type == 'DOCUMENT_UPLOAD' and not plan_access.is_under_medical_control(db, owner):
         # Đánh giá tham khảo mục tiêu thường không phát hành/hủy chỉ định.
         review.status = 'CLEARED'; review.reviewed_by = actor.id; review.reviewed_at = now
@@ -1175,7 +1183,7 @@ def decide_medical_review(
     if str(review.status) != "PENDING":
         raise HTTPException(409, "Yêu cầu duyệt này đã được xử lý trước đó.")
 
-    document_only_rejection = review.trigger_type == 'DOCUMENT_UPLOAD' and payload.decision == 'NEED_MORE_INFO' and payload.rejection_reason == 'INVALID_MEDICAL_DOCUMENT'
+    document_only_rejection = review.trigger_type == 'DOCUMENT_UPLOAD' and payload.decision == 'NEED_MORE_INFO'
     if payload.rejection_reason and payload.decision != 'NEED_MORE_INFO':
         raise HTTPException(422, 'Lý do tài liệu không hợp lệ chỉ áp dụng khi yêu cầu bổ sung hồ sơ.')
     if not plan_access.is_under_medical_control(db, owner) and not document_only_rejection:
@@ -1192,6 +1200,12 @@ def decide_medical_review(
         raise HTTPException(409, "Tài liệu của hồ sơ vừa thay đổi. Hãy mở lại hồ sơ để xem đủ tệp trước khi quyết định.")
     if payload.decision in ("APPROVED", "ADJUSTED"):
         medical_documents.require_verified_documents(owner, documents, payload.documents_verified)
+        if payload.clinical_profile:
+            from app.services import medical_records
+            if payload.records_version != medical_records.version_token(db, owner):
+                raise HTTPException(409, 'Bộ hồ sơ đã thay đổi. Hãy mở lại và đối chiếu tài liệu trước khi duyệt.')
+            if payload.document_ids is None:
+                raise HTTPException(422, 'Cần xác nhận danh sách tài liệu gốc.')
     now = datetime.now(timezone.utc)
     note_clean = (payload.reviewer_note or "").strip() or None
     decision = payload.decision
@@ -1327,6 +1341,13 @@ def decide_medical_review(
         review.reviewer_note = note_clean  # type: ignore[assignment]
         review.reviewed_by = actor.id  # type: ignore[assignment]
         review.reviewed_at = now  # type: ignore[assignment]
+
+    if payload.clinical_profile and decision in ('APPROVED', 'ADJUSTED'):
+        confirmed = reviewed_health.prepare(db, owner, actor, payload.clinical_profile,
+            [d.id for d in documents if d.is_active])
+        review.document_assessment = {**(review.document_assessment or {}), 'clinical_profile': confirmed,
+            'document_ids': confirmed['document_ids'], 'nutrition_notes': confirmed['nutrition_notes'],
+            'exercise_notes': confirmed['exercise_notes'], 'published_at': confirmed['published_at']}
 
     # Khóa các tệp chuyên viên đã xem vào đúng hồ sơ vừa quyết định.
     for document in documents:

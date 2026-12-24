@@ -6,6 +6,9 @@ import {
 import MedicalDocumentList from '../components/MedicalDocumentList.jsx';
 import ExpertMedicalAssistance from '../components/ExpertMedicalAssistance.jsx';
 import MedicalAssessment from '../components/MedicalAssessment.jsx';
+import ExpertHealthProfileModal from '../components/ExpertHealthProfileModal.jsx';
+import ReviewedHealthProfile from '../components/ReviewedHealthProfile.jsx';
+import { useReviewedHealthCopy } from '../lib/reviewedHealthCopy.js';
 import { useMedicalCopy } from '../lib/medicalCopy.js';
 import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field, Select } from '../components/ui.jsx';
@@ -61,6 +64,8 @@ const STATUS_LABELS = {
 const reviewLabel = item => item.trigger_type === 'DOCUMENT_UPLOAD' && item.status === 'CLEARED' ? 'Đã đánh giá tài liệu' : STATUS_LABELS[item.status] || item.status;
 
 export default function ExpertMedicalReviews() {
+  const ht = useReviewedHealthCopy();
+  const [profileOpen,setProfileOpen] = useState(false);
   const mt = useMedicalCopy();
   const [documents, setDocuments] = useState([]);
   const [documentsVerified, setDocumentsVerified] = useState(false);
@@ -105,6 +110,7 @@ export default function ExpertMedicalReviews() {
   }, [statusTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDetail(id) {
+    setProfileOpen(false);
     setSelectedId(id);
     setDetailLoading(true); setDocuments([]); setDocumentsVerified(false);setInvalidDocument(false);
     setError(null);
@@ -325,15 +331,17 @@ export default function ExpertMedicalReviews() {
 
               <h3 className="font-display text-base font-bold text-ink">{mt('fileCount')} ({documents.length})</h3>
               <MedicalDocumentList key={detail.id} documents={documents} expert />
+              {detail.status === 'PENDING' && !!documents.length && <div className="flex flex-wrap gap-3 rounded-xl bg-accent-soft p-4"><Btn type="button" variant="primary" onClick={() => setProfileOpen(true)}>{ht('open')}</Btn><Btn type="button" onClick={() => setForm(f => ({...f,decision:'NEED_MORE_INFO'}))}>{trAdmin('Yêu cầu bổ sung hồ sơ - người dùng nhập thêm thông tin')}</Btn>{(detail.needs_medical_review || detail.active_directive) && <Btn type="button" onClick={() => setForm(f => ({...f,decision:'SEE_DOCTOR'}))}>{trAdmin('Gặp bác sĩ')}</Btn>}</div>}
+              {detail.document_assessment?.clinical_profile && <ReviewedHealthProfile profile={detail.document_assessment.clinical_profile} />}
               {detail.status === 'PENDING' && documents.length > 0 && <Btn type="button" variant="danger-subtle" onClick={()=>{setInvalidDocument(true);setForm(f=>({...f,decision:'NEED_MORE_INFO',reviewer_note:'Tài liệu tải lên không phải hồ sơ y tế hợp lệ. Vui lòng tải lại giấy khám, kết quả xét nghiệm hoặc chỉ định có nội dung rõ ràng.'}));}}>{trAdmin('Tài liệu tải lên không phải hồ sơ y tế hợp lệ')}</Btn>}
               {detail.document_assessment?.published_at && <MedicalAssessment result={detail.document_assessment} />}
-              {['PENDING','NEED_MORE_INFO'].includes(detail.status) && documents.length > 0 && <ExpertMedicalAssistance key={`${detail.id}:${documents.map(d => `${d.id}:${d.is_active}`).join(',')}`} reviewId={detail.id} documents={documents} onPublished={() => {loadList();openDetail(detail.id);}} />}
+              {['PENDING','NEED_MORE_INFO'].includes(detail.status) && documents.length > 0 && <ExpertMedicalAssistance hideAssessmentForm key={`${detail.id}:${documents.map(d => `${d.id}:${d.is_active}`).join(',')}`} reviewId={detail.id} documents={documents} onPublished={() => {loadList();openDetail(detail.id);}} />}
               {['APPROVED', 'ADJUSTED'].includes(detail.status) && <Btn type="button" onClick={async () => {
                 try { await api.expertGenerateMedicalPlan(detail.id); setFeedback({tone: 'success', text: mt('ready')}); }
                 catch { setError(mt('error')); }
               }}>{mt('retry')}</Btn>}
               {detail.status === 'PENDING' && !!documents.length && (detail.trigger_type !== 'DOCUMENT_UPLOAD' || detail.needs_medical_review || detail.active_directive) && <label className="flex gap-3 rounded-lg bg-accent-soft p-4 text-sm"><input type="checkbox" checked={documentsVerified} onChange={(e) => setDocumentsVerified(e.target.checked)} />{mt('verify')}</label>}
-              {detail.status === 'PENDING' && detail.trigger_type === 'DOCUMENT_UPLOAD' && !detail.needs_medical_review && !detail.active_directive && !invalidDocument ? <p className="text-sm text-ink-2">{trAdmin('Xác nhận đánh giá ở trên để gửi gợi ý cho người dùng. Lộ trình mới vẫn cần duyệt riêng.')}</p> : detail.status === 'PENDING' ? (
+              {detail.status === 'PENDING' && documents.length > 0 && !['NEED_MORE_INFO','SEE_DOCTOR','CLEARED'].includes(form.decision) ? <p className="text-sm text-ink-2">{ht('personalize')}</p> : detail.status === 'PENDING' ? (
                 <form onSubmit={submitDecision} className="space-y-4 border-t border-rule-2 pt-4">
                   <h3 className="font-display text-base font-bold text-ink">{trAdmin("Quyết định chuyên môn")}</h3>
 
@@ -344,7 +352,7 @@ export default function ExpertMedicalReviews() {
                       onChange={(e) => {setInvalidDocument(false);setForm((f) => ({ ...f, decision: e.target.value }));}}
                       className="w-full"
                     >
-                      {(detail.needs_medical_review || detail.active_directive || detail.trigger_type !== 'DOCUMENT_UPLOAD') && <><option value="APPROVED">{trAdmin("Chấp thuận - giữ cấu hình / tiếp tục lộ trình")}</option>
+                      {!documents.length && (detail.needs_medical_review || detail.active_directive || detail.trigger_type !== 'DOCUMENT_UPLOAD') && <><option value="APPROVED">{trAdmin("Chấp thuận - giữ cấu hình / tiếp tục lộ trình")}</option>
                       <option value="ADJUSTED">{trAdmin("Điều chỉnh chỉ định mới - yêu cầu tạo lại lộ trình")}</option></>}
                       <option value="NEED_MORE_INFO">{trAdmin("Yêu cầu bổ sung hồ sơ - người dùng nhập thêm thông tin")}</option>
                       {(detail.needs_medical_review || detail.active_directive || detail.trigger_type !== 'DOCUMENT_UPLOAD') && <option value="SEE_DOCTOR">{trAdmin("Khuyến nghị khám bác sĩ trực tiếp - khóa lộ trình")}</option>}
@@ -466,6 +474,7 @@ export default function ExpertMedicalReviews() {
           )}
         </div>
       </div>
+      {profileOpen && detail && <ExpertHealthProfileModal key={detail.id} review={detail} documents={documents} onClose={() => setProfileOpen(false)} onSaved={() => {setProfileOpen(false);loadList();openDetail(detail.id);}} />}
     </div>
   );
 }

@@ -1426,7 +1426,12 @@ class ExpertMedicalReviewDetailOut(ExpertMedicalReviewListOut):
     active_directive: MedicalDirectiveOut | None = None
 
 
+from app.services.reviewed_health import ClinicalProfileIn
+
+
 class ExpertMedicalDecisionIn(BaseModel):
+    clinical_profile: ClinicalProfileIn | None = None
+    records_version: str | None = Field(default=None, min_length=64, max_length=64)
     rejection_reason: Literal['INVALID_MEDICAL_DOCUMENT'] | None = None
     documents_verified: bool = False
     document_ids: list[UUID] | None = Field(default=None, max_length=50)
