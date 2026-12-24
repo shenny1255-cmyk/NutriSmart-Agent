@@ -76,6 +76,14 @@ export const api = {
   medicalDocuments: () => request('/medical/documents'),
   setMedicalDocumentActive: (id, is_active) => request(`/medical/documents/${id}`, {method:'PATCH', body:{is_active}}),
   medicalAssessments: () => request('/medical/assessments'),
+  reviewedHealthProfile: () => request('/medical/profile'),
+  requestMedicalUpdate: ({files = [], ...body}) => {
+    if (!files.length) return request('/medical/requests', {method:'POST', body:{...body, document_ids:[]}});
+    const fd = new FormData();
+    files.forEach(file => fd.append('files', file));
+    Object.entries(body).forEach(([key,value]) => fd.append(key, String(value)));
+    return request('/medical/requests/upload', {method:'POST', body:fd, isForm:true});
+  },
   expertAssessmentContext: (id) => request(`/expert/medical-reviews/${id}/assessment-context`),
   publishMedicalAssessment: (id, body) => request(`/expert/medical-reviews/${id}/assessment`, {method:'PUT', body}),
   uploadMedicalDocuments: (files) => {

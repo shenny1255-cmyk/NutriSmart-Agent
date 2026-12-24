@@ -1,6 +1,6 @@
 """Hồ sơ đính kèm chỉ định y tế: chỉ chủ hồ sơ và EXPERT có đồng ý được đọc."""
 from uuid import UUID
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, defer
@@ -36,11 +36,12 @@ def _has_pending_review(db, user_id):
     return latest is not None and latest.status == 'PENDING'
 
 
-def _out(doc):
+def _out(doc, review_status=None):
     # Bản gốc chuyển cho Expert; không trả chữ OCR hay nhận định AI cho người dùng.
     return dict(id=str(doc.id), review_id=str(doc.review_id) if doc.review_id else None,
                 mime_type=doc.mime_type, size_bytes=doc.size_bytes,
-                extraction_status='EXPERT_REVIEW', pages=[], created_at=doc.created_at, is_active=doc.is_active)
+                extraction_status='EXPERT_REVIEW', pages=[], created_at=doc.created_at, is_active=doc.is_active,
+                review_status=review_status or ('PENDING' if doc.review_id else None))
 
 
 @router.get('/medical/documents')
@@ -48,7 +49,8 @@ def list_documents(db: Session = Depends(get_db), user: User = user_only):
     rows = db.query(MedicalAttachment).options(defer(MedicalAttachment.content)).filter(
         MedicalAttachment.user_id == user.id,
     ).order_by(MedicalAttachment.created_at.desc()).all()
-    return [_out(r) for r in rows]
+    statuses = dict(db.query(MedicalReview.id, MedicalReview.status).filter(MedicalReview.user_id == user.id).all())
+    return [_out(r, statuses.get(r.review_id)) for r in rows]
 
 
 def _check_can_upload(db, user):
@@ -103,7 +105,8 @@ def upload_documents(files: list[UploadFile] = File(...), db: Session = Depends(
 @router.get('/medical/findings')
 def read_findings(db: Session = Depends(get_db), user: User = user_only):
     """Bệnh nền / dị ứng đọc được từ hồ sơ, dùng để loại trừ khi tạo lộ trình."""
-    return {'conditions':[], 'allergens':[], 'unread_count':0, 'review_mode':'EXPERT_DIRECT'}
+    from app.services import medical_findings
+    return {**medical_findings.for_user(user), 'unread_count':0, 'review_mode':'EXPERT_DIRECT'}
 
 
 @router.get('/medical/documents/{doc_id}/content')
@@ -189,13 +192,75 @@ def assessments(db: Session = Depends(get_db), user: User = user_only):
     return medical_records.published_assessments(db, user)
 
 
+@router.get('/medical/profile')
+def reviewed_profile(db: Session = Depends(get_db), user: User = user_only):
+    from app.services import reviewed_health
+    rows = reviewed_health.history(db, user.id)
+    latest = plan_access.latest_medical_review(db, user.id)
+    pending = latest if latest and latest.status in ('PENDING', 'NEED_MORE_INFO', 'SEE_DOCTOR') else None
+    return {'current': rows[0] if rows else None, 'history': rows,
+            'pending_request': {'id': str(pending.id), 'status': pending.status,
+                'note': (pending.user_submitted or {}).get('note'), 'reviewer_note': pending.reviewer_note,
+                'created_at': pending.created_at} if pending else None,
+            'consent_active': consent.has_consent(db, user.id, 'MEDICAL_REVIEW')}
+
+
+class MedicalUpdateRequestIn(BaseModel):
+    request_type: str = Field(pattern='^(ADD|CORRECT|GUIDANCE)$')
+    note: str = Field(min_length=1, max_length=1000, pattern=r'\S')
+    confirmed: bool
+    document_ids: list[UUID] = Field(default_factory=list, max_length=20)
+
+
+@router.post('/medical/requests', status_code=201)
+def request_update(payload: MedicalUpdateRequestIn, db: Session = Depends(get_db), user: User = user_only):
+    _consent(db, user.id)
+    if not payload.confirmed:
+        raise HTTPException(422, 'Cần xác nhận đồng ý gửi yêu cầu cho chuyên viên.')
+    if payload.request_type == 'ADD' and not payload.document_ids:
+        raise HTTPException(422, 'Cần đính kèm tài liệu khi bổ sung hồ sơ mới.')
+    db.query(User).filter(User.id == user.id).with_for_update(of=User).one()
+    docs = db.query(MedicalAttachment).filter(MedicalAttachment.user_id == user.id,
+        MedicalAttachment.id.in_(payload.document_ids)).all() if payload.document_ids else []
+    if {d.id for d in docs} != set(payload.document_ids):
+        raise HTTPException(404, 'Tài liệu không thuộc tài khoản.')
+    row = medical_records.queue_upload(db, user)
+    if (row.user_submitted or {}).get('request_type'):
+        raise HTTPException(409, 'Đã có yêu cầu cập nhật đang chờ duyệt. Hãy chờ chuyên viên xử lý.')
+    row.user_submitted = {**(row.user_submitted or {}), **plan_access.sanitize_user_submitted(
+        {'request_type': payload.request_type, 'note': payload.note}, full_name=getattr(user.profile, 'full_name', None))}
+    for doc in docs:
+        if doc.review_id is None:
+            doc.review_id = row.id
+    write_audit(db, user.id, 'REQUEST_MEDICAL_UPDATE', 'medical_reviews', str(row.id), after={'request_type': payload.request_type})
+    db.commit()
+    return {'review_id': str(row.id), 'status': row.status}
+
+
+@router.post('/medical/requests/upload', status_code=201)
+def upload_update_request(request_type: str = Form(...), note: str = Form(...), confirmed: bool = Form(...),
+                          files: list[UploadFile] = File(...), db: Session = Depends(get_db), user: User = user_only):
+    """Lưu tệp và nội dung yêu cầu cùng giao dịch; lỗi không để lại tệp gửi dở."""
+    from pydantic import ValidationError
+    if len(files) > medical_documents.MAX_BATCH:
+        raise HTTPException(422, 'Mỗi lần chỉ tải tối đa 10 tệp.')
+    _check_can_upload(db, user)
+    try:
+        payload = MedicalUpdateRequestIn(request_type=request_type, note=note, confirmed=confirmed,
+                                         document_ids=[d.id for d in [_store(db, user, f) for f in files]])
+    except ValidationError:
+        raise HTTPException(422, 'Nội dung yêu cầu không hợp lệ.')
+    return request_update(payload, db=db, user=user)
+
+
 @router.get('/expert/medical-reviews/{review_id}/documents')
 def expert_documents(review_id: UUID, db: Session = Depends(get_db), user: User = expert_only):
     review = db.get(MedicalReview, review_id)
     if review is None:
         raise HTTPException(404, 'Không tìm thấy hồ sơ.')
     _consent(db, review.user_id)
-    return [_out(doc) for doc in medical_documents.documents_for_review(db, review)]
+    statuses = dict(db.query(MedicalReview.id, MedicalReview.status).filter(MedicalReview.user_id == review.user_id).all())
+    return [_out(doc, statuses.get(doc.review_id)) for doc in medical_documents.documents_for_review(db, review)]
 
 
 @router.post('/expert/medical-reviews/{review_id}/generate', status_code=202)

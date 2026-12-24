@@ -731,7 +731,8 @@ def generate_plan(
         medical_records.select_documents(db, user, payload.medical_document_ids)
     target, profile_snapshot = _save_generation_metrics(db, user, payload)
     if hasattr(db, 'query'):
-        profile_snapshot['medical_records'] = medical_records.reference_context(db, user)
+        from app.services import reviewed_health
+        reviewed_health.merge_into_generation(db, user, profile_snapshot)
     try:
         job = plan_jobs.enqueue(
             user.id,

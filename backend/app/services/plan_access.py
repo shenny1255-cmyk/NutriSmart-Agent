@@ -260,6 +260,16 @@ def _blocked_result(
 
 def _evaluate_plan_access(db: Session, user: User, *, plan: NutritionPlan | None = None) -> dict[str, Any]:
     latest = _query_latest_review(db, user.id)
+    # Bổ sung tài liệu không tự hủy bản/chỉ định đã duyệt. Vẫn kiểm tra hạn, hash,
+    # check-in và độ mới của lộ trình theo quyết định trước đó.
+    if (latest is not None and latest.trigger_type == 'DOCUMENT_UPLOAD'
+            and latest.status in ('PENDING', 'NEED_MORE_INFO') and not latest.pending_triggers):
+        previous = db.query(MedicalReview).filter(MedicalReview.user_id == user.id,
+            MedicalReview.created_at < latest.created_at,
+            MedicalReview.status.in_(('APPROVED', 'ADJUSTED', 'CLEARED', 'SEE_DOCTOR', 'NEED_MORE_INFO')),
+        ).order_by(MedicalReview.created_at.desc(), MedicalReview.id.desc()).first()
+        if previous is not None:
+            latest = previous
     eligible = needs_medical_review(user, db=db)
 
     if not eligible and not requires_expert_clearance(db, user):
