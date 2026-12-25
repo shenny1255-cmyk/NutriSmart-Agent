@@ -137,6 +137,7 @@ export const api = {
   generatePlan: (payload) => request('/plans/generate', { method: 'POST', body: payload }),
   generatePlanStatus: (jobId) => request(`/plans/generate/${jobId}`),
   activeCheckin: () => request('/plans/active/checkin'),
+  previewCheckin: (payload) => request('/plans/checkins/preview', { method: 'POST', body: payload }),
   checkinHistory: (limit = 10) => request(`/plans/checkins/history?limit=${limit}`),
   simulateCheckinDue: () => request('/plans/checkins/current/simulate-due', { method: 'POST' }),
   submitCheckin: (id, payload) => request(`/plans/checkins/${id}/submit`, { method: 'POST', body: payload }),

@@ -45,6 +45,7 @@ function fireConfetti() {
 }
 
 const PLAN_JOB_KEY = 'nutrismart_plan_job';
+const SHOW_DEMO_RESULT_BUTTONS = false;
 const ITEM_KEYS = ['meal:0', 'meal:1', 'meal:2', 'meal:3', 'exercise'];
 
 function readStorage(key) {
@@ -162,7 +163,7 @@ function exerciseData(value) {
   };
 }
 
-export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
+export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResult }) {
   const { tr, trf, lang } = usePageTranslation();
   const { t } = usePreferences();
   const [plan, setPlan] = useState(null);
@@ -184,6 +185,20 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
   const [selectedMedicalIds, setSelectedMedicalIds] = useState([]);
   const [generatorBusy, setGeneratorBusy] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [demoModal, setDemoModal] = useState(null);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState('');
+  const [demoPlanSummary, setDemoPlanSummary] = useState(null);
+  const [demoCheckin, setDemoCheckin] = useState(null);
+  const [demoEditing, setDemoEditing] = useState(false);
+  const [demoAdjusting, setDemoAdjusting] = useState(false);
+  const [demoForm, setDemoForm] = useState({
+    actual_weight_kg: '',
+    actual_activity_level: 3,
+    adherence_pct: 85,
+    notes: '',
+  });
+  const [demoFormError, setDemoFormError] = useState('');
   const [extendMonths, setExtendMonths] = useState(1);
   const [extending, setExtending] = useState(false);
   const [profileWeight, setProfileWeight] = useState(null);
@@ -735,8 +750,11 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       }
       setRefreshTick((tick) => tick + 1);
     } catch (e) {
-      if (e.status === 409 && e.detail?.code === 'GOAL_NOT_ACHIEVED') setFinishWarning(e.detail.message);
-      else showToast(e.message, 'danger');
+      if (e.status === 409 && (e.detail?.code === 'GOAL_NOT_ACHIEVED' || e.detail?.code === 'RAPID_WEIGHT_CHANGE')) {
+        setFinishWarning(e.detail.message);
+      } else {
+        showToast(e.message, 'danger');
+      }
     } finally {
       setFinishBusy(false);
     }
@@ -785,6 +803,126 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       setDurationBusy(false);
     }
   }
+  const openDemoPlan = async () => {
+    setDemoModal('plan');
+    setDemoLoading(true);
+    setDemoError('');
+    setDemoPlanSummary(null);
+    try {
+      const summary = await api.currentProgramSummary();
+      if (summary?.blocked) {
+        setDemoError(summary.message || tr('Hiện chưa xem được tổng kết chương trình.'));
+      } else {
+        setDemoPlanSummary(summary);
+      }
+    } catch (e) {
+      setDemoError(
+        typeof e.detail === 'string'
+          ? e.detail
+          : (e.message || tr('Chưa có chương trình nào để tính kết quả lộ trình.')),
+      );
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const runDemoCheckinPreview = async (payload) => {
+    setDemoLoading(true);
+    setDemoError('');
+    try {
+      const result = await api.previewCheckin(payload);
+      setDemoCheckin(result);
+      setDemoForm({
+        actual_weight_kg: String(result.actual_weight_kg),
+        actual_activity_level: result.actual_activity_level ?? 3,
+        adherence_pct: result.adherence_pct ?? 85,
+        notes: result.notes ?? '',
+      });
+      setDemoEditing(false);
+      return result;
+    } catch (e) {
+      const msg = typeof e.detail === 'string'
+        ? e.detail
+        : (e.message || tr('Không tính được kết quả check-in từ dữ liệu hiện tại.'));
+      setDemoError(msg);
+      return null;
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const openDemoCheckin = async () => {
+    setDemoModal('checkin');
+    setDemoEditing(false);
+    setDemoAdjusting(false);
+    setDemoFormError('');
+    const seedWeight = plan?.current_checkin?.actual_weight_kg
+      ?? profileWeight
+      ?? plan?.current_checkin?.baseline_weight_kg;
+    if (seedWeight == null) {
+      setDemoCheckin(null);
+      setDemoError(tr('Chưa có dữ liệu cân nặng trong hồ sơ để tính kết quả check-in.'));
+      return;
+    }
+    const seedActivity = plan?.current_checkin?.actual_activity_level ?? 3;
+    const seedAdherence = plan?.current_checkin?.adherence_pct ?? 85;
+    await runDemoCheckinPreview({
+      actual_weight_kg: Number(seedWeight),
+      actual_activity_level: Number(seedActivity),
+      adherence_pct: Number(seedAdherence),
+      notes: plan?.current_checkin?.notes ?? null,
+    });
+  };
+
+  const handleDemoReopen = () => {
+    if (!demoCheckin) return;
+    setDemoForm({
+      actual_weight_kg: String(demoCheckin.actual_weight_kg ?? ''),
+      actual_activity_level: demoCheckin.actual_activity_level ?? 3,
+      adherence_pct: demoCheckin.adherence_pct ?? 85,
+      notes: demoCheckin.notes ?? '',
+    });
+    setDemoFormError('');
+    setDemoEditing(true);
+  };
+
+  const handleDemoSaveEdit = async (event) => {
+    event.preventDefault();
+    const weight = Number(demoForm.actual_weight_kg);
+    if (!Number.isFinite(weight) || weight < 20 || weight > 300) {
+      setDemoFormError(tr('Vui lòng nhập cân nặng từ 20 đến 300 kg.'));
+      return;
+    }
+    setDemoFormError('');
+    const updated = await runDemoCheckinPreview({
+      actual_weight_kg: weight,
+      actual_activity_level: Number(demoForm.actual_activity_level),
+      adherence_pct: Number(demoForm.adherence_pct),
+      notes: String(demoForm.notes || '').trim() || null,
+    });
+    if (updated) {
+      showToast(tr('Đã cập nhật kết quả check-in theo số liệu mới.'));
+    }
+  };
+
+  const handleDemoDecide = (action) => {
+    if (!demoCheckin) return;
+    if (action === 'CONTINUE') {
+      setDemoCheckin((current) => ({ ...current, decision: 'CONTINUE' }));
+      showToast(tr('Đã chọn tiếp tục lộ trình hiện tại (xem trước — không ghi DB).'));
+      return;
+    }
+    if (action === 'APPLY_ADJUSTMENT') {
+      const kcal = demoCheckin.proposed_kcal_target;
+      setDemoAdjusting(true);
+      window.setTimeout(() => {
+        setDemoCheckin((current) => ({ ...current, decision: 'APPLY_ADJUSTMENT' }));
+        setDemoAdjusting(false);
+        showToast(`Đã mô phỏng áp dụng mức ${kcal} kcal/ngày (không ghi DB).`);
+      }, 600);
+    }
+  };
+
   const durationBlocked = !durationRisk || durationRisk.blocked || (durationRisk.requires_acceptance && !durationForm.accept_risk);
   const needsProfile = error?.includes('hoàn thiện hồ sơ') || error?.includes('cập nhật');
 
@@ -823,6 +961,26 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {SHOW_DEMO_RESULT_BUTTONS && (
+            <>
+              <button
+                type="button"
+                onClick={openDemoPlan}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-dashed border-accent-strong/60 bg-accent-soft/50 px-3 text-sm font-semibold text-accent-strong transition-colors hover:bg-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <Target size={16} />
+                {tr("Demo kết quả lộ trình")}
+              </button>
+              <button
+                type="button"
+                onClick={openDemoCheckin}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-dashed border-info/60 bg-info-soft/60 px-3 text-sm font-semibold text-info transition-colors hover:bg-info-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <CheckCircle2 size={16} />
+                {tr("Demo kết quả đợt check-in")}
+              </button>
+            </>
+          )}
           <Link to="/diary" className="inline-flex min-h-11 items-center rounded-md border border-rule-2 bg-paper-2 px-4 text-sm font-bold hover:bg-paper-3">{tr("Mở nhật ký")}</Link>
           <GenerateButton primary loading={isGenerating || generatorBusy} onClick={openGenerator}>
             {tr(plan?.requires_checkin_decision_before_recreate ? 'Chốt check-in trước' : 'Tạo lộ trình mới')}
@@ -1191,6 +1349,162 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
       )}
 
       <Modal
+        open={Boolean(demoModal)}
+        onClose={() => setDemoModal(null)}
+        icon={demoModal === 'checkin' ? <CheckCircle2 size={20} /> : <Target size={20} />}
+        title={demoModal === 'checkin'
+          ? tr("Demo kết quả đợt check-in")
+          : tr("Demo kết quả lộ trình")}
+        footer={(
+          <Btn variant="primary" onClick={() => setDemoModal(null)}>{tr("Đóng")}</Btn>
+        )}
+      >
+        <div className="space-y-4">
+          <p className="rounded-md bg-info-soft px-3 py-2 text-xs font-medium text-info">
+            {tr("Tính trực tiếp từ dữ liệu hiện tại và bộ quy tắc của hệ thống.")}
+          </p>
+          {demoLoading && (
+            <div className="flex items-center justify-center gap-2 py-8 text-sm text-ink-2">
+              <RefreshCw size={16} className="animate-spin" />
+              {tr("Đang tính từ dữ liệu thật…")}
+            </div>
+          )}
+          {!demoLoading && demoError && (
+            <p className="rounded-md bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger">
+              {demoError}
+            </p>
+          )}
+          {!demoLoading && demoModal === 'plan' && demoPlanSummary && (
+            <ProgramCompletion
+              plan={{
+                program: plan?.program || { duration_months: 1, custom_schedule: true, status: 'COMPLETED' },
+                program_summary: demoPlanSummary,
+              }}
+              extendMonths={1}
+              setExtendMonths={() => {}}
+              extending={false}
+              onExtend={() => {}}
+              onNew={() => {}}
+              previewMode
+            />
+          )}
+          {!demoLoading && demoModal === 'checkin' && demoCheckin && CheckinResult && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="font-semibold text-ink">
+                  {tr("Theo dõi Đợt")} {demoCheckin.period_number} · {demoCheckin.period_days || 14} {tr("ngày")}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={openDemoCheckin}
+                    className="inline-flex items-center gap-1 rounded-full border border-rule-2 bg-paper-2 px-2.5 py-1 text-xs font-semibold text-ink-2 hover:bg-paper-3"
+                  >
+                    <RotateCcw size={12} />
+                    {tr("Tải lại từ dữ liệu thật")}
+                  </button>
+                  <span className="rounded-full bg-paper-3 px-3 py-1 text-xs font-semibold text-ink-2">
+                    {demoEditing ? tr("Đang sửa số liệu") : tr("Đã tính")}
+                  </span>
+                </div>
+              </div>
+
+              {demoEditing ? (
+                <form onSubmit={handleDemoSaveEdit} className="space-y-3 rounded-md bg-paper-3/60 p-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-sm font-medium text-ink-2">
+                      {tr("Cân nặng thực tế (kg)")}
+                      <input
+                        type="number"
+                        min="20"
+                        max="300"
+                        step="0.1"
+                        required
+                        value={demoForm.actual_weight_kg}
+                        onChange={(e) => setDemoForm((f) => ({ ...f, actual_weight_kg: e.target.value }))}
+                        className="min-h-11 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm font-medium text-ink-2">
+                      {tr("Mức vận động thực tế")}
+                      <select
+                        value={demoForm.actual_activity_level}
+                        onChange={(e) => setDemoForm((f) => ({ ...f, actual_activity_level: Number(e.target.value) }))}
+                        className="min-h-11 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                      >
+                        <option value={1}>{tr("1 · Ít vận động")}</option>
+                        <option value={2}>{tr("2 · Vận động nhẹ")}</option>
+                        <option value={3}>{tr("3 · Vận động vừa")}</option>
+                        <option value={4}>{tr("4 · Vận động nhiều")}</option>
+                        <option value={5}>{tr("5 · Rất năng động")}</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label className="flex flex-col gap-1 text-sm font-medium text-ink-2">
+                    {tr("Mức tuân thủ lộ trình (%)")}
+                    <select
+                      value={demoForm.adherence_pct}
+                      onChange={(e) => setDemoForm((f) => ({ ...f, adherence_pct: Number(e.target.value) }))}
+                      className="min-h-11 rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                    >
+                      <option value={30}>30% · {tr("Chưa theo được")}</option>
+                      <option value={50}>50% · {tr("Theo một phần")}</option>
+                      <option value={70}>70% · {tr("Khá đều")}</option>
+                      <option value={85}>85% · {tr("Rất tốt")}</option>
+                      <option value={95}>95% · {tr("Gần như tuyệt đối")}</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-medium text-ink-2">
+                    {tr("Ghi chú · không bắt buộc")}
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={demoForm.notes}
+                      onChange={(e) => setDemoForm((f) => ({ ...f, notes: e.target.value }))}
+                      className="rounded-sm bg-paper-2 px-3 py-2 text-sm text-ink shadow-hairline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                    />
+                  </label>
+                  {demoFormError && (
+                    <p className="rounded-sm bg-danger-soft px-3 py-2 text-xs font-medium text-danger">{demoFormError}</p>
+                  )}
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Btn type="button" variant="ghost" onClick={() => setDemoEditing(false)}>{tr("Hủy")}</Btn>
+                    <Btn type="submit" variant="primary">{tr("Lưu & xem lại kết quả")}</Btn>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <CheckinResult
+                    checkin={demoCheckin}
+                    busy={demoAdjusting}
+                    adjusting={demoAdjusting}
+                    onDecide={handleDemoDecide}
+                    onReopen={handleDemoReopen}
+                  />
+                  {demoCheckin.decision && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-accent-soft px-3 py-2.5 text-sm font-medium text-accent-strong">
+                      <span>
+                        {demoCheckin.decision === 'APPLY_ADJUSTMENT'
+                          ? `Đã mô phỏng áp dụng mức ${demoCheckin.proposed_kcal_target} kcal/ngày (không ghi DB).`
+                          : tr('Đã chọn tiếp tục lộ trình hiện tại (không ghi DB).')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleDemoReopen}
+                        className="rounded-md bg-paper-2 px-2.5 py-1 text-xs font-semibold text-accent-strong shadow-hairline hover:bg-paper-3"
+                      >
+                        {tr("Sửa lại số liệu")}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
         open={durationOpen}
         onClose={() => !durationBusy && setDurationOpen(false)}
         icon={<CalendarClock size={20} />}
@@ -1250,7 +1564,12 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             <Btn variant="ghost" disabled={finishBusy} onClick={() => setFinishOpen(false)}>{tr("Hủy")}</Btn>
             {finishWarning
               ? <Btn variant="danger" disabled={finishBusy} onClick={() => finishProgram(true)}>{tr("Vẫn dừng")}</Btn>
-              : <Btn variant="primary" disabled={finishBusy || !(Number(finishWeight) >= 20)} onClick={() => finishProgram(false)}>{tr("Xác nhận")}</Btn>}
+              : <Btn variant="primary" disabled={finishBusy || !(Number(finishWeight) >= 20) || (
+                  (() => {
+                    const ref = Number(profileWeight ?? plan?.program_summary?.start_weight_kg ?? 0);
+                    return ref > 0 && Math.abs(Number(finishWeight) - ref) / ref > 0.20;
+                  })()
+                )} onClick={() => finishProgram(false)}>{tr("Xác nhận")}</Btn>}
           </>
         )}
       >
@@ -1260,6 +1579,29 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory }) {
             <Field type="number" inputMode="decimal" min="20" max="300" step="0.1" value={finishWeight}
               onChange={(e) => { setFinishWeight(e.target.value); setFinishWarning(''); }} />
           </label>
+          {(() => {
+            const ref = Number(profileWeight ?? plan?.program_summary?.start_weight_kg ?? 0);
+            const cur = Number(finishWeight);
+            if (!finishWarning && ref > 0 && cur >= 20 && cur <= 300) {
+              const delta = cur - ref;
+              const pct = Math.abs(delta) / ref;
+              if (pct > 0.20) {
+                return (
+                  <p className="rounded-sm bg-danger-soft px-3 py-2 font-medium text-danger">
+                    {`Cân nặng chênh lệch ${delta > 0 ? '+' : ''}${delta.toFixed(1)} kg (${(pct * 100).toFixed(1)}%) so với mức gần nhất ${ref.toFixed(1)} kg (vượt ngưỡng 20%). Vui lòng kiểm tra lại số liệu.`}
+                  </p>
+                );
+              }
+              if (pct > 0.04) {
+                return (
+                  <p className="rounded-sm bg-warning-soft px-3 py-2 font-medium text-warning-strong">
+                    {`Cảnh báo: Cân nặng thay đổi ${delta > 0 ? '+' : ''}${delta.toFixed(1)} kg (${(pct * 100).toFixed(1)}%) so với mức gần nhất ${ref.toFixed(1)} kg — vượt ngưỡng an toàn 4%. Vui lòng kiểm tra lại số liệu trước khi xác nhận.`}
+                  </p>
+                );
+              }
+            }
+            return null;
+          })()}
           {finishWarning && <div className="space-y-1 rounded-sm bg-warning-soft px-3 py-2 font-medium text-warning-strong"><p>{finishWarning}</p><SourceButton sourceId="goal-progress" /></div>}
         </div>
       </Modal>
@@ -1605,7 +1947,7 @@ function ProgramSummary({ plan, profileWeight }) {
   );
 }
 
-function ProgramCompletion({ plan, extendMonths, setExtendMonths, extending, onExtend, onNew }) {
+function ProgramCompletion({ plan, extendMonths, setExtendMonths, extending, onExtend, onNew, previewMode = false }) {
   const { tr } = usePageTranslation();
   const summary = plan.program_summary || {};
   const remaining = plan.program.custom_schedule ? 0 : Math.max(0, 12 - Number(plan.program.duration_months));
@@ -1624,19 +1966,31 @@ function ProgramCompletion({ plan, extendMonths, setExtendMonths, extending, onE
         <SummaryMetric label={tr("Kcal nạp trung bình")} value={`${summary.avg_kcal_intake ?? 0} kcal`} />
         <SummaryMetric label={tr("Kcal tiêu hao trung bình")} value={`${summary.avg_kcal_burned ?? 0} kcal`} />
       </div>
+      {summary.start_weight_kg != null && summary.end_weight_kg != null && (() => {
+        const startW = Number(summary.start_weight_kg);
+        const endW = Number(summary.end_weight_kg);
+        const delta = endW - startW;
+        const pct = startW > 0 ? Math.abs(delta) / startW : 0;
+        if (pct <= 0.04) return null;
+        return (
+          <p className="rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-strong">
+            {`Cảnh báo: Cân nặng thay đổi ${delta > 0 ? '+' : ''}${delta.toFixed(1)} kg (${(pct * 100).toFixed(1)}%) so với đầu chương trình (${startW} kg). Vui lòng kiểm tra lại số liệu hoặc trao đổi với chuyên gia y tế nếu đây là thay đổi thực tế.`}
+          </p>
+        );
+      })()}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-accent/30 pt-4">
         {remaining > 0 && (
           <>
-            <Select value={extendMonths} disabled={extending} onChange={(event) => setExtendMonths(Number(event.target.value))}>
+            <Select value={extendMonths} disabled={extending || previewMode} onChange={(event) => setExtendMonths(Number(event.target.value))}>
               {Array.from({ length: remaining }, (_, index) => index + 1).map((month) => (
                 <option key={month} value={month}>{tr("Gia hạn")}{' '}{month}{' '}{tr("tháng")}</option>
               ))}
             </Select>
-            <Btn disabled={extending} onClick={onExtend}>
+            <Btn disabled={extending || previewMode} onClick={onExtend}>
               {extending && <RefreshCw size={15} className="animate-spin" />}{' '}{tr("Gia hạn chương trình")}{' '}</Btn>
           </>
         )}
-        <Btn variant="primary" disabled={extending} onClick={onNew}>{tr("Bắt đầu mục tiêu mới")}</Btn>
+        <Btn variant="primary" disabled={extending || previewMode} onClick={onNew}>{tr("Bắt đầu mục tiêu mới")}</Btn>
       </div>
     </section>
   );
