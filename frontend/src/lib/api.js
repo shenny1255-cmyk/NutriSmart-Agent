@@ -286,6 +286,10 @@ export const api = {
     method: 'PUT',
     body: payload,
   }),
+  expertPlanMealLookup: (id, name) => request(`/expert/plan-reviews/${id}/meal-lookup`, {
+    method: 'POST',
+    body: { name },
+  }),
   expertApprovePlanReview: (id, payload = {}) => request(`/expert/plan-reviews/${id}/approve`, {
     method: 'POST',
     body: payload,

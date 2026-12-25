@@ -43,12 +43,13 @@ const baseNav = [
   { to: '/diary', label: 'Nhật ký', icon: NotebookPen, roles: ['USER'] },
   { to: '/scan', label: 'Phân tích món ăn', icon: Camera, roles: ['USER'] },
   { to: '/chat', label: 'Hỏi Trợ lý AI', icon: MessageSquare, roles: ['USER'], badge: 'AI' },
-  { to: '/articles', label: 'Bài viết đã được công bố', icon: BookOpen, roles: ['USER', 'EXPERT'] },
+  { to: '/articles', label: 'Bài viết đã được công bố', icon: BookOpen, roles: ['USER'] },
+  { to: '/expert/plan-reviews', label: 'Duyệt lộ trình AI', icon: UtensilsCrossed, roles: ['EXPERT'] },
+  { to: '/expert/medical-reviews', label: 'Duyệt hồ sơ y tế', icon: Stethoscope, roles: ['EXPERT'] },
   { to: '/expert/review', label: 'Tạo tài liệu', icon: FileCheck, roles: ['EXPERT'] },
   { to: '/expert/library', label: 'Kho tài liệu', icon: BookOpen, roles: ['EXPERT'] },
   { to: '/expert/chat-flags', label: 'Duyệt phản hồi AI', icon: ClipboardCheck, roles: ['EXPERT'] },
-  { to: '/expert/medical-reviews', label: 'Duyệt hồ sơ y tế', icon: Stethoscope, roles: ['EXPERT'] },
-  { to: '/expert/plan-reviews', label: 'Duyệt lộ trình AI', icon: UtensilsCrossed, roles: ['EXPERT'] },
+  { to: '/articles', label: 'Bài viết đã được công bố', icon: BookOpen, roles: ['EXPERT'] },
   { to: '/admin/users', label: 'Người dùng', icon: UserCircle, roles: ['ADMIN'] },
   { to: '/admin/pending-articles', label: 'Bài viết chờ duyệt', icon: BookOpen, roles: ['ADMIN'] },
   { to: '/admin/flagged-ai', label: 'AI bị báo cáo', icon: ClipboardCheck, roles: ['ADMIN'] },
@@ -189,7 +190,7 @@ function Shell() {
   );
 
   const expertPaths = ['/expert/review', '/expert/library', '/expert/chat-flags', '/expert/medical-reviews', '/expert/plan-reviews', '/expert/duration-requests', '/articles', '/profile'];
-  if (role === 'EXPERT' && !expertPaths.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) return <Navigate to="/expert/review" replace />;
+  if (role === 'EXPERT' && !expertPaths.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) return <Navigate to="/expert/plan-reviews" replace />;
   if (role === 'ADMIN' && !['/admin/audit', '/admin/users', '/admin/pending-articles', '/admin/flagged-ai', '/profile'].includes(location.pathname)) return <Navigate to="/admin/audit" replace />;
   return (
     <div className="nutri-shell min-h-screen font-body text-ink">

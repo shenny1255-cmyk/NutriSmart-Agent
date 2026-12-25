@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { usePageTranslation } from '../lib/pageTranslations.js';
 import { localizeFoodName, localizePlanWarning } from '../lib/planText.js';
 import { Btn } from './ui.jsx';
+import WarningList from './WarningList.jsx';
 
 export default function CustomPlanMeal({ planId, date, slot, onApplied, initialName = '', analyzeMeal, saveMeal, saveLabel }) {
   const { lang } = usePageTranslation();
@@ -35,6 +36,13 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied, initialN
   }
   const kept = items.filter((c) => !c.removed);
   const total = (key) => kept.some(c => c.per_100g[key] == null) ? '—' : kept.reduce((sum, c) => sum + c.per_100g[key] * c.grams / 100, 0).toFixed(1);
+  // Cảnh báo ĐỎ (dị ứng) chặn lưu; cảnh báo CAM (bệnh nền) chỉ nhắc, vẫn cho lưu.
+  const blocked = (analysis?.warnings || []).some((w) => w.level === 'DANGER');
+  const sourceLabel = (src) => ({
+    'Kho dữ liệu': t('Nguồn: kho dữ liệu món ăn', 'Source: food database', '来源：食物数据库'),
+    'Bảng thành phần thực phẩm': t('Nguồn: Bảng thành phần thực phẩm', 'Source: food composition table', '来源：食物成分表'),
+    'AI ước tính': t('Nguồn: AI ước tính thành phần', 'Source: AI-estimated ingredients', '来源：AI 估算食材'),
+  })[src] || '';
   return (
     <section className="space-y-3">
       <label className="block text-sm font-bold">
@@ -49,7 +57,15 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied, initialN
       {error && <p role="alert" className="rounded-md bg-danger-soft p-3 text-sm text-danger">{error}</p>}
       {analysis && (
         <>
-          <p className="text-xs text-ink-2">{t('AI ước tính thành phần. Hãy kiểm tra rồi kéo thanh để chỉnh gram.', 'AI estimates ingredients. Review them and adjust the gram sliders.', 'AI 估算食材。请核对并拖动滑块调整克数。')}</p>
+          {analysis.warnings?.length > 0 && <WarningList warnings={analysis.warnings} />}
+          {analysis.source && (
+            <p className="text-xs font-semibold text-ink-2">
+              {analysis.matched_name && analysis.matched_name.trim().toLowerCase() !== name.trim().toLowerCase()
+                ? `${t('Khớp món:', 'Matched:', '匹配：')} ${analysis.matched_name} · ${sourceLabel(analysis.source)}`
+                : sourceLabel(analysis.source)}
+            </p>
+          )}
+          <p className="text-xs text-ink-2">{t('Kiểm tra thành phần rồi kéo thanh để chỉnh gram.', 'Review the ingredients and adjust the gram sliders.', '核对食材并拖动滑块调整克数。')}</p>
           {items.map((item, index) => (
             <div key={index} className={`rounded-md bg-paper-3 p-3 text-sm ${item.removed ? 'opacity-60' : ''}`}>
               <span className="flex justify-between gap-2"><span className={item.removed ? 'line-through' : ''}>{localizeFoodName(item.name, lang)}</span><strong>{item.removed ? 0 : item.grams} g</strong></span>
@@ -69,7 +85,10 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied, initialN
           <p className="rounded-md bg-accent-soft p-3 text-sm font-bold">
             {total('energy_kcal')} kcal · Protein {total('protein_g')} g · Carb {total('carb_g')} g · {t('Chất béo', 'Fat', '脂肪')} {total('fat_g')} g · {t('Chất xơ', 'Fiber', '膳食纤维')} {total('fiber_g')} g
           </p>
-          <Btn variant="primary" disabled={busy || !kept.length} onClick={save}>{saveLabel || t('Xác nhận thay món', 'Confirm meal replacement', '确认替换餐食')}</Btn>
+          {blocked && (
+            <p className="text-xs font-semibold text-danger">{t('Món có cảnh báo đỏ (dị ứng) nên không thể lưu. Hãy chọn món khác.', 'This meal has a red (allergy) warning and cannot be saved. Choose another meal.', '该餐食有红色（过敏）警告，无法保存。请另选。')}</p>
+          )}
+          <Btn variant="primary" disabled={busy || !kept.length || blocked} onClick={save}>{saveLabel || t('Xác nhận thay món', 'Confirm meal replacement', '确认替换餐食')}</Btn>
         </>
       )}
     </section>
