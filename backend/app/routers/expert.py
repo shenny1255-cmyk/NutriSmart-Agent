@@ -1699,8 +1699,8 @@ def approve_expert_plan_review(
         raise HTTPException(409, "Lộ trình không khớp phiên bản chỉ định đã duyệt. Cần tạo lại bản nháp.")
     val = _validate_draft_plan(db, owner, plan.content, int(plan.daily_kcal_target))
     if not val["ok"]:
-        msg = "; ".join(r["message"] for r in val["reasons"][:4]) or "Lộ trình chưa đạt kiểm tra an toàn của Backend."
-        raise HTTPException(422, f"Lộ trình chưa đạt kiểm tra an toàn Backend: {msg}")
+        msg = "; ".join(r["message"] for r in val["reasons"][:4]) or "Lộ trình chưa đạt kiểm tra an toàn."
+        raise HTTPException(422, f"Lộ trình chưa đạt kiểm tra an toàn: {msg}")
 
     cfg = (plan.content or {}).get('program_config') or {}
     from app.services import medical_records

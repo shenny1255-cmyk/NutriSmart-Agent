@@ -20,7 +20,7 @@ export default function CustomPlanMeal({ planId, date, slot, onApplied, initialN
       setAnalysis(result); setItems(result.components);
     } catch (failure) {
       setError(failure.status === 404
-        ? t('Backend chưa có API phân tích món. Hãy cập nhật và khởi động lại backend.', 'Update and restart the backend to enable meal analysis.', '请更新并重启后端以启用餐食分析。')
+        ? t('Tính năng phân tích món tạm thời chưa khả dụng. Vui lòng thử lại sau.', 'Meal analysis is temporarily unavailable. Please try again later.', '餐食分析功能暂时不可用，请稍后重试。')
         : failure.message);
     } finally { setBusy(false); }
   }

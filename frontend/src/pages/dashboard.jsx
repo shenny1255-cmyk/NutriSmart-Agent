@@ -151,7 +151,7 @@ export default function Dashboard() {
           <p className="text-sm text-muted">{translate('Theo dõi năng lượng, dinh dưỡng và vận động của bạn.')}.</p>
           {offline && (
             <p className="rounded-full bg-warning-soft px-3 py-1 text-xs font-medium text-warning-strong">
-              {translate('Chưa kết nối backend - đang hiển thị dữ liệu mẫu')}
+              {translate('Chưa kết nối máy chủ - đang hiển thị dữ liệu mẫu')}
             </p>
           )}
 

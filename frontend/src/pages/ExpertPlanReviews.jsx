@@ -152,7 +152,7 @@ export default function ExpertPlanReviews() {
       setFeedback({
         tone: updated.validation?.ok ? 'success' : 'warning',
         text: updated.validation?.ok
-          ? trAdmin('Đã lưu chỉnh sửa và vượt qua kiểm tra an toàn của Backend.')
+          ? trAdmin('Đã lưu chỉnh sửa và đạt kiểm tra an toàn.')
           : trAdmin('Đã lưu bản nháp nhưng vẫn còn cảnh báo an toàn cần sửa trước khi kích hoạt.'),
       });
       loadList(statusTab);
@@ -362,12 +362,12 @@ export default function ExpertPlanReviews() {
                   {detail.validation?.ok ? (
                     <>
                       <CheckCircle2 size={16} className="text-accent-strong" />
-                      {trAdmin('Backend đã kiểm tra: Đạt an toàn (Kcal, dị ứng, ràng buộc y tế)')}
+                      {trAdmin('Kiểm tra an toàn đạt yêu cầu (Kcal, dị ứng, ràng buộc y tế)')}
                     </>
                   ) : (
                     <>
                       <AlertTriangle size={16} />
-                      {trAdmin('Chưa đạt kiểm tra an toàn của Backend - cần chỉnh sửa trước khi phê duyệt')}
+                      {trAdmin('Chưa đạt kiểm tra an toàn - cần chỉnh sửa trước khi phê duyệt')}
                     </>
                   )}
                 </p>

@@ -1695,13 +1695,13 @@ const dictionary = {
     "Tier-1 Directive v{0}:",
     "一级医疗指导 v{0}："
   ],
-  "Backend đã kiểm tra: Đạt an toàn (Kcal, dị ứng, ràng buộc y tế)": [
-    "Backend safety check passed (calories, allergies, medical rules)",
-    "后端安全校验通过（热量、过敏与医疗约束）"
+  "Kiểm tra an toàn đạt yêu cầu (Kcal, dị ứng, ràng buộc y tế)": [
+    "Safety check passed (calories, allergies, medical rules)",
+    "安全校验通过（热量、过敏与医疗约束）"
   ],
-  "Chưa đạt kiểm tra an toàn của Backend - cần chỉnh sửa trước khi phê duyệt": [
-    "Backend safety check failed - edit the plan before approving",
-    "后端安全校验未通过 - 请修改后再批准"
+  "Chưa đạt kiểm tra an toàn - cần chỉnh sửa trước khi phê duyệt": [
+    "Safety check failed - edit the plan before approving",
+    "安全校验未通过 - 请修改后再批准"
   ],
   "Lưu ý từ khóa thực đơn:": [
     "Menu keyword notices:",
@@ -1755,12 +1755,12 @@ const dictionary = {
     "Approve & Activate Plan",
     "批准并启用计划"
   ],
-  "Đã lưu chỉnh sửa và vượt qua kiểm tra an toàn của Backend.": [
-    "Edits saved and backend safety checks passed.",
-    "修改已保存并通过后端安全校验。"
+  "Đã lưu chỉnh sửa và đạt kiểm tra an toàn.": [
+    "Edits saved and safety checks passed.",
+    "修改已保存并通过安全校验。"
   ],
   "Đã lưu bản nháp nhưng vẫn còn cảnh báo an toàn cần sửa trước khi kích hoạt.": [
-    "Draft saved, but backend safety issues still block activation.",
+    "Draft saved, but safety issues still block activation.",
     "草稿已保存，但仍存在安全问题需修改后再启用。"
   ],
   "Bạn vừa chỉnh sửa nội dung: hãy bấm \"Lưu & Kiểm tra lại\" trước khi phê duyệt kích hoạt.": [

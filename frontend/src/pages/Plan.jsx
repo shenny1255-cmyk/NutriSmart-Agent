@@ -31,7 +31,11 @@ export default function Plan() {
   return (
     <>
       <PlanTabs />
-      <PlanProgram CheckinPanel={CheckinPanel} CheckinHistory={CheckinHistory} />
+      <PlanProgram
+        CheckinPanel={CheckinPanel}
+        CheckinHistory={CheckinHistory}
+        CheckinResult={CheckinResult}
+      />
     </>
   );
 }
@@ -595,7 +599,7 @@ function CheckinField({ label, error, children }) {
   );
 }
 
-function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
+function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen, previewMode = false }) {
   const { tr } = usePageTranslation();
   const hasSafety = checkin.safety_flags?.length > 0;
   return (
@@ -631,12 +635,12 @@ function CheckinResult({ checkin, busy, adjusting, onDecide, onReopen }) {
       )}
       {!checkin.decision && (
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" disabled={busy} onClick={onReopen}
+          <button type="button" disabled={busy || previewMode} onClick={onReopen}
             className="min-h-11 rounded-md border border-ink-3 px-4 py-2 text-sm font-medium text-ink-2 disabled:opacity-50">{tr("Sửa số liệu báo cáo")}{' '}</button>
-          <button type="button" disabled={busy} onClick={() => onDecide('CONTINUE')}
+          <button type="button" disabled={busy || previewMode} onClick={() => onDecide('CONTINUE')}
             className="min-h-11 rounded-md bg-paper-3 px-4 py-2 text-sm font-medium text-ink-2 shadow-hairline disabled:opacity-50">{tr("Tiếp tục lộ trình hiện tại")}{' '}</button>
           {checkin.recommendation === 'ADJUST_PLAN' && (
-            <button type="button" disabled={busy} onClick={() => onDecide('APPLY_ADJUSTMENT')}
+            <button type="button" disabled={busy || previewMode} onClick={() => onDecide('APPLY_ADJUSTMENT')}
               className="min-h-11 rounded-md bg-accent-strong px-4 py-2 text-sm font-semibold text-accent-ink disabled:opacity-50">{tr("Áp dụng mức")}{' '}{checkin.proposed_kcal_target} kcal
             </button>
           )}

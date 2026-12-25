@@ -106,7 +106,7 @@ export default function PlanMealSwap({ planId, date, slot, onClose, onApplied })
       {listing && error && (
         <div role="alert" className="space-y-2 rounded-md bg-danger-soft p-3 text-sm text-danger">
           <p>{error === 'Not Found'
-            ? (lang === 'en' ? 'Meal options unavailable. Update and restart the backend.' : lang === 'zh' ? '餐食选项不可用。请更新并重启后端。' : 'Chưa có API lấy món. Hãy cập nhật và khởi động lại backend.')
+            ? (lang === 'en' ? 'Meal options are temporarily unavailable. Please try again later.' : lang === 'zh' ? '餐食选项暂时不可用，请稍后重试。' : 'Chưa thể tải danh sách món gợi ý. Vui lòng thử lại sau.')
             : localizePlanWarning(tr(error), lang)}</p>
           <Btn onClick={() => { setError(''); setAttempt((n) => n + 1); }}>{tr('Tải lại danh sách món')}</Btn>
         </div>

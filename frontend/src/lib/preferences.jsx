@@ -9,7 +9,7 @@ const dictionary={
   'Track your energy, nutrition and activity.',
   '追踪您的热量、营养和运动。'
 ],
-'Chưa kết nối backend - đang hiển thị dữ liệu mẫu': [
+'Chưa kết nối máy chủ - đang hiển thị dữ liệu mẫu': [
   'Unable to connect to the server - showing sample data',
   '无法连接服务器，正在显示示例数据'
 ],

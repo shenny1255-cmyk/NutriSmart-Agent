@@ -384,6 +384,33 @@ def finish_current_program(
         raise HTTPException(404, "Không có chương trình đang chạy")
     target = float(series.target_weight_kg) if series.target_weight_kg is not None else None
     start = float(series.start_weight_kg) if series.start_weight_kg is not None else None
+    latest_metric = body_metrics.latest_body_metric(db, user.id)
+    ref_weight = (
+        float(latest_metric.weight_kg)
+        if latest_metric is not None and latest_metric.weight_kg is not None
+        else start
+    )
+    if ref_weight and ref_weight > 0:
+        delta_kg = float(payload.current_weight_kg) - ref_weight
+        pct_change = abs(delta_kg) / ref_weight
+        if pct_change > 0.20:
+            raise HTTPException(
+                400,
+                f"Cân nặng chênh lệch {delta_kg:+.1f} kg ({pct_change * 100:.1f}%) so với mức gần nhất "
+                f"{ref_weight:.1f} kg (vượt ngưỡng 20%). Vui lòng kiểm tra lại số liệu.",
+            )
+        if pct_change > 0.04 and not payload.confirm_not_achieved:
+            raise HTTPException(409, {
+                "code": "RAPID_WEIGHT_CHANGE",
+                "message": (
+                    f"Cân nặng thay đổi {delta_kg:+.1f} kg ({pct_change * 100:.1f}%) so với mức gần nhất "
+                    f"{ref_weight:.1f} kg — vượt ngưỡng an toàn 4%. Vui lòng kiểm tra lại hoặc xác nhận "
+                    "nếu đây là số liệu đúng."
+                ),
+                "reference_weight_kg": round(ref_weight, 1),
+                "current_weight_kg": payload.current_weight_kg,
+                "change_pct": round(pct_change * 100, 1),
+            })
     achieved = goal_risk.goal_achieved(str(series.goal), start, payload.current_weight_kg, target)
     if not achieved and not payload.confirm_not_achieved:
         raise HTTPException(409, {
@@ -897,6 +924,160 @@ def checkin_history(
         .all()
     )
     return [plan_checkin.checkin_to_dict(row) for row in rows]
+
+
+@router.post("/checkins/preview")
+def preview_checkin_result(
+    payload: CheckinSubmitIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Chạy thử bộ quy tắc check-in trên dữ liệu thật của người dùng (không ghi DB)."""
+    from datetime import timedelta
+    from sqlalchemy import func
+    from app.models import MealLog, UserProfile
+
+    plan = (
+        db.query(NutritionPlan)
+        .filter(NutritionPlan.user_id == user.id, NutritionPlan.status == "ACTIVE")
+        .order_by(NutritionPlan.version.desc())
+        .first()
+    )
+    checkin = None
+    if plan is not None:
+        checkin = (
+            db.query(PlanCheckin)
+            .filter(PlanCheckin.user_id == user.id, PlanCheckin.plan_id == plan.id)
+            .order_by(PlanCheckin.period_number.desc())
+            .first()
+        )
+
+    profile = db.query(UserProfile).filter(UserProfile.user_id == user.id).first()
+    latest_metric = body_metrics.latest_body_metric(db, user.id)
+
+    if checkin is not None:
+        baseline = float(checkin.baseline_weight_kg)
+        expected_min = float(checkin.expected_weight_min_kg)
+        expected_max = float(checkin.expected_weight_max_kg)
+        target_kcal = int(checkin.target_kcal_snapshot)
+        goal = str(checkin.goal_snapshot)
+        period_number = int(checkin.period_number)
+        start_date = checkin.start_date
+        period_end = checkin.period_end
+        days = max(1, (period_end - start_date).days + 1)
+    else:
+        baseline_raw = (
+            float(latest_metric.weight_kg)
+            if latest_metric is not None and latest_metric.weight_kg is not None
+            else None
+        )
+        if baseline_raw is None:
+            raise HTTPException(
+                400,
+                "Bạn chưa có cân nặng trong hồ sơ. Vui lòng cập nhật cân nặng trước khi xem trước check-in.",
+            )
+        baseline = baseline_raw
+        goal = str(plan.goal if plan is not None else (profile.goal if profile and profile.goal else "MAINTAIN"))
+        target_kcal = int(
+            plan.daily_kcal_target
+            if plan is not None and plan.daily_kcal_target
+            else (profile.daily_calorie_target if profile and profile.daily_calorie_target else 1800)
+        )
+        period_number = 1
+        period_end = date.today()
+        start_date = period_end - timedelta(days=plan_checkin.PERIOD_DAYS - 1)
+        days = plan_checkin.PERIOD_DAYS
+        expected_min, expected_max = plan_checkin.expected_weight_range(baseline, goal, days)
+
+    actual_weight = float(payload.actual_weight_kg)
+    max_diff = baseline * 0.20
+    if abs(actual_weight - baseline) > max_diff:
+        raise HTTPException(
+            400,
+            f"Chênh lệch quá 20% so với đầu kỳ {baseline:.1f} kg. Vui lòng kiểm tra lại.",
+        )
+
+    meal_log_days = int(
+        db.query(func.count(func.distinct(MealLog.log_date)))
+        .filter(
+            MealLog.user_id == user.id,
+            MealLog.log_date >= start_date,
+            MealLog.log_date <= period_end,
+        )
+        .scalar()
+        or 0
+    )
+    avg_kcal_row = (
+        db.query(func.avg(MealLog.calories_kcal))
+        .filter(
+            MealLog.user_id == user.id,
+            MealLog.log_date >= start_date,
+            MealLog.log_date <= period_end,
+        )
+        .scalar()
+    )
+    avg_kcal_intake = round(float(avg_kcal_row), 1) if avg_kcal_row is not None else None
+
+    previous_off_track = False
+    if checkin is not None and checkin.previous_checkin_id is not None:
+        prev = db.query(PlanCheckin).filter(PlanCheckin.id == checkin.previous_checkin_id).first()
+        if prev is not None and prev.outcome_result in {"BELOW_EXPECTED_RANGE", "ABOVE_EXPECTED_RANGE"}:
+            previous_off_track = True
+
+    data_quality = plan_checkin.derive_data_quality(True, meal_log_days)
+    adherence = plan_checkin.derive_adherence(payload.adherence_pct)
+    outcome = plan_checkin.derive_outcome(actual_weight, expected_min, expected_max, data_quality, adherence)
+    safety_flags = plan_checkin.derive_safety_flags(
+        baseline,
+        actual_weight,
+        payload.energy_level,
+        payload.hunger_level,
+        payload.sleep_quality,
+        goal,
+    )
+    recommendation = plan_checkin.derive_recommendation(
+        data_quality, adherence, outcome, safety_flags, previous_off_track, goal
+    )
+    gender = profile.gender if profile is not None else None
+    proposed_kcal = plan_checkin.propose_kcal_target(target_kcal, goal, recommendation, gender)
+    reason = plan_checkin.RECOMMENDATION_REASONS.get(recommendation, "")
+
+    return {
+        "id": None,
+        "plan_id": str(plan.id) if plan is not None else None,
+        "period_number": period_number,
+        "period_days": days,
+        "start_date": start_date.isoformat(),
+        "period_end": period_end.isoformat(),
+        "status": "COMPLETED",
+        "baseline_weight_kg": round(baseline, 1),
+        "expected_weight_min_kg": round(expected_min, 2),
+        "expected_weight_max_kg": round(expected_max, 2),
+        "target_kcal_snapshot": target_kcal,
+        "goal_snapshot": goal,
+        "actual_weight_kg": round(actual_weight, 1),
+        "actual_activity_level": payload.actual_activity_level,
+        "adherence_pct": payload.adherence_pct,
+        "notes": payload.notes,
+        "meal_log_days": meal_log_days,
+        "avg_kcal_intake": avg_kcal_intake,
+        "weight_change_kg": round(actual_weight - baseline, 2),
+        "data_quality_result": data_quality,
+        "adherence_result": adherence,
+        "outcome_result": outcome,
+        "safety_flags": safety_flags,
+        "recommendation": recommendation,
+        "recommendation_reason": reason,
+        "proposed_kcal_target": proposed_kcal,
+        "ai_feedback": (
+            f"Đánh giá tự động dựa trên dữ liệu hiện tại của bạn "
+            f"(đầu kỳ {baseline:.1f} kg, {meal_log_days} ngày nhật ký trong đợt, "
+            f"tuân thủ {payload.adherence_pct}%, mức mục tiêu {target_kcal} kcal/ngày). "
+            f"{reason}"
+        ),
+        "feedback_status": "READY",
+        "decision": None,
+    }
 
 
 @router.post("/checkins/current/simulate-due", response_model=PlanCheckinOut)
