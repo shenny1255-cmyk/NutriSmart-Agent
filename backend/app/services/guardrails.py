@@ -370,6 +370,26 @@ def _sorted(warnings: list[dict]) -> list[dict]:
     return sorted(warnings, key=lambda w: LEVEL_ORDER.index(w["level"]))
 
 
+def highest_level(warnings: list[dict]) -> str | None:
+    """Mức nghiêm trọng nhất trong danh sách cảnh báo (DANGER > WARNING > INFO)."""
+    for level in LEVEL_ORDER:
+        if any(w.get("level") == level for w in warnings):
+            return level
+    return None
+
+
+def blocking_message(warnings: list[dict]) -> str | None:
+    """Chỉ cảnh báo ĐỎ (DANGER - dị ứng / calo dưới ngưỡng an toàn) mới chặn thao tác.
+
+    Cảnh báo CAM (WARNING - bệnh nền) chỉ nhắc nhở, vẫn cho phép tiếp tục sau khi người
+    dùng/chuyên viên đã thấy. Trả về thông điệp đỏ đầu tiên, hoặc None nếu không có.
+    """
+    for w in warnings:
+        if w.get("level") == "DANGER":
+            return w["message"]
+    return None
+
+
 def _allergen_warnings(text: str, profile: GuardProfile, level: str, subject: str,
                        dishes: tuple[Dish, ...] = ()) -> list[dict]:
     out = []

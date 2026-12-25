@@ -3,9 +3,11 @@ import math
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
+from sqlalchemy import func
+
 from app.config import settings
-from app.models import MealLog
-from app.services import food_library, guardrails, llm, plan_meals, plan_progress, portion
+from app.models import Food, MealLog
+from app.services import food_library, guardrails, ingredient_estimate, llm, plan_meals, plan_progress, portion
 
 
 def _components_from_ai(user, name):
@@ -31,15 +33,75 @@ def _components_from_ai(user, name):
     return items
 
 
+def _usable(comps):
+    return bool(comps) and all(isinstance(c, dict) and c.get("per_100g") for c in comps)
+
+
+def _build_recipe(recipe):
+    """Dựng thành phần từ công thức mẫu; thiếu dữ liệu một nguyên liệu → None."""
+    built = []
+    for ingredient, grams in recipe:
+        match = portion.match_component(ingredient)
+        if match is None:
+            return None
+        built.append({"name": ingredient, "grams": float(grams), "ai_grams": float(grams),
+                      "source": "FCT", **match})
+    return built or None
+
+
+def _store_components(db, user, name):
+    """Tra kho dữ liệu món ăn TRƯỚC khi nhờ AI, lấy sẵn kcal/thành phần.
+
+    Thứ tự: (1) món trùng khít tên trong kho Food → (2) công thức mẫu RECIPES trùng
+    khít → (3) khớp theo TIỀN TỐ khi không trùng khít (vd "phở" → "Phở bò", chọn tên
+    ngắn nhất). Không khớp hoặc thiếu dữ liệu nguyên liệu → trả (None, None, None) để
+    nhường cho AI. Trả về (components, nguồn, tên_món_đã_khớp).
+    """
+    key = name.strip()
+    if not key:
+        return None, None, None
+    # (1) Food trùng khít tên
+    if db is not None:
+        food = db.query(Food).filter(func.lower(Food.name) == key.lower()).first()
+        if food is not None and _usable(food.components):
+            return [dict(c) for c in food.components], "Kho dữ liệu", food.name
+    # (2) RECIPES trùng khít
+    recipe = food_library.RECIPES.get(key.casefold())
+    if recipe:
+        built = _build_recipe(recipe)
+        if built:
+            return built, "Bảng thành phần thực phẩm", key
+    # (3) Khớp theo tiền tố (tên rút gọn) khi còn >= 2 ký tự
+    if len(key) >= 2:
+        if db is not None:
+            food = (db.query(Food)
+                    .filter(func.lower(Food.name).like(key.lower() + "%"), Food.components.isnot(None))
+                    .order_by(func.length(Food.name), Food.name).first())
+            if food is not None and _usable(food.components):
+                return [dict(c) for c in food.components], "Kho dữ liệu", food.name
+        for rk in sorted(food_library.RECIPES, key=len):
+            if rk.startswith(key.casefold()):
+                built = _build_recipe(food_library.RECIPES[rk])
+                if built:
+                    return built, "Bảng thành phần thực phẩm", rk
+    return None, None, None
+
+
 def analyze(db, user, plan_id, date, slot, name):
     _, meals, _, _ = plan_meals._swap_context(db, user, plan_id, date, slot)
-    items = _components_from_ai(user, name)
+    items, source, matched = _store_components(db, user, name)
+    if items is None:
+        items = _components_from_ai(user, name)
+        source = "AI ước tính"
     token = jwt.encode({
         "purpose": "custom_plan_meal", "sub": str(user.id), "plan": str(plan_id), "date": date.isoformat(),
         "slot": slot, "name": name, "components": items, "current_token": plan_meals._token(meals[slot]),
         "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
     }, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    return {"analysis_token": token, "components": items, "name": name}
+    totals = portion.totals(items)
+    warnings = guardrails.check_food_text(name, guardrails.profile_from_user(user))
+    return {"analysis_token": token, "components": items, "name": name, "source": source,
+            "matched_name": matched, "kcal": totals["energy_kcal"], "warnings": warnings}
 
 
 def _decode(token):
@@ -88,12 +150,18 @@ def save(db, user, plan_id, date, slot, token, grams):
 
 def analyze_snack(db, user, plan_id, date, name):
     plan_progress._context(db, user, plan_id, date, plan_progress.today_vn())
-    items = _components_from_ai(user, name)
+    items, source, matched = _store_components(db, user, name)
+    if items is None:
+        items = _components_from_ai(user, name)
+        source = "AI ước tính"
     token = jwt.encode({
         "purpose": "custom_snack", "sub": str(user.id), "date": date.isoformat(), "name": name,
         "components": items, "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
     }, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    return {"analysis_token": token, "components": items, "name": name}
+    totals = portion.totals(items)
+    warnings = guardrails.check_food_text(name, guardrails.profile_from_user(user))
+    return {"analysis_token": token, "components": items, "name": name, "source": source,
+            "matched_name": matched, "kcal": totals["energy_kcal"], "warnings": warnings}
 
 
 def save_snack(db, user, plan_id, date, token, grams):
@@ -104,9 +172,11 @@ def save_snack(db, user, plan_id, date, token, grams):
     final = _final_components(data["components"], grams)
     totals = portion.totals(final)
     profile = guardrails.profile_from_user(user)
-    warnings = guardrails.check_food_text(" ".join([data["name"], *(c["name"] for c in final)]), profile)
-    if warnings:
-        raise ValueError(warnings[0]["message"])
+    # Chỉ chặn khi có cảnh báo ĐỎ (dị ứng); cảnh báo CAM (bệnh nền) đã hiển thị khi phân tích.
+    block = guardrails.blocking_message(
+        guardrails.check_food_text(" ".join([data["name"], *(c["name"] for c in final)]), profile))
+    if block:
+        raise ValueError(block)
     food = food_library.save_user_meal(db, user, data["name"], final)
     log = MealLog(
         user_id=user.id, food_id=food.id, meal_type="SNACK", quantity=1, calories_kcal=totals["energy_kcal"],

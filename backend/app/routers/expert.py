@@ -31,8 +31,8 @@ from app.schemas import (
 )
 from app.routers.articles import EXPERT_CORRECTION_SOURCE
 from app.services import (
-    body_metrics, consent, few_shot, food_preferences, guardrails, medical_documents,
-    plan_access, plan_checkin, plan_generator, privacy,
+    body_metrics, consent, custom_plan_meal, few_shot, food_preferences, guardrails, medical_documents,
+    plan_access, plan_checkin, plan_generator, portion, privacy,
 )
 from app.services.article_cleaner import noi_dung_hien_thi
 from app.services.audit import write_audit
@@ -1580,6 +1580,43 @@ def get_expert_plan_review_detail(
     )
     db.commit()
     return _build_plan_review_detail(db, plan, owner)
+
+
+class ExpertMealLookupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/plan-reviews/{plan_id}/meal-lookup")
+def expert_meal_lookup(
+    plan_id: UUID,
+    payload: ExpertMealLookupIn,
+    db: Session = Depends(get_db),
+    actor: User = expert_only,
+):
+    """Chuyên viên gõ tên món khi sửa lộ trình → tra kho dữ liệu lấy sẵn kcal và
+    cảnh báo dị ứng (ĐỎ) / bệnh nền (CAM) theo hồ sơ người dùng, trước khi điền tay."""
+    plan = db.query(NutritionPlan).filter(NutritionPlan.id == plan_id).first()  # type: ignore[arg-type]
+    if plan is None:
+        raise HTTPException(404, "Không tìm thấy lộ trình cần duyệt.")
+    owner = db.query(User).filter(User.id == plan.user_id).first()  # type: ignore[arg-type]
+    if owner is None:
+        raise HTTPException(404, "Không tìm thấy chủ sở hữu lộ trình.")
+    name = payload.name.strip()
+    items, source, matched = custom_plan_meal._store_components(db, owner, name)
+    ai_error = None
+    if items is None:
+        # Không có trong kho → để AI ước tính thông tin dinh dưỡng liên quan.
+        try:
+            items = custom_plan_meal._components_from_ai(owner, name)
+            source = "AI ước tính"
+        except Exception as exc:  # AI/Ollama lỗi hoặc không phải món ăn
+            items = None
+            ai_error = str(exc)
+    kcal = portion.totals(items)["energy_kcal"] if items else None
+    warnings = guardrails.check_food_text(name, guardrails.profile_from_user(owner))
+    return {"name": name, "found": items is not None, "source": source,
+            "matched_name": matched, "kcal": kcal, "warnings": warnings,
+            "ai_error": ai_error}
 
 
 @router.put("/plan-reviews/{plan_id}", response_model=ExpertPlanReviewDetailOut)

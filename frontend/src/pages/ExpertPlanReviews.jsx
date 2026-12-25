@@ -7,6 +7,7 @@ import {
 import { useAdminTranslation } from '../lib/adminTranslations.js';
 import { api } from '../lib/api.js';
 import { Alert, Btn, Card, Field } from '../components/ui.jsx';
+import WarningList from '../components/WarningList.jsx';
 
 const TABS = [
   { key: 'PENDING_EXPERT_REVIEW', label: 'Chờ duyệt cấp 2' },
@@ -60,6 +61,9 @@ export default function ExpertPlanReviews() {
   const [editNote, setEditNote] = useState('');
   const [activeDayIdx, setActiveDayIdx] = useState(0);
   const [dirty, setDirty] = useState(false);
+  // Kết quả tra kho món theo từng bữa: { 'dayIdx-mealIdx': { source, kcal, found, warnings } }
+  const [mealLookups, setMealLookups] = useState({});
+  const [lookupBusyKey, setLookupBusyKey] = useState(null);
 
   useEffect(() => {
     api.exercises().then((rows) => setExercisesCatalog(rows || [])).catch(() => {});
@@ -115,6 +119,23 @@ export default function ExpertPlanReviews() {
         meals: (d.meals || []).map((m, mi) => (mi === mealIdx ? { ...m, ...patch } : m)),
       };
     }));
+  }
+
+  async function lookupMeal(dayIdx, mealIdx, name) {
+    const key = `${dayIdx}-${mealIdx}`;
+    const term = (name || '').trim();
+    if (term.length < 2 || !detail?.id) return;
+    setLookupBusyKey(key);
+    try {
+      const res = await api.expertPlanMealLookup(detail.id, term);
+      setMealLookups((prev) => ({ ...prev, [key]: res }));
+      // Tìm thấy trong kho → điền sẵn kcal để chuyên viên khỏi gõ tay
+      if (res.found && res.kcal != null) updateMeal(dayIdx, mealIdx, { kcal: Math.round(res.kcal) });
+    } catch (e) {
+      setMealLookups((prev) => ({ ...prev, [key]: { error: e.message || 'Lỗi tra kho' } }));
+    } finally {
+      setLookupBusyKey(null);
+    }
   }
 
   function updateExercise(dayIdx, patch) {
@@ -472,35 +493,67 @@ export default function ExpertPlanReviews() {
                   </div>
 
                   <div className="space-y-2.5">
-                    {(currentDay.meals || []).map((meal, mIdx) => (
-                      <div key={mIdx} className="grid gap-2 rounded-sm bg-paper-3 p-3 sm:grid-cols-12">
-                        <div className="sm:col-span-2 flex items-center text-xs font-bold text-ink">
-                          {meal.type}
+                    {(currentDay.meals || []).map((meal, mIdx) => {
+                      const lookupKey = `${activeDayIdx}-${mIdx}`;
+                      const lookup = mealLookups[lookupKey];
+                      return (
+                      <div key={mIdx} className="space-y-1.5 rounded-sm bg-paper-3 p-3">
+                        <div className="grid gap-2 sm:grid-cols-12">
+                          <div className="sm:col-span-2 flex items-center text-xs font-bold text-ink">
+                            {meal.type}
+                          </div>
+                          <div className="sm:col-span-6">
+                            <Field
+                              type="text"
+                              disabled={!isEditable}
+                              value={meal.name || ''}
+                              onChange={(e) => updateMeal(activeDayIdx, mIdx, { name: e.target.value })}
+                              onBlur={(e) => lookupMeal(activeDayIdx, mIdx, e.target.value)}
+                              placeholder={trAdmin('Tên món ăn & định lượng')}
+                              className="w-full text-sm"
+                            />
+                          </div>
+                          <div className="sm:col-span-1 flex items-center">
+                            <Btn
+                              type="button"
+                              variant="ghost"
+                              disabled={!isEditable || lookupBusyKey === lookupKey || (meal.name || '').trim().length < 2}
+                              onClick={() => lookupMeal(activeDayIdx, mIdx, meal.name)}
+                              title={trAdmin('Tra kho dữ liệu món ăn: lấy kcal và kiểm tra dị ứng/bệnh nền')}
+                              className="min-h-9 w-full px-1"
+                            >
+                              <UtensilsCrossed size={16} aria-hidden="true" />
+                            </Btn>
+                          </div>
+                          <div className="sm:col-span-3 flex items-center gap-1">
+                            <Field
+                              type="number"
+                              min={50}
+                              max={2500}
+                              disabled={!isEditable}
+                              value={meal.kcal ?? ''}
+                              onChange={(e) => updateMeal(activeDayIdx, mIdx, { kcal: Number(e.target.value) })}
+                              className="w-full text-sm"
+                            />
+                            <span className="text-xs text-muted">kcal</span>
+                          </div>
                         </div>
-                        <div className="sm:col-span-7">
-                          <Field
-                            type="text"
-                            disabled={!isEditable}
-                            value={meal.name || ''}
-                            onChange={(e) => updateMeal(activeDayIdx, mIdx, { name: e.target.value })}
-                            placeholder={trAdmin('Tên món ăn & định lượng')}
-                            className="w-full text-sm"
-                          />
-                        </div>
-                        <div className="sm:col-span-3 flex items-center gap-1">
-                          <Field
-                            type="number"
-                            min={50}
-                            max={2500}
-                            disabled={!isEditable}
-                            value={meal.kcal ?? ''}
-                            onChange={(e) => updateMeal(activeDayIdx, mIdx, { kcal: Number(e.target.value) })}
-                            className="w-full text-sm"
-                          />
-                          <span className="text-xs text-muted">kcal</span>
-                        </div>
+                        {lookup?.error && (
+                          <p className="text-xs text-danger">{lookup.error}</p>
+                        )}
+                        {lookup && !lookup.error && (
+                          <p className={`text-xs font-semibold ${lookup.found ? 'text-ink-2' : 'text-muted'}`}>
+                            {lookup.found
+                              ? `${lookup.source === 'AI ước tính' ? trAdmin('AI ước tính:') : trAdmin('Tra kho:')} ${Math.round(lookup.kcal)} kcal · ${lookup.matched_name && lookup.matched_name !== lookup.source ? `${lookup.matched_name} · ` : ''}${lookup.source}`
+                              : lookup.ai_error
+                                ? trAdmin('Kho & AI đều chưa xác định được — hãy nhập kcal thủ công.')
+                                : trAdmin('Không có trong kho dữ liệu — hãy nhập kcal thủ công.')}
+                          </p>
+                        )}
+                        {lookup?.warnings?.length > 0 && <WarningList warnings={lookup.warnings} compact />}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {/* Vận động trong ngày */}

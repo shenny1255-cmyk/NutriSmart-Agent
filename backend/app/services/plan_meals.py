@@ -88,9 +88,10 @@ def _rejection(candidate, meals, slot, profile, *, reduced=False):
     name = str(candidate.get("name") or "").strip()
     if not name or not _kcal(candidate):
         return "Món này thiếu tên hoặc năng lượng. Vui lòng chọn món khác."
-    warnings = guardrails.check_food_text(name, profile)
-    if warnings:
-        return warnings[0]["message"]
+    # Dị ứng (đỏ) chặn đổi món; bệnh nền (cam) chỉ cảnh báo, không chặn.
+    block = guardrails.blocking_message(guardrails.check_food_text(name, profile))
+    if block:
+        return block
     if profile.allergens and not reduced and not candidate.get("components") and not _components(name):
         return "Món này thiếu thông tin thành phần để kiểm tra dị ứng. Vui lòng chọn món khác."
     if food_preferences.match_food_codes(name, profile.food_dislikes):
