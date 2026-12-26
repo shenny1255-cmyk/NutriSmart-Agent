@@ -276,9 +276,9 @@ export const extraDictionary = {
     "Allow experts to review de-identified health records (MEDICAL_REVIEW)",
     "允许专家查看去标识化健康档案进行审核（MEDICAL_REVIEW）"
   ],
-  "Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình, Nhật ký vẫn dùng bình thường.": [
-    "Applies to medical guidance goals or conditions requiring review. Withdrawing consent temporarily locks the plan; the diary remains available.",
-    "适用于医疗指导目标或需审核的基础疾病。撤回同意将暂时锁定计划，日记仍可使用。"
+  "Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình và việc ghi kcal vào Nhật ký.": [
+    "Applies to medical guidance goals or conditions requiring review. Withdrawing consent temporarily locks the plan and calorie logging in the diary.",
+    "适用于医疗指导目标或需审核的基础疾病。撤回同意将暂时锁定计划及日记中的热量记录。"
   ],
   "Cho phép gửi mức calo chỉ định y tế tới AI đám mây (CLOUD_AI_MEDICAL)": [
     "Allow the prescribed calorie target to be sent to cloud AI (CLOUD_AI_MEDICAL)",
@@ -408,9 +408,9 @@ export const extraDictionary = {
     "Consent granted for experts to review de-identified medical records.",
     "已同意专家查看去标识化医疗档案。"
   ],
-  "Đã rút đồng ý duyệt hồ sơ y tế (lộ trình tạm khóa, Nhật ký vẫn dùng bình thường).": [
-    "Medical review consent withdrawn (plan temporarily locked; diary remains available).",
-    "已撤回医疗审核同意（计划暂时锁定，日记仍可使用）。"
+  "Đã rút đồng ý duyệt hồ sơ y tế (lộ trình tạm khóa, Nhật ký không lưu thêm kcal).": [
+    "Medical review consent withdrawn (plan temporarily locked; no new calories can be logged).",
+    "已撤回医疗审核同意（计划暂时锁定，无法记录新的热量）。"
   ],
   "Đã đồng ý gửi mức calo chỉ định y tế tới AI đám mây.": [
     "Consent granted to send the prescribed calorie target to cloud AI.",
@@ -1256,4 +1256,17 @@ Object.assign(extraDictionary, {
     "Source unavailable",
     "来源不明"
   ]
+});
+
+// Hộp thoại chặn ghi nhật ký khi chưa có lộ trình dùng được
+Object.assign(extraDictionary, {
+  "Tạo lộ trình để lưu kcal": ["Create a plan to save calories", "创建计划后即可记录热量"],
+  "Lộ trình đang chờ duyệt": ["Your plan is awaiting review", "计划正在等待审核"],
+  "Lộ trình đang tạm khóa": ["Your plan is temporarily locked", "计划已暂时锁定"],
+  "Bạn chưa có lộ trình đang hoạt động nên kcal này chưa được lưu. Hãy tạo lộ trình để biết mỗi ngày nên nạp bao nhiêu và theo dõi từng bữa ăn, buổi tập theo mục tiêu của riêng bạn.": ["You have no active plan, so these calories were not saved. Create a plan to see your daily calorie target and track every meal and workout against your own goal.", "您还没有进行中的计划，本次热量未保存。创建计划后，即可了解每日应摄入的热量，并按您的目标记录每一餐和每次锻炼。"],
+  "Lộ trình mới cần được chuyên gia duyệt trước khi bắt đầu.": ["A new plan is reviewed by an expert before it starts.", "新计划需经专家审核后才能开始。"],
+  "Kcal này chưa được lưu. Ngay khi lộ trình được duyệt, bạn có thể ghi bữa ăn và vận động.": ["These calories were not saved. Once your plan is approved, you can log meals and exercise.", "本次热量未保存。计划审核通过后，即可记录饮食和运动。"],
+  "Kcal này chưa được lưu. Hãy mở Lộ trình để xem việc cần làm để mở khóa.": ["These calories were not saved. Open your plan to see how to unlock it.", "本次热量未保存。请打开计划查看解锁方法。"],
+  "Tạo lộ trình": ["Create plan", "创建计划"],
+  "Để sau": ["Later", "稍后"],
 });

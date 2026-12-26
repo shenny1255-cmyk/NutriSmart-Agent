@@ -9,6 +9,7 @@ from sqlalchemy import func
 from app.deps import get_db, get_current_user
 from app.models import User, Food, MealLog, VisionFeedback
 from app.schemas import MealAnalyzeOut, MealLogIn
+from app.services.diary_access import require_diary_plan
 from app.services.gemini_vision import analyze_food_image, refine_components
 from app.services import few_shot, guardrails, portion
 from app.services.llm import _audit_external_call
@@ -155,7 +156,7 @@ def analyze_meal_image(
 def log_meal(
     payload: MealLogIn,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_diary_plan),
 ):
     """
     Lưu bữa ăn đã phân tích vào CSDL (bảng foods & meal_logs).

@@ -2209,7 +2209,7 @@ export function MedicalReviewBanner({
       {status.has_medical_review_consent && !status.can_enter_queue && !access.can_generate && (
         <p className="text-xs font-medium text-danger">
           {status.mode === 'off'
-            ? 'Hàng đợi duyệt y tế hiện đang tắt (MEDICAL_REVIEW_MODE=off); lộ trình tạm khóa để đảm bảo an toàn, Nhật ký vẫn hoạt động bình thường.'
+            ? 'Hàng đợi duyệt y tế hiện đang tắt (MEDICAL_REVIEW_MODE=off); lộ trình tạm khóa để đảm bảo an toàn.'
             : 'Tài khoản này chưa nằm trong danh sách thử nghiệm duyệt y tế (chế độ demo).'}
         </p>
       )}

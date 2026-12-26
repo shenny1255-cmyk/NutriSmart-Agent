@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.deps import get_db, get_current_user
 from app.models import ActivityLog, TrainingProgram, User
 from app.schemas import TrainingProgressIn, TrainingSettingsIn
+from app.services.diary_access import require_diary_plan
 from app.services import training, training_tracking as tracking, training_energy, training_totals
 from app.services.body_metrics import latest_body_metric
 from app.services.calorie import calories_burned
@@ -145,7 +146,7 @@ def save_progress(payload: TrainingProgressIn, db: Session = Depends(get_db), us
 
 
 @router.post("/complete")
-def complete_session(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def complete_session(db: Session = Depends(get_db), user: User = Depends(require_diary_plan)):
     # Khóa theo người dùng để bấm hai lần không ghi hai buổi
     db.query(User.id).filter(User.id == user.id).with_for_update().one()
     program = _required(db, user)

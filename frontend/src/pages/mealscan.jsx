@@ -473,7 +473,7 @@ export default function MealScan() {
                     const amount = hasComponents ? '' : ` (${portion} phần)`;
                     setSavedMsg(`✅ Đã lưu ${result.food_name}${amount} vào Nhật ký (+${Math.round(res.added_calories)} kcal)${planMsg}`);
                   } catch (e) {
-                    setSaveError(e.message || tr('Không lưu được bữa ăn. Vui lòng thử lại.'));
+                    if (!e.planBlocked) setSaveError(e.message || tr('Không lưu được bữa ăn. Vui lòng thử lại.'));
                   } finally {
                     savingRef.current = false;
                     setSaving(false);

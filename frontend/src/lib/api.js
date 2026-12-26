@@ -13,6 +13,7 @@ export function mediaUrl(path) {
 // Lỗi mạng (backend không chạy) → status === undefined.
 function formatApiErrorDetail(status, detail) {
   if (typeof detail === 'string' && detail.trim()) return detail;
+  if (typeof detail?.message === 'string') return detail.message;
   if (Array.isArray(detail) && detail.length > 0) {
     const msgs = detail
       .map((item) => (typeof item?.msg === 'string' ? item.msg.replace(/^Value error,\s*/i, '') : ''))
@@ -66,7 +67,13 @@ async function request(path, { method = 'GET', body, isForm, blob = false } = {}
       }
     }
 
-    throw new ApiError(res.status, detail);
+    const error = new ApiError(res.status, detail);
+    // Chưa có lộ trình dùng được: mở hộp thoại chung, trang gọi không cần báo lỗi thêm.
+    if (res.status === 403 && String(detail?.code || '').startsWith('PLAN_')) {
+      error.planBlocked = true;
+      window.dispatchEvent(new CustomEvent('plan-blocked', { detail }));
+    }
+    throw error;
   }
   return res.status === 204 ? null : blob ? res.blob() : res.json();
 }
