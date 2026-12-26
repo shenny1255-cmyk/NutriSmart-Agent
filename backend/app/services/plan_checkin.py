@@ -1146,15 +1146,31 @@ def process_pending_feedback(db: Session, limit: int = 10) -> int:
         .all()
     )
     for row in rows:
-        feedback, feedback_status = generate_feedback(row, user=db.get(User, row.user_id))
-        db.refresh(row)
-        # Người dùng có thể mở lại báo cáo trong lúc Ollama đang chạy.
-        if row.status != "COMPLETED" or row.feedback_status != "PENDING":
-            continue
-        row.ai_feedback = feedback  # type: ignore
-        row.feedback_status = feedback_status  # type: ignore
-        db.commit()
+        _write_feedback(db, row)
     return len(rows)
+
+
+def _write_feedback(db: Session, row: PlanCheckin) -> None:
+    feedback, feedback_status = generate_feedback(row, user=db.get(User, row.user_id))
+    db.refresh(row)
+    # Người dùng có thể mở lại báo cáo trong lúc AI đang chạy.
+    if row.status != "COMPLETED" or row.feedback_status != "PENDING":
+        return
+    row.ai_feedback = feedback  # type: ignore
+    row.feedback_status = feedback_status  # type: ignore
+    db.commit()
+
+
+def process_feedback_now(bind, checkin_id) -> None:
+    """Chạy nền ngay sau khi gửi check-in; job định kỳ chỉ còn để làm lại lượt bị sót."""
+    with Session(bind=bind) as db:
+        try:
+            row = db.get(PlanCheckin, checkin_id)
+            if row is not None and row.status == "COMPLETED" and row.feedback_status == "PENDING":
+                _write_feedback(db, row)
+        except Exception:
+            db.rollback()
+            logger.exception("Không sinh được nhận xét ngay cho check-in %s", checkin_id)
 
 
 def create_due_notifications(db: Session, today: date | None = None) -> int:

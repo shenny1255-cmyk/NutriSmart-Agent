@@ -2,7 +2,7 @@ from datetime import date
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -1108,6 +1108,7 @@ def simulate_current_checkin_due(
 def submit_checkin(
     checkin_id: UUID,
     payload: CheckinSubmitIn,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1115,6 +1116,7 @@ def submit_checkin(
         checkin = plan_checkin.submit_checkin(db, user, checkin_id, payload)
         db.commit()
         db.refresh(checkin)
+        background_tasks.add_task(plan_checkin.process_feedback_now, db.get_bind(), checkin.id)
         return plan_checkin.checkin_to_dict(checkin)
     except PermissionError as exc:
         db.rollback()
