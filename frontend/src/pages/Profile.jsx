@@ -351,7 +351,7 @@ export default function Profile() {
       await api.updateConsent(consentType, next, 'PROFILE');
       show(
         consentType === 'MEDICAL_REVIEW'
-          ? (next ? 'Đã đồng ý cho chuyên gia xem hồ sơ ẩn danh để duyệt y tế.' : 'Đã rút đồng ý duyệt hồ sơ y tế (lộ trình tạm khóa, Nhật ký vẫn dùng bình thường).')
+          ? (next ? 'Đã đồng ý cho chuyên gia xem hồ sơ ẩn danh để duyệt y tế.' : 'Đã rút đồng ý duyệt hồ sơ y tế (lộ trình tạm khóa, Nhật ký không lưu thêm kcal).')
           : (next ? 'Đã đồng ý gửi mức calo chỉ định y tế tới AI đám mây.' : 'Đã rút đồng ý gửi calo chỉ định tới AI đám mây.'),
         'success',
       );
@@ -694,7 +694,7 @@ export default function Profile() {
                   {tr("Cho phép chuyên gia xem hồ sơ ẩn danh để duyệt y tế (MEDICAL_REVIEW)")}
                 </span>
                 <span className="mt-0.5 block text-sm text-ink-2">
-                  {tr("Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình, Nhật ký vẫn dùng bình thường.")}
+                  {tr("Áp dụng khi bạn chọn mục tiêu Theo chỉ định y tế hoặc có bệnh nền thuộc diện duyệt. Rút lại sẽ tạm khóa lộ trình và việc ghi kcal vào Nhật ký.")}
                 </span>
               </span>
             </label>}

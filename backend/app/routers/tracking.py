@@ -15,6 +15,7 @@ from app.schemas import (
     DailySummaryOut, ActivityIn, TodayActivityOut, PlanExerciseSyncOut,
     ManualMealIn, MealLogOut, MealIngredientsIn, ManualActivityIn, ActivityLogOut, WeightIn, WeightOut,
 )
+from app.services.diary_access import require_diary_plan
 from app.services.calorie import calories_burned, manual_calories_limit
 from app.services.body_metrics import latest_body_metric, upsert_body_metric
 from app.services import food_library, plan_progress, plan_meals
@@ -137,7 +138,7 @@ def summary(
 def upsert_daily_activity(
     payload: ActivityIn,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_diary_plan),
 ):
     """Mobile gửi bước chân; backend tính kcal và tự tick vận động khi đủ ngưỡng."""
     today_vn = datetime.now(LOCAL_TIMEZONE).date()
@@ -417,7 +418,7 @@ def xoa_bua_an(db: Session, user: User, log_id: int) -> None:
 def api_them_bua_an(
     payload: ManualMealIn,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_diary_plan),
 ):
     return them_bua_an(db, user, payload)
 
@@ -587,7 +588,7 @@ def xoa_van_dong(db: Session, user: User, log_id: int) -> None:
 def api_them_van_dong(
     payload: ManualActivityIn,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_diary_plan),
 ):
     return them_van_dong(db, user, payload)
 
@@ -682,7 +683,7 @@ def api_ingredients(user: User = Depends(get_current_user)):
 
 
 @router.patch('/meals/{log_id}/ingredients', response_model=MealLogOut)
-def update_meal_ingredients(log_id: int, payload: MealIngredientsIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def update_meal_ingredients(log_id: int, payload: MealIngredientsIn, db: Session = Depends(get_db), user: User = Depends(require_diary_plan)):
     from app.services.diary_ingredients import calculate
     # Khóa user trước check-in/progress/log để tuần tự với thao tác tick.
     db.query(User.id).filter(User.id == user.id).with_for_update().one()

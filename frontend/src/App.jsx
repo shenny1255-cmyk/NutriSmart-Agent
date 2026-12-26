@@ -27,6 +27,7 @@ import StaffAccount from './pages/StaffAccount.jsx';
 import Verify from './pages/Verify.jsx';
 import Privacy from './pages/Privacy.jsx';
 import { Modal, Btn } from './components/ui.jsx';
+import PlanBlockedModal from './components/PlanBlockedModal.jsx';
 import { Logo, LogoMark } from './components/Logo.jsx';
 import AccountMenu from './components/AccountMenu.jsx';
 import VerifyBanner from './components/VerifyBanner.jsx';
@@ -283,6 +284,7 @@ function Shell() {
           </div>
         </main>
       </div>
+      <PlanBlockedModal />
       <Modal open={confirmLogout} onClose={() => setConfirmLogout(false)} icon={<LogOut size={22} />} tone="danger"
         title={t('Đăng xuất')}
         footer={<>

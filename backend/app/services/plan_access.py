@@ -413,7 +413,7 @@ def get_plan_access(db: Session, user: User, *, plan: NutritionPlan | None = Non
     except SQLAlchemyError:
         return _blocked_result(
             "MEDICAL_ACCESS_UNAVAILABLE",
-            "Hệ thống kiểm tra an toàn y tế tạm thời gián đoạn. Lộ trình tạm khóa để đảm bảo an toàn; bạn vẫn dùng Nhật ký bình thường.",
+            "Hệ thống kiểm tra an toàn y tế tạm thời gián đoạn. Lộ trình tạm khóa để đảm bảo an toàn.",
         )
 
 

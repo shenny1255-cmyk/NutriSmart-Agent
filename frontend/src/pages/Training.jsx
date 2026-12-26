@@ -111,7 +111,7 @@ export default function Training() {
       setData(next || await api.training());
       return true;
     } catch (e) {
-      setError(e.message || 'Không lưu được. Thử lại sau.');
+      if (!e.planBlocked) setError(e.message || 'Không lưu được. Thử lại sau.');
       return false;
     } finally {
       setBusy(false);

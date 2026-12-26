@@ -420,6 +420,7 @@ function BuaAn({ ngay, meals, foods, onSaved, onError }) {
         ? tr("Đã lưu vào Nhật ký & tự động cập nhật tiến độ bên Lộ trình!")
         : `Đã ghi ${res.food_name} (+${Math.round(res.calories_kcal)} kcal) vào Nhật ký.`);
     } catch (e) {
+      if (e.planBlocked) return;
       if (e.status === 422) onError(tr("Thông tin món ăn chưa hợp lệ. Vui lòng kiểm tra tên món, kcal và số phần."));
       else onError(typeof e.detail === 'string' ? e.detail : tr("Không ghi được bữa ăn. Vui lòng thử lại."));
     } finally {
@@ -566,6 +567,7 @@ function VanDong({ ngay, acts, exercises, actualBurnedKcal = 0, targetExerciseKc
           ? `${daGhi}. Còn ${Math.round(res.plan_remaining_kcal)} kcal nữa để hoàn thành bài tập trong Lộ trình.`
           : `${daGhi}.`);
     } catch (e) {
+      if (e.planBlocked) return;
       if (e.status === 422) onError(e.message || tr("Thông tin bài tập chưa hợp lệ. Vui lòng kiểm tra thời lượng và calo."));
       else onError(typeof e.detail === 'string' ? e.detail : tr("Không ghi được vận động. Vui lòng thử lại."));
     } finally {
