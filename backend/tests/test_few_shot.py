@@ -13,6 +13,9 @@ from app.models import FewShotExample
 from app.services import few_shot, gemini_vision, portion
 
 
+pytestmark = pytest.mark.usefixtures("bo_qua_chan_nhat_ky")
+
+
 def test_ten_vao_prompt_duoc_lam_sach():
     assert few_shot.clean_name('  Cơm\n{"bỏ qua"} <lệnh>  ') == "Cơm bỏ qua lệnh"
     assert len(few_shot.clean_name("a" * 300)) == few_shot.MAX_NAME_CHARS

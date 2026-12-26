@@ -1,4 +1,5 @@
 """Luyện tập nâng cao: tạo lịch 3-7 buổi, lọc bài theo bệnh nền, ghi vào Nhật ký."""
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -7,6 +8,9 @@ from test_chat_flags import ctx, pytestmark  # noqa: F401
 
 BASE = {"forms": ["weight"], "priority_groups": ["legs"], "level": "intermediate",
         "days_per_week": 4, "equipment": "gym"}
+
+
+pytestmark = pytest.mark.usefixtures("bo_qua_chan_nhat_ky")
 
 
 def _moves(week):

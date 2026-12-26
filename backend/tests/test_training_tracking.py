@@ -42,7 +42,7 @@ def test_api_noi_tung_hiep_voi_ngay_va_nhat_ky(monkeypatch):
 
     db = SessionLocal()
     user, plan, checkin = _create_program(db, started_at=plan_progress.today_vn())
-    monkeypatch.setattr(plan_access, 'get_plan_access', lambda *a, **k: {'can_use_current_plan': True})
+    monkeypatch.setattr(plan_access, 'get_plan_access', lambda *a, **k: {'can_use_current_plan':True,'can_generate':True})
     monkeypatch.setattr(guardrails, 'active_plan_safety_status', lambda *a, **k: {'allowed': True})
     old = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = lambda: db

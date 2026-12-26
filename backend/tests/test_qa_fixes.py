@@ -18,6 +18,9 @@ from app.services import accent_restore, guardrails, llm, privacy
 from app.services.nutrition_context import render_system_prompt
 
 
+pytestmark = pytest.mark.usefixtures("bo_qua_chan_nhat_ky")
+
+
 def _db_up() -> bool:
     try:
         with engine.connect() as conn:

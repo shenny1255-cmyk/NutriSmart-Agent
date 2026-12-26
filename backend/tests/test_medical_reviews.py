@@ -778,7 +778,7 @@ def test_chua_cloud_ai_medical_khong_goi_gemini_va_khong_lo_ghi_chu(monkeypatch)
 
 
 # 10. Rút MEDICAL_REVIEW & lỗi/thiếu bảng DB -> chuyên gia 403, lộ trình bị chặn, Nhật ký vẫn dùng được; AuditLog không chứa nội dung y tế
-def test_rut_consent_va_loi_bang_db_nhat_ky_van_chay(monkeypatch):
+def test_rut_consent_va_loi_bang_db_chan_ghi_kcal(monkeypatch):
     from app.services import plan_access
 
     monkeypatch.setattr(settings, "MEDICAL_REVIEW_MODE", "on")
@@ -803,14 +803,14 @@ def test_rut_consent_va_loi_bang_db_nhat_ky_van_chay(monkeypatch):
         assert len(logs) >= 1
         assert "HUYET AP CAO 180" not in str(logs[-1].after_data or {})
 
-        # User rút đồng ý MEDICAL_REVIEW -> chuyên gia 403, lộ trình bị chặn, Nhật ký dùng bình thường
+        # User rút đồng ý MEDICAL_REVIEW -> chuyên gia 403, lộ trình bị chặn, cân nặng vẫn ghi được
         r_wd = client.put("/api/v1/auth/consents", headers=hu, json={"consent_type": "MEDICAL_REVIEW", "granted": False})
         assert r_wd.status_code == 200
         assert client.get(f"/api/v1/expert/medical-reviews/{rev_id}", headers=he).status_code == 403
         assert plan_access.get_plan_access(db, u)["can_generate"] is False
         assert client.put("/api/v1/tracking/weight", headers=hu, json={"weight_kg": 57.5}).status_code == 200
 
-        # Giả lập thiếu bảng medical_reviews (lỗi truy vấn) -> chặn lộ trình của MỌI người, Nhật ký vẫn dùng bình thường
+        # Giả lập thiếu bảng medical_reviews (lỗi truy vấn) -> chặn lộ trình của MỌI người, không lưu thêm kcal
         u_norm, tok_norm = _create_user(db, goal="LOSE_WEIGHT")
         try:
             hn = {"Authorization": f"Bearer {tok_norm}"}
@@ -825,16 +825,15 @@ def test_rut_consent_va_loi_bang_db_nhat_ky_van_chay(monkeypatch):
             assert acc_err["can_generate"] is False
             assert acc_err["can_use_current_plan"] is False
             assert acc_err["reason_code"] == "MEDICAL_ACCESS_UNAVAILABLE"
-            food_name = f"Cơm P1 {u_norm.id.hex[:6]}"
-            assert client.post(
+            blocked = client.post(
                 "/api/v1/tracking/meals",
                 headers=hn,
-                json={"food_name": food_name, "calories_kcal": 250, "meal_type": "LUNCH"},
-            ).status_code in (200, 201)
+                json={"food_name": "Cơm P1", "calories_kcal": 250, "meal_type": "LUNCH"},
+            )
+            assert blocked.status_code == 403
+            assert blocked.json()["detail"]["code"] == "PLAN_REQUIRED"
         finally:
             _cleanup_users(db, [u_norm.id])
-            db.execute(text("DELETE FROM foods WHERE name = :n"), {"n": food_name})
-            db.commit()
     finally:
         _cleanup_users(db, [u.id, exp.id])
         db.close()
