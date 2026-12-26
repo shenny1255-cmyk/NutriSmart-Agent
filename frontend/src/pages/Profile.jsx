@@ -249,16 +249,9 @@ export default function Profile() {
       setErr('Chiều cao hoặc cân nặng chưa hợp lệ. Vui lòng kiểm tra lại.');
       return false;
     }
-    if (goalUsesTarget && form.target_weight_kg !== '' && !hasTarget) {
-      setErr('Cân nặng mong muốn phải từ 20 đến 300 kg.');
-      return false;
-    }
-    if (targetBlocked) {
-      setErr(targetRiskError || 'Cân nặng mong muốn ở mức đỏ (không an toàn hoặc không khả thi). Hãy tăng số tuần hoặc điều chỉnh cân nặng mong muốn.');
-      return false;
-    }
     setSaving(true);
     try {
+      // Mục tiêu (goal), cân nặng/thời gian mong muốn KHÔNG còn nằm ở Hồ sơ — chỉ chọn khi tạo lộ trình.
       const payload = {
         full_name: form.full_name,
         // country_code đã bỏ khỏi user_info
@@ -267,9 +260,6 @@ export default function Profile() {
         height_cm: heightNumber,
         weight_kg: weightNumber,
         activity_level: Number(form.activity_level),
-        goal: form.goal,
-        target_weight_kg: hasTarget ? targetNumber : null,
-        goal_weeks: hasTarget ? weeksNumber : null,
         condition_ids: form.condition_ids,
         allergen_ids: form.allergen_ids,
         exercise_preferences: form.exercise_preferences,
@@ -277,10 +267,6 @@ export default function Profile() {
       // Mục tự khai báo chỉ gửi khi người dùng thật sự thay đổi. Gửi mặc định có rủi ro: nếu lúc
       // tải trang lỗi, form còn [] và bấm Lưu sẽ xóa sạch dị ứng mà Warning Engine đang dùng.
       const initial = initialFormRef.current ? JSON.parse(initialFormRef.current) : {};
-      if (form.goal === 'MEDICAL' && form.role === 'USER') {
-        await prepareMedicalProfile(api, {files:medicalFiles, consent:medReviewConsent,
-          required:initial.goal !== 'MEDICAL', onPendingFiles:setMedicalFiles});
-      }
       for (const key of ['custom_conditions', 'custom_allergens', 'food_preferences', 'food_dislikes', 'custom_exercise_preferences']) {
         if (JSON.stringify(form[key]) !== JSON.stringify(initial[key])) payload[key] = form[key];
       }
@@ -553,61 +539,11 @@ export default function Profile() {
                 {tr(findActivityLevel(form.activity_level).shortDesc)}
               </p>
             </FieldGroup>
-
-            <FieldGroup label={tr("Mục tiêu")}>
-              <Select value={form.goal} onChange={(e) => changeGoal(e.target.value)} className="w-full"
-                disabled={goalLocked && form.goal !== 'MEDICAL'}>
-                {GOALS.map((g) => (
-                  <option key={g.value} value={g.value}>{tr(g.label)}</option>
-                ))}
-              </Select>
-              {goalLocked && <p className="mt-1 text-xs text-warning-strong">{tr("Đang có lộ trình chạy nên không thể đổi mục tiêu. Hãy hoàn thành hoặc dừng lộ trình hiện tại để đổi mục tiêu.")}</p>}
-            </FieldGroup>
           </div>
 
-          {goalUsesTarget && (
-            <div className="mt-4 space-y-3 rounded-lg border border-rule-2 p-4 text-sm">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <FieldGroup label={tr("Cân nặng mong muốn (kg)")}>
-                  <TextInput type="number" inputMode="decimal" min="20" max="300" step="0.1" value={form.target_weight_kg}
-                    onChange={(e) => set('target_weight_kg', e.target.value)}
-                    placeholder={form.goal === 'LOSE_WEIGHT' ? tr("Thấp hơn cân nặng hiện tại") : tr("Cao hơn cân nặng hiện tại")}
-                    className="w-full" />
-                </FieldGroup>
-                <FieldGroup label={tr("Thời gian mong muốn (tuần)")}>
-                  <TextInput type="number" inputMode="numeric" min="1" max="52" step="1" value={form.goal_weeks}
-                    onChange={(e) => set('goal_weeks', e.target.value)} className="w-full" />
-                </FieldGroup>
-              </div>
-              {targetRiskError && <p className="rounded-sm bg-danger-soft p-3 text-danger" role="alert">{targetRiskError}</p>}
-              {targetRisk && (
-                <div aria-live="polite" className={`space-y-2 rounded-sm p-3 ${targetRisk.level === 'RED' ? 'bg-danger-soft text-danger' : targetRisk.level === 'YELLOW' ? 'bg-warning-soft text-warning-strong' : 'bg-accent-soft text-ink'}`}>
-                  <p>
-                    <strong>{tr("Gợi ý hệ thống:")}</strong>{' '}{tr("tối thiểu")}{' '}{targetRisk.recommended_weeks}{' '}{tr("tuần")}{' '}({targetRisk.weekly_rate_kg} kg/{tr("tuần")}).{' '}
-                    {targetRisk.level === 'GREEN' && tr("Mức độ phù hợp.")}
-                    {weeksNumber < targetRisk.recommended_weeks && (
-                      <button type="button" className="ml-1 font-semibold underline" onClick={() => set('goal_weeks', targetRisk.recommended_weeks)}>{tr("Dùng gợi ý")}</button>
-                    )}
-                  </p>
-                  {targetRisk.messages.map((message) => <p key={message}>{message}</p>)}
-                  {targetRisk.level !== 'GREEN' && (
-                    <p className="flex flex-wrap gap-3">{targetRisk.sources.map((id) => <SourceButton key={id} sourceId={id} />)}</p>
-                  )}
-                  {targetRisk.level === 'YELLOW' && <p className="font-semibold">{tr("Mức cam: mục tiêu khó hoặc có thể ảnh hưởng sức khỏe. Bạn vẫn lưu được, nhưng cần xác nhận rủi ro khi tạo lộ trình.")}</p>}
-                  {targetRisk.level === 'RED' && <p className="font-semibold">{tr("Mức đỏ: ảnh hưởng sức khỏe quá nhiều hoặc không khả thi nên không thể lưu. Hãy tăng số tuần hoặc điều chỉnh cân nặng mong muốn.")}</p>}
-                </div>
-              )}
-              <p className="text-xs text-muted">{tr("Không bắt buộc. Cân nặng này sẽ được dùng sẵn khi bạn tạo lộ trình mới.")}</p>
-            </div>
-          )}
-
-          {form.role === 'USER' && form.goal === 'MEDICAL' && <div className="mt-4 space-y-3 rounded-lg bg-accent-soft p-4 text-sm">
-            <p>{mt('profileDocuments')}</p>
-            <Btn type="button" disabled={saving} onClick={()=>setAttachmentOpen(true)}>{mt('attach')} ({medicalFiles.length})</Btn>
-            <label className="flex gap-3"><input type="checkbox" checked={medReviewConsent} disabled={privacySaving || saving}
-              onChange={e=>toggleMedicalConsent('MEDICAL_REVIEW',e.target.checked)} />{mt('consent')}</label>
-            <p className="text-xs">{mt('local')}</p>
-          </div>}
+          <p className="mt-4 rounded-sm bg-paper-3 px-3 py-2 text-xs text-ink-2">
+            {tr("Mục tiêu (giảm/giữ/tăng cân, tăng cơ, theo chỉ định y tế) và cân nặng mong muốn được chọn khi bạn tạo lộ trình.")}
+          </p>
 
           <div className="mt-4 space-y-4">
             <FieldGroup label={countLabel('Bệnh nền', form.condition_ids.length + form.custom_conditions.length)}>

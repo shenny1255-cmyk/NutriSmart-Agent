@@ -177,6 +177,9 @@ def log_meal(
                 [item.model_dump() for item in payload.components], scan.predicted_components if scan else [])
         except ValueError as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
+        ratio_msg = portion.ratio_error(final_components)
+        if ratio_msg:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, ratio_msg)
         sums = portion.totals(final_components)
         if sums["energy_kcal"] > MAX_MEAL_KCAL:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
