@@ -207,6 +207,8 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
   const [healthCatalog,setHealthCatalog] = useState({conditions:[],allergens:[]});
   const healthOriginal = useRef('');
   const [planMedicalConsent,setPlanMedicalConsent] = useState(false);
+  const [enableAdvanced,setEnableAdvanced] = useState(false);
+  const advancedActive = useRef(false);
   const [medicalStatus, setMedicalStatus] = useState(null);
   const [medicalNote, setMedicalNote] = useState('');
   const [medicalBusy, setMedicalBusy] = useState(false);
@@ -419,9 +421,14 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
     setGeneratorBusy(true);
     setError(null);
     try {
-      const [me, documents, conditions, allergens, status] = await Promise.all([api.me(), api.medicalDocuments(),api.conditions(),api.allergens(),api.medicalStatus()]);
+      const [me, documents, conditions, allergens, status, training] = await Promise.all([api.me(), api.medicalDocuments(),api.conditions(),api.allergens(),api.medicalStatus(),api.training().catch(()=>({active:false}))]);
+      advancedActive.current = Boolean(training?.active);
+      setEnableAdvanced(Boolean(training?.active));
       const profile=me.profile || {};
-      const setup={goal:profile.goal || 'MAINTAIN',condition_ids:(profile.conditions || []).map(c=>c.id),allergen_ids:(profile.allergens || []).map(a=>a.id),custom_conditions:profile.custom_conditions || [],custom_allergens:profile.custom_allergens || []};
+      const setup={goal:profile.goal || 'MAINTAIN',condition_ids:(profile.conditions || []).map(c=>c.id),allergen_ids:(profile.allergens || []).map(a=>a.id),custom_conditions:profile.custom_conditions || [],custom_allergens:profile.custom_allergens || [],
+        food_preferences:profile.food_preferences || [],food_dislikes:profile.food_dislikes || [],
+        food_favorite_items:profile.food_favorite_items || [],food_dislike_items:profile.food_dislike_items || [],
+        exercise_preferences:profile.exercise_preferences || [],custom_exercise_preferences:profile.custom_exercise_preferences || []};
       setHealthForm(setup); healthOriginal.current=JSON.stringify(setup);setHealthConfirmed(false);
       setHealthCatalog({conditions,allergens});setPlanMedicalConsent(Boolean(status.has_medical_review_consent));
       setMedicalDocuments(documents);
@@ -456,7 +463,13 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
       }
       if (JSON.stringify(healthForm) !== healthOriginal.current) {
         if (profileGoal === 'MEDICAL') await api.updateConsent('MEDICAL_REVIEW',true,'PLAN');
-        await api.updateProfile(healthForm);
+        // Backend nhận 'food_favorite_codes'/'food_dislike_codes' (danh sách mã), không phải _items (object)
+        const { food_favorite_items, food_dislike_items, ...rest } = healthForm;
+        await api.updateProfile({
+          ...rest,
+          food_favorite_codes: (food_favorite_items || []).map(i => i.code),
+          food_dislike_codes: (food_dislike_items || []).map(i => i.code),
+        });
         healthOriginal.current=JSON.stringify(healthForm);
         const status=await api.medicalStatus();setMedicalStatus(status);
         if (status.access?.can_generate === false) {
@@ -479,6 +492,15 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
           accept_risk: Boolean(generatorForm.accept_risk),
         } : {}),
       });
+      // Luyện tập nâng cao: bật bằng cấu hình mặc định (tùy chỉnh sau tại trang Luyện tập) hoặc tắt nếu đang bật
+      try {
+        if (enableAdvanced && !advancedActive.current) {
+          await api.saveTraining({ forms: ['weight'], priority_groups: [], level: 'beginner', days_per_week: 3, equipment: 'gym' });
+        } else if (!enableAdvanced && advancedActive.current) {
+          await api.stopTraining();
+        }
+        advancedActive.current = enableAdvanced;
+      } catch { /* không chặn tạo lộ trình nếu bật/tắt nâng cao lỗi */ }
       const runId = ++generationRun.current;
       writeStorage(PLAN_JOB_KEY, job.job_id);
       setGeneratorOpen(false);
@@ -1620,6 +1642,19 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
       >
         <div className="space-y-4">
           {healthForm && <PlanHealthSetup value={healthForm} onChange={value=>{setHealthForm(value);if(value.goal!==profileGoal)setRiskResult(null);setProfileGoal(value.goal);setGeneratorForm(f=>({...f,accept_risk:false}));}} conditions={healthCatalog.conditions} allergens={healthCatalog.allergens} disabled={generatorBusy} lockedGoal={plan?.status === 'ACTIVE'} confirmed={healthConfirmed} onConfirmed={setHealthConfirmed} />}
+          <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-5 transition-colors ${enableAdvanced ? 'border-accent-strong bg-accent-soft' : 'border-rule-2 hover:border-accent-strong/60'}`}>
+            <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[var(--color-accent-strong)]" checked={enableAdvanced} disabled={generatorBusy} onChange={e=>setEnableAdvanced(e.target.checked)} />
+            <span className="min-w-0">
+              <span className="inline-flex items-center gap-2 text-base font-semibold text-ink">
+                {tr('Kích hoạt luyện tập nâng cao')}
+                <span tabIndex={0} role="img"
+                  aria-label={tr('Luyện tập nâng cao thay vận động thường bằng buổi tập theo từng hiệp. Ở chế độ thường, chỉ cần đạt kcal vận động là tính hoàn thành ngày; ở chế độ nâng cao, phải hoàn thành các bài tập của buổi thì ngày mới được tính đạt (đạt kcal không thay cho hoàn thành bài). Có thể tắt bất cứ lúc nào; buổi đã ghi vẫn giữ trong Nhật ký.')}
+                  title={tr('Luyện tập nâng cao thay vận động thường bằng buổi tập theo từng hiệp (có bài, số hiệp, nhóm cơ). Ở chế độ thường, chỉ cần đạt kcal vận động là tính hoàn thành ngày; ở chế độ nâng cao, phải hoàn thành các bài tập của buổi thì ngày mới được tính đạt — đạt kcal không thay cho hoàn thành bài. Có thể tắt bất cứ lúc nào; buổi đã ghi vẫn giữ trong Nhật ký.')}
+                  className="grid h-5 w-5 cursor-help place-items-center rounded-full bg-accent-strong text-xs font-bold text-white">?</span>
+              </span>
+              <span className="mt-1.5 block text-sm text-ink-2">{tr('Thay vận động thường bằng buổi tập theo từng hiệp; cần hoàn thành bài tập để tính đạt ngày. Bật với cấu hình mặc định, bạn có thể tùy chỉnh sau tại trang Luyện tập.')}</span>
+            </span>
+          </label>
           {profileGoal === 'MEDICAL' && <div className="space-y-2 rounded-lg bg-accent-soft p-4 text-sm"><Link to="/medical-documents" className="font-semibold underline">{tr('Tải và kiểm tra hồ sơ y tế')}</Link><label className="flex gap-2"><input type="checkbox" checked={planMedicalConsent} onChange={e=>setPlanMedicalConsent(e.target.checked)} />{tr('Tôi đồng ý cho Expert xem hồ sơ y tế để lập lộ trình.')}</label><p>{tr('Cần tải hồ sơ y tế và đồng ý cho Expert xem trước khi chọn chỉ định y tế.')}</p></div>}
           {medicalDocuments.length > 0 && <fieldset disabled={generatorBusy} className="space-y-3 rounded-lg border border-rule-2 bg-accent-soft p-4 text-sm">
             <legend className="font-semibold">{tr('Tham khảo hồ sơ y tế')}</legend>
@@ -1640,7 +1675,7 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
               >{tr("Cập nhật trong Hồ sơ")}{' '}</Link>
             </div>
             {generatorValid ? (
-              <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+              <div className="mt-2 grid grid-cols-2 gap-2 text-center">
                 <div className="rounded-sm bg-paper-2 p-2">
                   <span className="block text-xs text-muted">{tr("Chiều cao")}</span>
                   <strong className="text-ink">{generatorForm.height_cm} cm</strong>
@@ -1648,10 +1683,6 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
                 <div className="rounded-sm bg-paper-2 p-2">
                   <span className="block text-xs text-muted">{tr("Cân nặng")}</span>
                   <strong className="text-ink">{generatorForm.weight_kg} kg</strong>
-                </div>
-                <div className="rounded-sm bg-paper-2 p-2">
-                  <span className="block text-xs text-muted">{tr("Mục tiêu")}</span>
-                  <strong className="text-accent-strong">{tr(GOAL_INFO[profileGoal]?.label || profileGoal)}</strong>
                 </div>
               </div>
             ) : (
@@ -1723,6 +1754,10 @@ export default function PlanProgram({ CheckinPanel, CheckinHistory, CheckinResul
             </div>
           </div>
           <GoalProjection projection={modalProjection} />
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-rule-2 bg-paper-3 p-4 text-sm">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent-strong)]" checked={healthConfirmed} disabled={generatorBusy} onChange={e=>setHealthConfirmed(e.target.checked)} />
+            <span className="font-medium text-ink">{tr('Tôi đã kiểm tra mục tiêu, bệnh nền, dị ứng và sở thích. Để trống danh sách nếu không có.')}</span>
+          </label>
         </div>
       </Modal>
       <Modal

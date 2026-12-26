@@ -117,6 +117,38 @@ def totals(components: list[dict]) -> dict:
     return {k: round(sum(c["per_100g"][k] * c["grams"] / 100 for c in components), 1) if components and all(c["per_100g"].get(k) is not None for c in components) else None for k in NUTRIENTS}
 
 
+# Tỉ lệ thành phần phải hợp lý so với cả món: một thành phần không thể nặng gần gấp đôi
+# cả đĩa (vd mì ý ~450g mà sợi mì 1000g), và tổng đĩa không thể phình quá xa ước lượng AI.
+PORTION_ITEM_RATIO = 2.0    # mỗi thành phần tối đa ~2x tổng AI ước lượng của cả món
+PORTION_TOTAL_RATIO = 3.0   # cả đĩa tối đa ~3x tổng AI ước lượng
+PORTION_MIN_REF = 400.0     # sàn tham chiếu, tránh chặn nhầm món AI ước lượng nhỏ
+
+
+def ratio_error(components: list[dict]) -> str | None:
+    """Kiểm tra tỉ lệ khối lượng các thành phần có hợp lý với cả món không.
+
+    components: danh sách dict đã chốt, mỗi phần có 'grams' (đã chỉnh) và 'ai_grams'
+    (AI ước lượng ban đầu). Dựa trên tổng AI của cả món làm mốc. Trả về thông báo lỗi
+    tiếng Việt nếu phi lý, ngược lại None. Nếu không có mốc AI (toàn món tự thêm) thì bỏ qua.
+    """
+    kept = [c for c in components if float(c.get("grams") or 0) > 0]
+    ai_total = sum(float(c.get("ai_grams") or 0) for c in kept)
+    if ai_total <= 0:
+        return None
+    ref = max(ai_total, PORTION_MIN_REF)
+    item_cap = ref * PORTION_ITEM_RATIO
+    for c in kept:
+        if float(c["grams"]) > item_cap:
+            return (f"Khối lượng “{c['name']}” ({float(c['grams']):g}g) không hợp lý so với cả món "
+                    f"(ước lượng ~{ai_total:g}g). Hãy giữ dưới khoảng {item_cap:g}g cho mỗi thành phần.")
+    total = sum(float(c["grams"]) for c in kept)
+    total_cap = ref * PORTION_TOTAL_RATIO
+    if total > total_cap:
+        return (f"Tổng khối lượng món ({total:g}g) không hợp lý so với ước lượng ~{ai_total:g}g. "
+                f"Hãy giữ tổng dưới khoảng {total_cap:g}g.")
+    return None
+
+
 def enrich(analysis: dict) -> dict:
     """Thay tổng do AI tự đoán bằng tổng tính từ gram; vẫn giữ số AI để so sánh trước/sau."""
     result = dict(analysis)

@@ -10,13 +10,16 @@ const SCALES = [
   { value: 1.3, label: 'Nhiều', hint: '130%' },
 ];
 
-const sliderMax = (item) => Math.max(300, Math.ceil((item.ai_grams || item.grams) * 2 / 10) * 10);
-
 // Chỉnh gram từng thành phần; kcal tính lại ngay, số cuối cùng do server tính khi lưu.
 export default function PortionAdjuster({ items, onChange }) {
   const { tr } = usePageTranslation();
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState([]);
+
+  // Tỉ lệ hợp lý: mỗi thành phần tối đa ~2x tổng AI ước lượng của cả món (vd mì ý ~450g thì sợi mì không vượt ~900g).
+  const aiTotal = items.reduce((sum, c) => sum + (Number(c.ai_grams) || 0), 0);
+  const itemMax = aiTotal > 0 ? Math.min(3000, Math.max(Math.round(aiTotal * 2), 400)) : 3000;
+  const sliderMax = () => Math.max(100, Math.ceil(itemMax / 10) * 10);
 
   useEffect(() => {
     const q = query.trim();
@@ -32,7 +35,7 @@ export default function PortionAdjuster({ items, onChange }) {
   }, [query]);
 
   const setGrams = (index, value) => {
-    const grams = Math.min(3000, Math.max(1, Number(value) || 1));
+    const grams = Math.min(itemMax, Math.max(1, Number(value) || 1));
     onChange(items.map((item, i) => (i === index ? { ...item, grams } : item)));
   };
 
@@ -100,11 +103,11 @@ export default function PortionAdjuster({ items, onChange }) {
                 </button>
               </div>
               <div className="mt-2 flex items-center gap-3">
-                <input type="range" min="1" max={sliderMax(item)} step="5" value={Math.min(item.grams, sliderMax(item))}
+                <input type="range" min="1" max={sliderMax()} step="5" value={Math.min(item.grams, sliderMax())}
                   onChange={(e) => setGrams(index, e.target.value)} aria-label={`Khối lượng ${item.name}`}
                   className="h-2 min-w-0 flex-1 accent-[var(--color-accent-strong)]" />
                 <label className="flex items-center gap-1 text-xs text-ink-2">
-                  <input type="number" min="1" max="3000" value={item.grams} onChange={(e) => setGrams(index, e.target.value)}
+                  <input type="number" min="1" max={itemMax} value={item.grams} onChange={(e) => setGrams(index, e.target.value)}
                     aria-label={`Số gram ${item.name}`}
                     className="min-h-10 w-20 rounded-md border border-black/10 bg-paper-2 px-2 text-right text-sm text-ink" />
                   g

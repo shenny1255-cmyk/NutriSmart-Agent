@@ -118,6 +118,9 @@ def _final_components(items, grams):
     final = [{**item, "grams": weight} for item, weight in zip(items, grams) if weight]
     if not final:
         raise ValueError("Không thể bỏ hết thành phần.")
+    ratio_msg = portion.ratio_error(final)
+    if ratio_msg:
+        raise ValueError(ratio_msg)
     return final
 
 
