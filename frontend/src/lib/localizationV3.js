@@ -1270,3 +1270,17 @@ Object.assign(extraDictionary, {
   "Tạo lộ trình": ["Create plan", "创建计划"],
   "Để sau": ["Later", "稍后"],
 });
+
+// Màn tạo lộ trình: mục tiêu, sở thích và luyện tập nâng cao
+Object.assign(extraDictionary, {
+  "Mục tiêu, bệnh nền, dị ứng và sở thích": ["Goal, conditions, allergies and preferences", "目标、基础疾病、过敏与偏好"],
+  "Không bắt buộc. Lộ trình sẽ ưu tiên món ăn yêu thích phù hợp và an toàn; nhóm không ăn sẽ được tránh.": ["Optional. The plan favours suitable, safe foods you like and avoids the groups you do not eat.", "选填。计划会优先安排适合且安全的喜爱食物，并避开您不吃的类别。"],
+  "Hoạt động yêu thích": ["Favourite activities", "喜爱的运动"],
+  "Lộ trình sẽ ưu tiên bài tập thuộc các môn này.": ["The plan favours exercises from these activities.", "计划会优先安排这些类型的运动。"],
+  "Kích hoạt luyện tập nâng cao": ["Enable advanced training", "启用进阶训练"],
+  "Luyện tập nâng cao thay vận động thường bằng buổi tập theo từng hiệp. Ở chế độ thường, chỉ cần đạt kcal vận động là tính hoàn thành ngày; ở chế độ nâng cao, phải hoàn thành các bài tập của buổi thì ngày mới được tính đạt (đạt kcal không thay cho hoàn thành bài). Có thể tắt bất cứ lúc nào; buổi đã ghi vẫn giữ trong Nhật ký.": ["Advanced training replaces regular activity with set-by-set sessions. In regular mode, reaching the activity kcal completes the day; in advanced mode, you must finish the session's exercises (reaching the kcal does not replace finishing them). You can turn it off at any time; logged sessions stay in the Diary.", "进阶训练以按组进行的训练课取代日常运动。普通模式下，达到运动热量即算完成当天；进阶模式下，必须完成训练课的动作当天才算达标（达到热量不能代替完成动作）。可随时关闭；已记录的训练仍保留在日记中。"],
+  "Luyện tập nâng cao thay vận động thường bằng buổi tập theo từng hiệp (có bài, số hiệp, nhóm cơ). Ở chế độ thường, chỉ cần đạt kcal vận động là tính hoàn thành ngày; ở chế độ nâng cao, phải hoàn thành các bài tập của buổi thì ngày mới được tính đạt — đạt kcal không thay cho hoàn thành bài. Có thể tắt bất cứ lúc nào; buổi đã ghi vẫn giữ trong Nhật ký.": ["Advanced training replaces regular activity with set-by-set sessions (exercises, sets, muscle groups). In regular mode, reaching the activity kcal completes the day; in advanced mode, you must finish the session's exercises — reaching the kcal does not replace finishing them. You can turn it off at any time; logged sessions stay in the Diary.", "进阶训练以按组进行的训练课（动作、组数、肌群）取代日常运动。普通模式下，达到运动热量即算完成当天；进阶模式下，必须完成训练课的动作当天才算达标——达到热量不能代替完成动作。可随时关闭；已记录的训练仍保留在日记中。"],
+  "Thay vận động thường bằng buổi tập theo từng hiệp; cần hoàn thành bài tập để tính đạt ngày. Bật với cấu hình mặc định, bạn có thể tùy chỉnh sau tại trang Luyện tập.": ["Replaces regular activity with set-by-set sessions; finish the exercises for the day to count. Starts with default settings, which you can change later on the Training page.", "以按组进行的训练课取代日常运动；需完成动作当天才算达标。按默认配置启用，之后可在训练页面自定义。"],
+  "Tôi đã kiểm tra mục tiêu, bệnh nền, dị ứng và sở thích. Để trống danh sách nếu không có.": ["I have checked my goal, conditions, allergies and preferences. Leave a list empty if there is none.", "我已核对目标、基础疾病、过敏和偏好。若没有，列表可留空。"],
+  "Mục tiêu (giảm/giữ/tăng cân, tăng cơ, theo chỉ định y tế) và cân nặng mong muốn được chọn khi bạn tạo lộ trình.": ["Your goal (lose, maintain or gain weight, build muscle, medical guidance) and target weight are chosen when you create a plan.", "目标（减重、保持、增重、增肌、遵医嘱）和目标体重在创建计划时选择。"],
+});
