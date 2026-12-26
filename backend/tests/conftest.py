@@ -68,3 +68,25 @@ def user_test():
         db.commit()
     finally:
         db.close()
+
+
+@pytest.fixture
+def bo_qua_chan_nhat_ky():
+    """Cho test ghi nhật ký mà không dựng lộ trình; việc chặn được kiểm ở test_diary_access."""
+    from app.deps import get_current_user
+    from app.main import app
+    from app.services.diary_access import require_diary_plan
+
+    app.dependency_overrides[require_diary_plan] = get_current_user
+    yield
+    app.dependency_overrides.pop(require_diary_plan, None)
+
+
+@pytest.fixture(autouse=True)
+def _khong_sinh_nhan_xet_nen(request, monkeypatch):
+    """Gửi check-in trong test không được gọi AI thật; chỉ test của chính tính năng mới chạy."""
+    if request.module.__name__.endswith("test_checkin_feedback_now"):
+        return
+    from app.services import plan_checkin
+
+    monkeypatch.setattr(plan_checkin, "process_feedback_now", lambda *a, **k: None)

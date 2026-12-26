@@ -19,6 +19,9 @@ RAW = [
 ]
 
 
+pytestmark = pytest.mark.usefixtures("bo_qua_chan_nhat_ky")
+
+
 def test_moi_anh_xa_deu_tro_toi_dong_co_that_trong_bang():
     names = {r["name_vi"] for r in food_composition.load_csv()}
     data = json.loads(portion.MAP_PATH.read_text(encoding="utf-8"))
